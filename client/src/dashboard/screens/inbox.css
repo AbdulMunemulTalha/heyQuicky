@@ -4,7 +4,10 @@
 #dash .ib-list-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px; }
 #dash .ib-list-head h1 { font-size: 22px; font-weight: 700; }
 #dash .ib-list-head .segmented button { height: 24px; font-size: 12px; padding: 0 10px; }
-#dash .ib-channels { display: flex; gap: 6px; padding: 0 16px 8px; overflow-x: auto; scrollbar-width: thin; }
+#dash .ib-channels { display: flex; gap: 6px; padding: 3px 16px 8px; overflow-x: auto; scrollbar-width: none; scroll-padding: 0 16px; overscroll-behavior-x: contain; }
+#dash .ib-channels::-webkit-scrollbar { display: none; }
+/* Room after the last chip so it (and its focus ring) is never cut off at the edge. */
+#dash .ib-channels::after { content: ""; flex: 0 0 10px; }
 #dash .ib-channels .chip { height: 26px; font-size: 12px; flex: none; }
 #dash .ib-tabs { padding: 0 16px; gap: 14px; }
 #dash .ib-tabs button { font-size: 12.5px; }
@@ -132,3 +135,13 @@
 #dash .quote { display: flex; flex-direction: column; gap: 1px; max-width: 100%; margin-bottom: 3px; padding: 5px 9px; border-left: 3px solid var(--accent, #2f6fed); border-radius: 6px; background: var(--panel-2, #f3f4f6); font-size: 12px; }
 #dash .quote small { color: var(--muted); font-size: 11px; }
 #dash .quote span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Channel chips: arrows at the ends when the row is wider than the column. */
+#dash .ib-channels-wrap { position: relative; }
+#dash .ib-ch-arrow { position: absolute; top: 3px; z-index: 2; width: 34px; height: 26px; display: grid; place-items: center; border: 0; padding: 0; cursor: pointer; color: var(--text); }
+#dash .ib-ch-arrow.left { left: 0; padding-right: 8px; background: linear-gradient(90deg, var(--panel) 60%, transparent); }
+#dash .ib-ch-arrow.right { right: 0; padding-left: 8px; background: linear-gradient(270deg, var(--panel) 60%, transparent); }
+#dash .ib-ch-arrow .icon { width: 22px; height: 22px; padding: 4px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); box-sizing: border-box; }
+#dash .ib-ch-arrow:hover .icon { background: var(--hover); }
+#dash .ib-ch-arrow:focus-visible { outline: none; }
+#dash .ib-ch-arrow:focus-visible .icon { outline: 2px solid var(--accent); outline-offset: 1px; }

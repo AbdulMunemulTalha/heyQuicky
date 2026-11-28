@@ -64,6 +64,43 @@ function ListColumn({ t, tab, scope, channel, list, error, reload, selectedId, o
   const items = list?.items ?? [];
   const allChecked = items.length > 0 && checked.length === items.length;
   const [assignFor, setAssignFor] = useState(null);
+  // The channel chips scroll sideways (no scrollbar); the picked one slides fully into view.
+  const chipsRef = useRef(null);
+  useEffect(() => {
+    const row = chipsRef.current;
+    const on = row?.querySelector('.chip.on');
+    if (!row || !on) return;
+    const pad = 16;
+    const box = row.getBoundingClientRect();
+    const chip = on.getBoundingClientRect();
+    if (chip.left < box.left + pad) row.scrollBy({ left: chip.left - box.left - pad, behavior: 'smooth' });
+    else if (chip.right > box.right - pad) row.scrollBy({ left: chip.right - box.right + pad, behavior: 'smooth' });
+  }, [channel, Boolean(list)]);
+  // A mouse wheel scrolls the row sideways too.
+  useEffect(() => {
+    const row = chipsRef.current;
+    if (!row) return undefined;
+    const wheel = (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    };
+    row.addEventListener('wheel', wheel, { passive: false });
+    return () => row.removeEventListener('wheel', wheel);
+  }, [Boolean(list), Boolean(error)]);
+  // Left / right arrows, each shown only when there is more of the row that way.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const row = chipsRef.current;
+    if (!row) return undefined;
+    const update = () => setEdges({ left: row.scrollLeft > 2, right: row.scrollLeft + row.clientWidth < row.scrollWidth - 2 });
+    update();
+    row.addEventListener('scroll', update, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    ro?.observe(row);
+    return () => { row.removeEventListener('scroll', update); ro?.disconnect(); };
+  }, [Boolean(list), Boolean(error), list?.channels]);
+  const nudge = (dir) => chipsRef.current?.scrollBy({ left: dir * Math.max(120, (chipsRef.current?.clientWidth ?? 240) * 0.6), behavior: 'smooth' });
 
   async function bulk(action, extra = {}) {
     try {
@@ -105,7 +142,10 @@ function ListColumn({ t, tab, scope, channel, list, error, reload, selectedId, o
         <Icon name="search" size={14} />
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('inbox.searchList')} aria-label={t('inbox.searchList')} />
       </div>
-      <div className="ib-channels" role="group" aria-label={t('inbox.channels')}>
+      <div className="ib-channels-wrap">
+      {edges.left && <button type="button" className="ib-ch-arrow left" onClick={() => nudge(-1)} aria-label={t('inbox.scrollLeft')}><Icon name="chevronLeft" size={14} /></button>}
+      {edges.right && <button type="button" className="ib-ch-arrow right" onClick={() => nudge(1)} aria-label={t('inbox.scrollRight')}><Icon name="chevronRight" size={14} /></button>}
+      <div className="ib-channels" ref={chipsRef} role="group" aria-label={t('inbox.channels')}>
         <button type="button" className={`chip${!channel ? ' on' : ''}`} onClick={() => setQuery({ channel: null })}>{t('common.all')} <span className="chip-count">{t.num(total)}</span></button>
         {['messenger', 'instagram', 'whatsapp', 'web'].filter((p) => list?.channels[p] !== undefined).map((p) => (
           <button key={p} type="button" className={`chip${channel === p ? ' on' : ''}`} onClick={() => setQuery({ channel: p })}>
@@ -113,6 +153,7 @@ function ListColumn({ t, tab, scope, channel, list, error, reload, selectedId, o
           </button>
         ))}
         <button type="button" className="chip" onClick={() => navigate('/comments')}>{t('inbox.comments')} <span className="chip-count">{t.num(list?.channels.comments ?? 0)}</span></button>
+      </div>
       </div>
       <div className="tabs ib-tabs" role="tablist">
         {TABS.map((k) => (
