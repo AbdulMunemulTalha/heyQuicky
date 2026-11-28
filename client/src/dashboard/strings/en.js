@@ -3172,4 +3172,13 @@ export default {
   'wt.sent': "Sent \"{name}\" to Meta for review",
   'wt.reconnect': "Reconnect this WhatsApp number from Settings → Channels so Quicky can see its templates.",
   'wt.offline': "Test mode: this server does not call Meta, so templates are not loaded or sent.",
+  'set.ch.disconnect': "Disconnect",
+  'set.ch.disconnectName': "Disconnect {name}",
+  'set.ch.disconnectTitle': "Disconnect {name}?",
+  'set.ch.disconnectBody': "Its chats, messages, contacts and comments are deleted from Quicky straight away, and new messages stop arriving. Orders, bookings and tickets stay.",
+  'set.ch.disconnectAfter': "You can connect it again any time; old chats won't come back.",
+  'set.ch.keep': "Keep it",
+  'set.ch.disconnected': "{name} disconnected",
+  'set.ch.needsReconnect': "Needs reconnect",
+  'set.ch.reconnect': "Reconnect",
 };

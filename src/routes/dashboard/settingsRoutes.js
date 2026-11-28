@@ -8,6 +8,7 @@ import { averageReplyCost, requestTopup, TOPUP_MIN, TOPUP_MAX } from '../../dash
 import { zonesFor } from '../../dashboard/orderBuild.js';
 import { COURIERS } from '../../adapters/couriers.js';
 import { encryptSecret } from '../../secrets.js';
+import { removeChannel } from '../../dashboard/channels.js';
 import { hashPassword } from '../../auth.js';
 import { isDuplicateKey, normalizeEmail } from '../../db.js';
 import { BUTTONS, DEFAULT_STEPS, STEPS, deliverySettings } from '../../dashboard/deliveryUpdates.js';
@@ -21,7 +22,7 @@ const money = (v, what, { min = 0, max = 1_000_000 } = {}) => {
 };
 
 // Screen 10 Settings & billing: Billing & AI credit, Channels, Delivery & courier, Payments, Team.
-export function settingsRoutes(db, config, { auth, adapters }) {
+export function settingsRoutes(db, config, { auth, adapters, emit = () => {}, fetchImpl = globalThis.fetch }) {
   const router = Router();
   // Shop setup (delivery, couriers, payment numbers) is for the owner and admins.
   const ownerOrAdmin = (req, _res, next) => (['owner', 'admin'].includes(req.user.role) ? next() : next(new InboxError(403, 'Only the owner or an admin can change this')));
@@ -88,9 +89,21 @@ export function settingsRoutes(db, config, { auth, adapters }) {
   router.get('/settings/channels', auth, async (req, res) => {
     const channels = await db.channels.find({ workspace_id: req.user.workspace_id }).sort({ _id: 1 }).lean();
     res.json({
-      channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, externalId: c.external_id, aiOn: c.ai_enabled !== false, hasToken: Boolean(c.access_token) })),
+      channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, externalId: c.external_id, aiOn: c.ai_enabled !== false, hasToken: Boolean(c.access_token), needsReconnect: Boolean(c.needs_reconnect) })),
       canConnect: Boolean(config.meta?.appId) && req.user.role === 'owner',
+      canDisconnect: req.user.role === 'owner',
     });
+  });
+
+  // Disconnect: the channel's chats, contacts and comments are deleted straight away; orders stay. Owner only.
+  router.delete('/settings/channels/:id', auth, async (req, res) => {
+    if (req.user.role !== 'owner') throw new InboxError(403, 'Only the owner can disconnect a channel');
+    const channel = await db.channels.findOne({ _id: Number(req.params.id), workspace_id: req.user.workspace_id }).lean();
+    if (!channel) throw new InboxError(404, 'Channel not found');
+    const r = await removeChannel(db, config, channel, { fetchImpl });
+    await audit(db, req.user, `Disconnected ${channel.name}`, { target: channel.platform, where: 'Settings · Channels' });
+    emit(req.user.workspace_id, 'channels', null);
+    res.json({ ok: true, removed: r });
   });
 
   // ---- Delivery & courier ----

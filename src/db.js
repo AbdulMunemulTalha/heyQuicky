@@ -141,6 +141,8 @@ function defineModels(conn) {
     // The owner can keep the AI away from one channel (e.g. answer WhatsApp themselves).
     ai_enabled: { type: Boolean, default: true },
     waba_id: { type: String, default: null },
+    // WhatsApp: the number as Meta shows it (+880 1712-345678), to spot the same number connected again.
+    display_number: { type: String, default: null },
     // The Facebook Page an Instagram account is reached through (needed to read its history).
     page_id: { type: String, default: null },
     // When the Page was subscribed to button taps (messaging_postbacks), see dashboard/pageSubscriptions.js.

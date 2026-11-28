@@ -155,7 +155,19 @@ function Channels({ t }) {
   const connect = useContext(ConnectContext);
   const { d, setD, error, load } = useData('/settings/channels');
   const [widget, setWidget] = useState(false);
+  const [leaving, setLeaving] = useState(null); // the channel whose Disconnect is being confirmed
+  const [busy, setBusy] = useState(false);
   useEffect(() => { if (connect?.resultVersion) load(); }, [connect?.resultVersion, load]);
+  async function disconnect() {
+    setBusy(true);
+    try {
+      await dash(`/settings/channels/${leaving.id}`, { method: 'DELETE' });
+      toast(t('set.ch.disconnected', { name: leaving.name }), 'green');
+      setLeaving(null);
+      load();
+    } catch (e) { toast(e.message, 'red'); }
+    setBusy(false);
+  }
   if (error) return <ErrorState thing={t('set.tab.channels')} error={error} onRetry={load} />;
   if (!d) return <Skeleton h={260} r={12} />;
   const teach = can('teach_ai');
@@ -172,10 +184,20 @@ function Channels({ t }) {
         {d.channels.map((c) => (
           <li key={c.id}>
             <div className="grow"><strong>{t(`set.ch.${c.platform}`, { name: c.name })}</strong><small className="muted">{t(PLATFORM_HINT[c.platform] ?? 'set.ch.otherHint')}</small></div>
-            {c.platform === 'whatsapp' && admin && <Button size="sm" onClick={() => navigate('/settings/whatsapp-templates')}>{t('settingsNav.waTemplates')}</Button>}
-            <button type="button" className={`set-pill${c.aiOn ? ' on' : ''}`} disabled={!teach} onClick={() => toggle(c)} aria-pressed={c.aiOn} title={teach ? t('set.ch.toggle') : undefined}>
-              {t('set.ch.connected')} · {c.aiOn ? t('ag.aiOn') : t('ag.aiOff')}
-            </button>
+            {c.needsReconnect ? (
+              <>
+                <Pill tone="red">{t('set.ch.needsReconnect')}</Pill>
+                {d.canConnect && connect && <Button size="sm" variant="dark" onClick={() => connect.open(c.platform === 'messenger' ? 'facebook' : c.platform)}>{t('set.ch.reconnect')}</Button>}
+              </>
+            ) : (
+              <>
+                {c.platform === 'whatsapp' && admin && <Button size="sm" onClick={() => navigate('/settings/whatsapp-templates')}>{t('settingsNav.waTemplates')}</Button>}
+                <button type="button" className={`set-pill${c.aiOn ? ' on' : ''}`} disabled={!teach} onClick={() => toggle(c)} aria-pressed={c.aiOn} title={teach ? t('set.ch.toggle') : undefined}>
+                  {t('set.ch.connected')} · {c.aiOn ? t('ag.aiOn') : t('ag.aiOff')}
+                </button>
+              </>
+            )}
+            {d.canDisconnect && <Button size="sm" variant="ghost" className="set-disconnect" onClick={() => setLeaving(c)} aria-label={t('set.ch.disconnectName', { name: c.name })}>{t('set.ch.disconnect')}</Button>}
           </li>
         ))}
         {missing.map((p) => (
@@ -191,6 +213,13 @@ function Channels({ t }) {
         </li>
       </ul>
       {widget && <Modal title={t('set.ch.widget')} onClose={() => setWidget(false)} footer={<Button onClick={() => setWidget(false)}>{t('common.close')}</Button>}><p>{t('set.ch.widgetSoon')}</p></Modal>}
+      {leaving && (
+        <Modal title={t('set.ch.disconnectTitle', { name: leaving.name })} onClose={() => setLeaving(null)}
+          footer={<><Button onClick={() => setLeaving(null)}>{t('set.ch.keep')}</Button><Button variant="danger" busy={busy} onClick={disconnect}>{t('set.ch.disconnect')}</Button></>}>
+          <p>{t('set.ch.disconnectBody')}</p>
+          <p className="small muted">{t('set.ch.disconnectAfter')}</p>
+        </Modal>
+      )}
     </Card>
   );
 }

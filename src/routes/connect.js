@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { requireAuth, requireOwner } from '../auth.js';
 import { isDuplicateKey } from '../db.js';
 import { InboxError } from '../inbox.js';
+import { removeStaleWhatsapp } from '../dashboard/channels.js';
 import { createMetaClient } from '../platforms/metaConnect.js';
 import { encryptSecret, decryptSecret } from '../secrets.js';
 
@@ -294,6 +295,10 @@ export function connectRoutes(db, config, { fetchImpl, emit = () => {}, importer
     const channelId = await upsertChannel(db, req.user.workspace_id, {
       platform: 'whatsapp', externalId: phoneNumberId, name, token: encryptSecret(token, config.tokenKey), wabaId,
     });
+    if (displayNumber) await db.channels.updateOne({ _id: channelId }, { $set: { display_number: displayNumber } });
+    // Meta gives a number added again a new ID: the old, empty entry for the same number goes.
+    const stale = await removeStaleWhatsapp(db, config, req.user.workspace_id, channelId, displayNumber ?? name, { fetchImpl });
+    if (stale.length) wlog(`removed the old empty entry for this number: channel ${stale.join(', ')}`);
 
     let importing = false;
     if (coexistence) {
