@@ -59,12 +59,19 @@ export function legalRoutes(config) {
   const updated = `<p class="muted">Last updated: ${escapeHtml(config.legal.updated)}</p>`;
   const opts = { operator };
   const op = escapeHtml(operator);
+  const entity = escapeHtml(config.legal.entity ?? 'PixHeads');
+  const address = escapeHtml(config.legal.address ?? '');
+  const ext = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 
   router.get('/privacy', (_req, res) => res.send(page('Privacy policy', `${updated}
 <p>${op} ("we", "us") is a customer-messaging service for online shops. It lets a business answer the messages and comments
 its customers send on Facebook, Instagram and WhatsApp from one inbox, with an AI assistant that can reply for the business,
 and record the orders, payments and deliveries that come out of those conversations. This policy explains what data we
 handle, why, and the choices you have.</p>
+
+<h2>Who we are</h2>
+<p>${op} (heyquicky.com) is operated by ${entity}, ${address}. ${entity} is the data controller responsible for personal data
+processed through ${op}, including data received from Meta Platforms (Facebook, Instagram, WhatsApp). Contact: ${contact}.</p>
 
 <h2>Who this covers</h2>
 <ul>
@@ -110,47 +117,79 @@ on its instructions. For business account data, we decide how it is used, as des
 Meta for any purpose other than providing ${op} to the business that connected the account. We do not use data received
 from Meta to train AI models.</p>
 
+<h2>Data from Meta Platforms</h2>
+<ul>
+  <li><strong>What we receive:</strong> the IDs and names of the Facebook Pages, Instagram accounts and WhatsApp numbers a business connects,
+    the access tokens Meta issues for them, the messages, media and comments customers send, and basic profile information
+    (name and profile picture) of people who message the business.</li>
+  <li><strong>Purpose:</strong> only to provide the ${op} inbox and related features to the business that connected the account.</li>
+  <li><strong>Access tokens</strong> are stored encrypted and are never shared.</li>
+  <li><strong>Disconnecting:</strong> when a business disconnects a channel, we stop receiving its data, end the channel's webhook
+    subscription with Meta, and delete the related access tokens.</li>
+</ul>
+
 <h2>Who we share it with</h2>
-<p>We share data only with the service providers we need to run ${op}, and only what each one needs:</p>
+<p>We share data only with the service providers (processors) we need to run ${op}, and only what each one needs:</p>
 <table>
-  <tr><th>Provider</th><th>What for</th></tr>
-  <tr><td>Meta Platforms (Facebook, Instagram, WhatsApp)</td><td>Receiving and sending messages and comments, and publishing posts, on the business's connected accounts.</td></tr>
-  <tr><td>Anthropic</td><td>The AI assistant: the conversation and the shop details needed to write a reply.</td></tr>
-  <tr><td>OpenAI</td><td>Turning voice notes into text, when the business uses this.</td></tr>
-  <tr><td>Payment gateways (SSLCommerz, bKash, Nagad)</td><td>Taking a payment when a customer chooses to pay online. The customer pays on the gateway's own page.</td></tr>
-  <tr><td>Couriers (such as Pathao, Steadfast and RedX)</td><td>Booking a delivery the business asks for: the customer's name, phone number, address and amount to collect.</td></tr>
-  <tr><td>Resend</td><td>Sending account emails.</td></tr>
-  <tr><td>Hostinger</td><td>Hosting the servers and database that store the data.</td></tr>
+  <tr><th>Provider</th><th>Purpose</th><th>Data it receives</th></tr>
+  <tr><td>Hostinger</td><td>Server hosting and database storage.</td><td>All data stored in ${op}, held on our servers.</td></tr>
+  <tr><td>Anthropic</td><td>AI-assisted reply generation, only when the business enables AI replies.</td><td>The conversation and the shop details needed to write a reply.</td></tr>
+  <tr><td>OpenAI</td><td>Voice-note transcription, only when the business uses this feature.</td><td>The voice note to be turned into text.</td></tr>
+  <tr><td>Resend</td><td>Account and transactional emails.</td><td>The recipient's email address and the email's content.</td></tr>
+  <tr><td>SSLCommerz, bKash, Nagad</td><td>Payment processing. The customer pays on the gateway's own page.</td><td>The amount, order reference and the details the customer enters on the gateway's page.</td></tr>
+  <tr><td>Pathao, Steadfast, RedX</td><td>Delivery of orders, when the business books a courier.</td><td>The delivery details the business chooses to send: the customer's name, phone number, address and amount to collect.</td></tr>
+  <tr><td>Meta Platforms (Facebook, Instagram, WhatsApp)</td><td>Sending and receiving messages and comments, and publishing posts, on the business's connected accounts.</td><td>The messages, replies and posts sent through ${op}.</td></tr>
 </table>
-<p>We also share data when the business itself exports or sends it (for example to its own webhook or API connection), or when the law requires it.</p>
+<p>Each provider receives only the data it needs for its purpose and is not allowed to use it for its own purposes. We review
+providers' security and privacy commitments before using them.</p>
+<p>We also share data when the business itself exports or sends it (for example to its own webhook or API connection), or when
+<a href="#public-authorities">the law requires it</a>.</p>
+
+<h2 id="public-authorities">Requests from public authorities</h2>
+<p>We disclose personal data to public authorities only when we are legally required to do so.</p>
+<ul>
+  <li><strong>Legal review:</strong> every request from a government, regulator or law enforcement agency is reviewed to confirm it
+    is valid, lawful and properly authorised before we respond.</li>
+  <li><strong>Challenging requests:</strong> we will challenge or decline requests that we believe are unlawful, overly broad or not
+    properly authorised, using available legal remedies.</li>
+  <li><strong>Data minimisation:</strong> when disclosure is required, we provide only the minimum data necessary to comply with the request.</li>
+  <li><strong>Documentation:</strong> we keep an internal record of every request we receive, including the requesting authority, the
+    legal basis, our response and the people involved in the decision.</li>
+  <li><strong>Notice:</strong> where the law allows, we notify the affected business before disclosing its data.</li>
+</ul>
 
 <h2>How long we keep it</h2>
-<p>For as long as the business's account is active. When a business disconnects an account, the conversations and comments from
-that account are deleted. When a business closes its account or asks for deletion, we delete its data within 30 days, except
-records the law requires us to keep (such as payment records).</p>
+<p>For as long as the business's account is active, we keep its messages, comments and other data so the business can see its
+history. When a business disconnects a channel, that channel's conversations and comments are deleted straight away. When a
+business deletes its account or asks for deletion, we delete its data within 30 days, except records the law requires us to keep
+(such as payment records). See <a href="/data-deletion">data deletion</a> for how to ask by email or remove ${op} from your
+Facebook settings.</p>
 
 <h2>Security</h2>
-<p>Connections use HTTPS, access tokens and other secrets are encrypted at rest, passwords are hashed, team members only see
-what their role allows, and every payment is checked with the gateway before it counts. We back up the database and limit
-who can reach the servers.</p>
+<p>Data is encrypted in transit (HTTPS/TLS). Access tokens and sensitive credentials are encrypted at rest. Access to production
+data is limited to authorised team members who need it to operate the service.</p>
+<p>Passwords are hashed, team members only see what their role allows, and every payment is checked with the gateway before it
+counts. We back up the database and limit who can reach the servers.</p>
 
 <h2>Children</h2>
 <p>${op} is a tool for businesses and is not meant for children. Businesses must not use it to knowingly collect data from children under 13.</p>
 
 <h2>Your choices and rights</h2>
-<p>You can ask us for a copy of your data, or ask us to correct or delete it. See <a href="/data-deletion">data deletion</a>,
-or contact us at ${contact}. If you are a customer of a business that uses ${op}, you can also contact that business
-directly; we will help it answer your request. A business can remove ${op}'s access to its Facebook account at any time
+<p>Businesses and people who messaged them can request access to, correction of, or deletion of their data by emailing ${contact}.
+We respond within 30 days. See also <a href="/data-deletion">data deletion</a>. If you are a customer of a business that uses ${op},
+you can also contact that business directly; we will help it answer your request. A business can remove ${op}'s access to its Facebook account at any time
 from its Facebook settings.</p>
 
 <h2>Changes</h2>
 <p>We will post any changes to this policy on this page and update the date above. If a change is significant, we will tell businesses by email or in the app.</p>
 
 <h2>Contact</h2>
-<p>${op} · ${contact}</p>`, opts)));
+<p>${entity} (operator of ${op}), ${address} · ${contact}</p>`, opts)));
 
   router.get('/terms', (_req, res) => res.send(page('Terms of service', `${updated}
-<p>These terms are an agreement between ${op} and the business that creates an account ("you"). By creating an account or using ${op} you agree to them.</p>
+<p>${op} (heyquicky.com) is operated by ${entity}, ${address}. These terms are an agreement between ${entity} and the business
+that creates an account ("you"). By creating an account or using ${op} you agree to them. How we handle personal data is
+explained in our <a href="/privacy">Privacy Policy</a>.</p>
 
 <h2>The service</h2>
 <p>${op} lets you manage messages and comments from your own Facebook Pages, Instagram professional accounts and WhatsApp
@@ -159,9 +198,16 @@ You must have the right to manage every account you connect, and you must be old
 
 <h2>Your responsibilities</h2>
 <ul>
-  <li>Follow Meta's terms and policies, including the Meta Platform Terms, the Messenger and Instagram messaging policies, and the WhatsApp Business policies.</li>
+  <li>Follow Meta's terms and policies, including the ${ext('https://developers.facebook.com/terms/', 'Meta Platform Terms')},
+    the ${ext('https://www.whatsapp.com/legal/business-terms', 'WhatsApp Business Terms of Service')},
+    the ${ext('https://business.whatsapp.com/policy', 'WhatsApp Business Messaging Policy')},
+    the ${ext('https://business.whatsapp.com/policy', 'WhatsApp Commerce Policy')}, and Meta's
+    ${ext('https://developers.facebook.com/docs/messenger-platform/policy/policy-overview', 'Messenger and Instagram messaging policies')}.</li>
   <li>Only message people in ways those platforms allow (for example within the 24-hour messaging window), and send at most the one private reply to a comment that Meta allows.</li>
+  <li>You must obtain a customer's opt-in before sending them WhatsApp messages outside a customer-initiated conversation,
+    including template messages, and must honour opt-out requests promptly.</li>
   <li>Do not send spam, misleading offers, or unlawful content, and do not sell anything the platforms or the law forbid.</li>
+  <li>You must not sell or promote goods or services prohibited by Meta's ${ext('https://www.facebook.com/policies_center/commerce', 'Commerce Policy')}.</li>
   <li>Keep your team members' passwords safe and remove people who should no longer have access.</li>
   <li>Handle your customers' personal data lawfully. You are responsible for the data you collect from your customers and for telling them how you use it.</li>
 </ul>
@@ -175,19 +221,28 @@ to your team when it is unsure or a customer asks for a person. AI replies use A
 <p>Plans and AI credit are priced as shown in the app. Payments your customers make go to your own payment gateway account;
 ${op} does not hold your money. Courier and gateway charges are between you and those providers.</p>
 
+<h2>Refunds</h2>
+<p>Subscription fees are non-refundable once a billing period starts, and unused AI credit is non-refundable, except where the law
+requires a refund or where ${op} fails to provide the service. Send refund requests to ${contact}.</p>
+
 <h2>Availability</h2>
 <p>We work to keep ${op} running, but it is provided "as is". Messaging depends on Meta's platforms and other providers, which may
 change or be unavailable, and we are not liable for losses caused by outages or by changes they make.</p>
+
+<h2>Liability</h2>
+<p>To the extent permitted by law, ${entity}' total liability for any claim is limited to the fees you paid for ${op} in the 3 months
+before the claim. ${entity} is not liable for indirect, incidental or consequential losses, including lost profits or lost data.</p>
 
 <h2>Ending the service</h2>
 <p>You can stop using ${op} at any time and ask us to delete your data. We may suspend accounts that break these terms or Meta's
 policies, or that put customers or the service at risk.</p>
 
 <h2>Changes and law</h2>
-<p>We may update these terms and will post changes on this page. These terms are governed by the laws of Bangladesh.</p>
+<p>We may update these terms and will post changes on this page. We will notify you by email or in-app at least 7 days before
+material changes take effect. These terms are governed by the laws of Bangladesh.</p>
 
 <h2>Contact</h2>
-<p>${contact}</p>`, opts)));
+<p>${entity} (operator of ${op}), ${address} · ${contact}</p>`, opts)));
 
   router.get('/data-deletion', (_req, res) => res.send(page('Data deletion', `${updated}
 <p>You can have your data removed from ${op} at any time.</p>

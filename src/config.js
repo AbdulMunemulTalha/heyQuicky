@@ -34,7 +34,10 @@ export function loadConfig(env = process.env) {
     legal: {
       operator: env.OPERATOR_NAME || 'Quicky',
       supportEmail: env.SUPPORT_EMAIL || 'info@heyquicky.com',
-      updated: env.LEGAL_UPDATED || '28 November 2026',
+      // The company that operates Quicky (data controller; party to the terms).
+      entity: env.LEGAL_ENTITY || 'PixHeads',
+      address: env.LEGAL_ADDRESS || 'Kunjochaya, East Nasirabad, Chattogram 4210, Bangladesh',
+      updated: env.LEGAL_UPDATED || '29 November 2026',
     },
     // AI chat agent. Off unless an API key is set for the chosen provider.
     ai: {
