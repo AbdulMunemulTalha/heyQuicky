@@ -49,7 +49,7 @@ test('summary message lists products and the amount to collect', async () => {
     items: [{ name: 'Panjabi', qty: 1, price: 120000 }], delivery_charge: 130, discount: 0, advance_paid: 200, cod_amount: 119930,
   });
   assert.match(summary, /Order #7 confirmed/);
-  assert.match(summary, /1 × Panjabi — ৳1,20,000/);
+  assert.match(summary, /1 × Panjabi, ৳1,20,000/);
   assert.match(summary, /Delivery \(outside Dhaka\): ৳130/);
   assert.match(summary, /Advance paid: −৳200/);
   assert.match(summary, /Cash on delivery: ৳1,19,930/);

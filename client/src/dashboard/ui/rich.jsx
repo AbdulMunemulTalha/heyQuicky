@@ -3,7 +3,7 @@ import './rich.css';
 
 // Screen 24: rich messages drawn the way the customer sees them in Messenger
 // (product cards, quick replies, the order summary, delivery updates, the review request).
-// Used by the inbox thread and the test chat. Buttons are shown, not clickable — only the customer taps them.
+// Used by the inbox thread and the test chat. Buttons are shown, not clickable, only the customer taps them.
 
 const soft = (hex) => {
   if (!/^#[0-9a-f]{6}$/i.test(hex ?? '')) return '#e8ddd0';
@@ -36,7 +36,7 @@ export function RichMessage({ kind, payload, text }) {
   }
 }
 
-// CAT-05: the chart the customer gets — the shop's picture, or the table — with the sizes to tap.
+// CAT-05: the chart the customer gets, the shop's picture, or the table, with the sizes to tap.
 export function SizeChart({ t, c }) {
   return (
     <div className="rm-chart">

@@ -8,7 +8,7 @@ import { aiModes, practiceOn } from '../../dashboard/aiMode.js';
 export function shellRoutes(db, config, { auth, emit }) {
   const router = Router();
 
-  // "AI live" = the AI replies to customers by itself; "Off" = it sends nothing. ("Practice" — it only drafts —
+  // "AI live" = the AI replies to customers by itself; "Off" = it sends nothing. ("Practice", it only drafts
   // is switched off for now; see src/dashboard/aiMode.js.)
   router.post('/ai-mode', auth, async (req, res) => {
     if (req.user.role !== 'owner' && req.user.role !== 'admin') throw new InboxError(403, 'Only the owner or an admin can switch the AI live');

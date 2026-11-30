@@ -43,7 +43,7 @@ export default function Modules() {
         </label>
       </header>
       <div className="md-banner">
-        <span><strong>{t('md.recFor', { type })}</strong> {t('md.recLine', { off: offRec.map((k) => t(`md.m.${k}`)).join(', ') || '—', on: onRec.map((k) => t(`md.m.${k}`)).join(', ') || '—' })}</span>
+        <span><strong>{t('md.recFor', { type })}</strong> {t('md.recLine', { off: offRec.map((k) => t(`md.m.${k}`)).join(', ') || '-', on: onRec.map((k) => t(`md.m.${k}`)).join(', ') || '-' })}</span>
         {edit && <Button size="sm" disabled={busy || d.matchesRecommended} onClick={() => patch({ useRecommended: true }, t('md.usedRec'))}>{d.matchesRecommended ? t('md.usingRec') : t('md.useRec')}</Button>}
       </div>
       <div className="md-grid">

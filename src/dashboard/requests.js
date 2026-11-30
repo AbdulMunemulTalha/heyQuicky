@@ -32,7 +32,7 @@ export function requestView(r, { workspaceId, lang = 'en' }) {
     ? `${lang === 'bn' ? 'চালু হয়েছে' : 'Released'} ${new Date(r.released_at).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Dhaka' })}` : '';
   return {
     id: r._id, title: r.title, text: r.text, voice: r.voice || '', status: r.status, votes: (r.voters ?? []).length,
-    note: custom ? (released && !custom.startsWith(released.split(' ')[0]) ? `${released} — ${custom}` : custom) : released || fallback,
+    note: custom ? (released && !custom.startsWith(released.split(' ')[0]) ? `${released}, ${custom}` : custom) : released || fallback,
     voted: (r.voters ?? []).includes(workspaceId), mine: r.workspace_id === workspaceId, link: r.link || '', createdAt: r.created_at,
   };
 }
@@ -57,7 +57,7 @@ export async function createRequest(db, user, { text, voice = '' }) {
   const v = /^\/files\/[a-f0-9]{24}$/.test(String(voice ?? '')) ? voice : '';
   if (!body && !v) throw new InboxError(400, 'Tell us what you need');
   const since = new Date(Date.now() - 86_400_000);
-  if (await db.featureRequests.countDocuments({ workspace_id: user.workspace_id, created_at: { $gte: since } }) >= PER_DAY) throw new InboxError(429, 'That is a lot of requests for one day — add more tomorrow');
+  if (await db.featureRequests.countDocuments({ workspace_id: user.workspace_id, created_at: { $gte: since } }) >= PER_DAY) throw new InboxError(429, 'That is a lot of requests for one day, add more tomorrow');
   const title = body ? titleFrom(body) : 'Voice request';
   return db.insert(db.featureRequests, { workspace_id: user.workspace_id, created_by: user.id, title, text: body, voice: v, status: 'reviewing', voters: [user.workspace_id] });
 }

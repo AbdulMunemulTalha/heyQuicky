@@ -11,7 +11,7 @@ const okImage = (u) => u === '' || (typeof u === 'string' && (u.startsWith('/fil
 // The table: first column is the size, the others are measurements. Up to 12 sizes × 8 measurements.
 function cleanTable(columns, rows) {
   const cols = (Array.isArray(columns) ? columns : []).map((c) => clean(c, 24)).slice(0, 9);
-  if (cols.length < 2 || cols.some((c) => !c)) throw new InboxError(400, 'Name every column — the size and at least one measurement');
+  if (cols.length < 2 || cols.some((c) => !c)) throw new InboxError(400, 'Name every column, the size and at least one measurement');
   const body = (Array.isArray(rows) ? rows : []).slice(0, 12).map((r) => cols.map((_, i) => clean(Array.isArray(r) ? r[i] : '', 16)));
   if (!body.length) throw new InboxError(400, 'Add at least one size');
   if (body.some((r) => !r[0])) throw new InboxError(400, 'Every row needs a size name');

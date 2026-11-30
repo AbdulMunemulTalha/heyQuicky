@@ -45,7 +45,7 @@ async function markOffers(db, { workspaceId, customerId, orderId, offerId, code 
   if (code) await db.offers.updateOne({ workspace_id: workspaceId, customer_id: customerId, code, used_at: null }, { $set: { used_at: now, order_id: orderId } });
 }
 
-// ORD-06: the order in this chat that still waits for the customer's "Yes, confirm" — the one they may
+// ORD-06: the order in this chat that still waits for the customer's "Yes, confirm", the one they may
 // change or cancel in chat. Orders the customer confirmed, the team approved, or paid an advance on are not.
 export async function openAiOrder(db, conversationId) {
   return db.orders.findOne({

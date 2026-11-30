@@ -193,7 +193,7 @@ export function SignupStep({ onSubmit, onLogin, support }) {
   const autosave = useLeadAutosave();
   return (
     <OnboardingShell current="account" support={support}>
-      <StepHead title="Start free — no card needed">
+      <StepHead title="Start free, no card needed">
         Tell us a little about your shop. It takes a minute, and you can test everything before a single customer sees it.
       </StepHead>
       <AccountForm onLogin={onLogin} onValues={autosave}
@@ -310,7 +310,7 @@ function ChannelsStep({ me, data, go, back }) {
       <div className="channel-tiles">
         {[
           ['messenger', 'fb', 'f', 'Facebook Page', 'Messenger messages', 'facebook', facebook],
-          ['instagram', 'instagram', 'IG', 'Instagram', 'Linked to your page — no extra login', 'instagram', facebook],
+          ['instagram', 'instagram', 'IG', 'Instagram', 'Linked to your page, no extra login', 'instagram', facebook],
           ['whatsapp', 'wa', 'WA', 'WhatsApp', 'Your existing business number', 'whatsapp', whatsapp],
         ].map(([platform, ico, letter, title, hint, kind, ready]) => {
           const count = channels.filter((c) => c.platform === platform).length;
@@ -509,7 +509,7 @@ function BusinessStep({ ws, save, go, back }) {
 const NAMES = ['Nusrat', 'Sadia', 'Tania', 'Karim', 'Rahim', 'Arif'];
 const STYLES = [['banglish', 'Banglish, warm'], ['bangla', 'Bangla, polite'], ['english', 'English'], ['casual', 'Friendly & casual']];
 const ADDRESS = [['auto', 'Auto'], ['apu', 'Apu'], ['bhaiya', 'Bhaiya'], ['sir_madam', 'Sir / Madam'], ['bondhu', 'Bondhu']];
-const SALES = [['consultative', 'Consultative — helps them choose'], ['direct', 'Direct — straight to the order']];
+const SALES = [['consultative', 'Consultative, helps them choose'], ['direct', 'Direct, straight to the order']];
 const TITLE = { auto: { lat: 'apu', bn: 'আপু', en: '' }, apu: { lat: 'apu', bn: 'আপু', en: '' }, bhaiya: { lat: 'bhaiya', bn: 'ভাইয়া', en: '' },
   sir_madam: { lat: 'madam', bn: 'ম্যাডাম', en: ' Madam' }, bondhu: { lat: 'bondhu', bn: 'বন্ধু', en: '' } };
 
@@ -611,7 +611,7 @@ function LiveStep({ ws, me, data, save, back, onFinish }) {
             </>
           ) : (
             <>
-              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('off')}>Not yet — keep the AI off</button>
+              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('off')}>Not yet, keep the AI off</button>
               <small>You can switch the AI live any time from the top bar.</small>
             </>
           )}

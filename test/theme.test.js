@@ -35,8 +35,8 @@ test('screen stylesheets use theme colours, not light-only ones', () => {
       if (ALLOWED.some((rx) => rx.test(selector))) continue;
       const hexes = outsideVar(value).match(/#[0-9a-f]{3,6}\b/gi) ?? [];
       for (const hex of hexes) {
-        if (/^background(-color)?$/.test(prop) && LIGHT_BG.test(hex)) problems.push(`${f}: ${selector} { ${prop}: ${hex} } — use var(--panel) / var(--*-soft)`);
-        if (prop === 'color' && DARK_TEXT.test(hex)) problems.push(`${f}: ${selector} { color: ${hex} } — use var(--text) / var(--*-text)`);
+        if (/^background(-color)?$/.test(prop) && LIGHT_BG.test(hex)) problems.push(`${f}: ${selector} { ${prop}: ${hex} }, use var(--panel) / var(--*-soft)`);
+        if (prop === 'color' && DARK_TEXT.test(hex)) problems.push(`${f}: ${selector} { color: ${hex} }, use var(--text) / var(--*-text)`);
       }
     }
   }

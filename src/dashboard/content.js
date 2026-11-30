@@ -37,6 +37,7 @@ export function writePrompt({ shop, product, topic, tone }) {
     topic ? `What the post is about: ${String(topic).slice(0, 300)}.` : '',
     'Use only these facts. Never invent prices, discounts, stock or delivery promises that are not given.',
     'Give 3 clearly different versions.',
+    'Never use the long dash (\u2014). Use a comma or a full stop instead.',
   ].filter(Boolean).join('\n');
 }
 
@@ -76,7 +77,7 @@ export async function publishPost(db, config, post, { fetchImpl = fetch } = {}) 
     if (external[platform]) continue; // already posted there
     const ch = channels.find((c) => (platform === 'facebook' ? c.platform === 'messenger' : c.platform === 'instagram'));
     if (!ch) { errors.push(`${platform === 'facebook' ? 'No Facebook Page' : 'No Instagram account'} is connected`); continue; }
-    if (platform === 'instagram' && !image) { errors.push('Instagram needs a photo — add one to the product'); continue; }
+    if (platform === 'instagram' && !image) { errors.push('Instagram needs a photo, add one to the product'); continue; }
     if (config.dryRun) { external[platform] = `dry_${platform}_${post._id}`; continue; }
     const token = ch.access_token ? decryptSecret(ch.access_token, config.tokenKey) : '';
     try {
@@ -109,7 +110,7 @@ export async function publishPost(db, config, post, { fetchImpl = fetch } = {}) 
   }
   if (done === wanted) return { status: 'posted', external, error: '' };
   // Nothing allowed: the team posts it by hand. Some went out: keep what worked and say what didn't.
-  return { status: done ? 'posted' : permission ? 'ready' : 'failed', external, error: permission ? "Facebook didn't allow HeyQuicky to post yet — copy it and post by hand, or reconnect after Meta approves posting" : errors.join(' · ') };
+  return { status: done ? 'posted' : permission ? 'ready' : 'failed', external, error: permission ? "Facebook didn't allow HeyQuicky to post yet, copy it and post by hand, or reconnect after Meta approves posting" : errors.join(' · ') };
 }
 
 // Every minute: scheduled posts whose time has come.
@@ -122,7 +123,7 @@ export async function publishDue(db, config, { fetchImpl = fetch, notify = null,
     const r = await publishPost(db, config, claimed, { fetchImpl }).catch((err) => ({ status: 'failed', external: claimed.external ?? {}, error: err.message }));
     await db.contentPosts.updateOne({ _id: post._id }, { $set: { status: r.status, external: r.external, error: r.error, ...(r.status === 'posted' ? { posted_at: now } : {}) } });
     if (r.status !== 'posted' && notify) {
-      await notify({ workspaceId: post.workspace_id, event: 'handoff', title: r.status === 'ready' ? 'A scheduled post is ready to post by hand' : "A scheduled post couldn't go out", body: `"${post.text.slice(0, 70)}…" — ${r.error}`, link: '/content', ref: `content:${post._id}` });
+      await notify({ workspaceId: post.workspace_id, event: 'handoff', title: r.status === 'ready' ? 'A scheduled post is ready to post by hand' : "A scheduled post couldn't go out", body: `"${post.text.slice(0, 70)}…", ${r.error}`, link: '/content', ref: `content:${post._id}` });
     }
   }
   return due.length;

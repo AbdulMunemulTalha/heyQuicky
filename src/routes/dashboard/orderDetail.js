@@ -315,7 +315,7 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
     if (conversationId) sent = Boolean(await inbox.sendReply(req.user, conversationId, text).catch(() => null));
     await db.orders.updateOne({ _id: order._id }, { $set: { advance: { ...(order.advance ?? {}), requested: amount, method: 'bkash', requested_at: new Date() } } });
     await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'payment', by: 'user', user_id: req.user.id,
-      text: `${req.user.name} asked for a ৳${amount} bKash advance${sent ? ' in chat' : ' (no chat to send it to — call the customer)'}` });
+      text: `${req.user.name} asked for a ৳${amount} bKash advance${sent ? ' in chat' : ' (no chat to send it to, call the customer)'}` });
     res.json({ sent, text });
   });
 

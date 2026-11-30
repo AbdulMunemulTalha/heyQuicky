@@ -1,7 +1,7 @@
 // What the AI does for a shop: 'auto' (AI live: replies by itself) or 'off'. A third mode, 'suggest'
 // ("Practice": the AI only drafts replies for the team), is switched off on HeyQuicky for now.
 //
-// To bring Practice back: set FEATURE_PRACTICE=1. Nothing else is needed — the database still accepts
+// To bring Practice back: set FEATURE_PRACTICE=1. Nothing else is needed, the database still accepts
 // 'suggest', shops keep the value they had, the switch shows "AI live | Practice" again, and onboarding's
 // "Not yet" button can send 'suggest' (see client/src/components/Onboarding.jsx). Shops moved off Practice
 // by scripts/retire-practice.js remember their old mode (settings.practice_retired) and can be put back

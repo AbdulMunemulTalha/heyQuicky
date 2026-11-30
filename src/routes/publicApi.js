@@ -41,7 +41,7 @@ export function publicApiRoutes(db, config, { notify } = {}) {
     if (!m) return fail(res, 401, 'Send your API key as: Authorization: Bearer hq_live_…');
     const key = await db.apiKeys.findOne({ hash: hashKey(m[1]), revoked_at: null }).lean();
     if (!key) return fail(res, 401, 'This API key is not valid or was revoked');
-    if (!limit(String(key._id))) return fail(res, 429, 'Too many requests — at most 120 a minute');
+    if (!limit(String(key._id))) return fail(res, 429, 'Too many requests, at most 120 a minute');
     if (!key.last_used_at || Date.now() - key.last_used_at > 60_000) await db.apiKeys.updateOne({ _id: key._id }, { $set: { last_used_at: new Date() } });
     req.workspaceId = key.workspace_id;
     next();

@@ -71,7 +71,7 @@ export function storefrontRoutes(db, config) {
 <span class="nm">${esc(p.name)}</span><span class="pr"><strong>${taka(p.price)}</strong>${off > 0 ? `<s>${taka(p.compare_at)}</s>` : ''}</span></a></li>`;
     }).join('');
 
-    res.type('html').send(page(`${ws.name} — অনলাইন শপ`, `${STYLE}
+    res.type('html').send(page(`${ws.name}, অনলাইন শপ`, `${STYLE}
 <header class="top"><span class="av" aria-hidden="true">${esc(initials)}</span><strong>${esc(ws.name)}</strong></header>
 ${offer ? `<div class="banner"><small>${offer.until ? `অফার চলবে ${bnDigits(offer.until.getUTCDate())}/${bnDigits(offer.until.getUTCMonth() + 1)} পর্যন্ত` : 'চলতি অফার'}</small><strong>${esc(offer.title)}</strong><code>কোড: ${esc(offer.code)}</code></div>` : ''}
 ${live.length > 12 ? `<form class="search" method="get" role="search">${token ? `<input type="hidden" name="c" value="${esc(token)}">` : ''}${cat ? `<input type="hidden" name="cat" value="${esc(cat)}">` : ''}<input name="q" value="${esc(q)}" placeholder="পণ্য খুঁজুন" aria-label="পণ্য খুঁজুন"></form>` : ''}

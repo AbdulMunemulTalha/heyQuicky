@@ -3,6 +3,16 @@
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
 // Bangla digits (০-৯) to ASCII, so ০১৭১২-৩৪৫৬৭৮ is read like 01712-345678.
+// The shop doesn't want em dashes anywhere customers or the team read. Whatever the AI still writes
+// becomes a comma (between parts of a sentence) or a plain hyphen (at the start of a line).
+export function plainDashes(text) {
+  return String(text ?? '')
+    .replace(/^([ \t]*)\u2014[ \t]*/gm, '$1- ')
+    .replace(/[ \t]*\u2014[ \t]*$/gm, '')
+    .replace(/[ \t]*\u2014[ \t]*([,.;:!?\u0964)\]])/g, '$1')
+    .replace(/,?[ \t]*\u2014[ \t]*/g, ', ');
+}
+
 export function asciiDigits(input) {
   return String(input ?? '').replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
 }
@@ -22,12 +32,12 @@ export function bdPhone(input) {
 export function phoneProblem(input) {
   const digits = asciiDigits(input).replace(/\D/g, '').replace(/^880/, '0').replace(/^88(?=01)/, '');
   if (!digits) return 'Phone number is required';
-  if (digits.length !== 11) return `Bangladeshi numbers have 11 digits — this one has ${digits.length}`;
+  if (digits.length !== 11) return `Bangladeshi numbers have 11 digits, this one has ${digits.length}`;
   if (!/^01[3-9]/.test(digits)) return 'Bangladeshi mobile numbers start with 013 to 019';
   return null;
 }
 
-// ৳1,45,000 — Indian grouping.
+// ৳1,45,000, Indian grouping.
 export function taka(amount) {
   const n = Math.round(Number(amount) || 0);
   const s = String(Math.abs(n));

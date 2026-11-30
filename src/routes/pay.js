@@ -1,7 +1,7 @@
 import { Router, urlencoded } from 'express';
 import { GATEWAYS, gatewaySettings, startCheckout, verifyWithGateway, completeCheckout } from '../dashboard/gateway.js';
 
-// PAY-02: the customer's pay page (/pay/:token) — pick bKash, Nagad or card, pay on the gateway's own page,
+// PAY-02: the customer's pay page (/pay/:token), pick bKash, Nagad or card, pay on the gateway's own page,
 // come back here. Every payment is checked with the gateway server-to-server before it counts.
 
 const T = {

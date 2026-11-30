@@ -220,7 +220,7 @@ export function Dashboard({ onSignOut }) {
     dash('/prefs', { method: 'PATCH', body: { language: next } }).catch(() => {});
   }, []);
 
-  // UX-02: light / dark / match my device — "match" follows the device as it changes (e.g. at sunset).
+  // UX-02: light / dark / match my device, "match" follows the device as it changes (e.g. at sunset).
   const deviceDark = useDeviceDark();
   const choice = me?.user.theme ?? localStorage.getItem(THEME_KEY) ?? 'light';
   const theme = choice === 'system' ? (deviceDark ? 'dark' : 'light') : choice === 'dark' ? 'dark' : 'light';

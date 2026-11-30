@@ -11,7 +11,7 @@ import './orders.css';
 const STEPS = ['pending', 'approved', 'processing', 'ready_to_ship', 'in_transit', 'delivered'];
 const NEXT_ACTION = { pending: 'approved', on_hold: 'approved', approved: 'processing', processing: 'ready_to_ship', in_transit: 'delivered' };
 
-// Screen 11: one order — on hold with a change request (11), in transit with tracking (11b), cancel with a reason (11c).
+// Screen 11: one order, on hold with a change request (11), in transit with tracking (11b), cancel with a reason (11c).
 export default function OrderDetail({ params }) {
   const t = useT();
   const { socket, can, me } = useDash();
@@ -272,7 +272,7 @@ function DeliveryCard({ t, o, transit, can, busy, onBook, onTrack }) {
 
 function Activity({ t, o, canNote, onNote }) {
   const [text, setText] = useState('');
-  const label = (e) => e.text || (e.type === 'status' ? t('od.ev.status', { from: e.from ? t(`status.${e.from}`) : '—', to: t(`status.${e.to}`) }) : e.type);
+  const label = (e) => e.text || (e.type === 'status' ? t('od.ev.status', { from: e.from ? t(`status.${e.from}`) : '-', to: t(`status.${e.to}`) }) : e.type);
   return (
     <Card title={t('od.activity')}>
       <ul className="od-activity">
@@ -298,7 +298,7 @@ function AdvanceDialog({ t, o, onClose, onSend }) {
   const [amount, setAmount] = useState(String(o.advanceInfo?.requested ?? 300));
   const [busy, setBusy] = useState(false);
   return (
-    <Modal title={t('od.advanceTitle')} subtitle={t('od.advanceSub', { bkash: o.bkash || '—' })} onClose={onClose} width={400}
+    <Modal title={t('od.advanceTitle')} subtitle={t('od.advanceSub', { bkash: o.bkash || '-' })} onClose={onClose} width={400}
       footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" busy={busy} onClick={async () => { setBusy(true); await onSend(Number(amount)); setBusy(false); }}>{t('od.sendRequest')}</Button></>}>
       <div className="field"><label htmlFor="adv">{t('od.advanceAmount')}</label><input id="adv" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></div>
     </Modal>

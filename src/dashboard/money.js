@@ -118,7 +118,7 @@ export function nextTry(tries, now = new Date()) {
 }
 
 export async function startChase(db, user, order, { reason = '', emit = () => {} } = {}) {
-  if (['delivered', 'cancelled', 'returned'].includes(stage(order.status))) throw new InboxError(409, `Order #${order.number} is ${stage(order.status)} — nothing to chase`);
+  if (['delivered', 'cancelled', 'returned'].includes(stage(order.status))) throw new InboxError(409, `Order #${order.number} is ${stage(order.status)}, nothing to chase`);
   if (order.chase?.active) return order.chase;
   const conv = order.conversation_id ? await db.conversations.findById(order.conversation_id, { assigned_user_id: 1 }).lean() : null;
   const chase = { active: true, reason: reason || "Couldn't reach the customer", tries: [], next_at: new Date(), owner_user_id: user?.id ?? conv?.assigned_user_id ?? null, added_at: new Date(), result: null };
@@ -126,7 +126,7 @@ export async function startChase(db, user, order, { reason = '', emit = () => {}
   // "Their orders are paused until someone reaches them."
   if (['pending', 'approved'].includes(stage(order.status))) {
     await db.orders.updateOne({ _id: order._id }, { $set: { hold_reason: "Couldn't reach the customer" } });
-    await changeStatus(db, user, order, 'on_hold', { emit, by: user ? 'user' : 'system', text: "Paused — couldn't reach the customer" }).catch(() => null);
+    await changeStatus(db, user, order, 'on_hold', { emit, by: user ? 'user' : 'system', text: "Paused, couldn't reach the customer" }).catch(() => null);
   }
   await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'note', by: user ? 'user' : 'system', user_id: user?.id ?? null, text: `Added to To chase: ${chase.reason}` });
   return chase;
@@ -147,16 +147,16 @@ export async function chaseResult(db, user, order, result, { emit = () => {} } =
   if (!CHASE_RESULTS.includes(result)) throw new InboxError(400, 'Pick Confirmed, No answer or Cancel');
   if (result === 'no_answer') {
     const chase = await logTry(db, user, order, 'call');
-    await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'note', by: 'user', user_id: user.id, text: `${user.name} called — no answer (try ${chase.tries.length})` });
+    await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'note', by: 'user', user_id: user.id, text: `${user.name} called, no answer (try ${chase.tries.length})` });
     return { chase };
   }
   const chase = { ...order.chase, active: false, result, closed_at: new Date() };
   await db.orders.updateOne({ _id: order._id }, { $set: { chase, ...(result === 'confirmed' ? { hold_reason: '' } : {}) } });
   if (result === 'confirmed') {
-    if (stage(order.status) === 'on_hold') await changeStatus(db, user, order, 'approved', { emit, text: `${user.name} reached the customer — confirmed` });
-    else await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'note', by: 'user', user_id: user.id, text: `${user.name} reached the customer — confirmed` });
+    if (stage(order.status) === 'on_hold') await changeStatus(db, user, order, 'approved', { emit, text: `${user.name} reached the customer, confirmed` });
+    else await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'note', by: 'user', user_id: user.id, text: `${user.name} reached the customer, confirmed` });
   } else {
-    await changeStatus(db, user, order, 'cancelled', { emit, reason: 'other', text: "Cancelled — couldn't reach the customer" });
+    await changeStatus(db, user, order, 'cancelled', { emit, reason: 'other', text: "Cancelled, couldn't reach the customer" });
   }
   return { chase };
 }

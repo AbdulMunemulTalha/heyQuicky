@@ -89,7 +89,7 @@ export function OrderDialog({ open, conversationId, workspace, onClose }) {
       ['Delivery', taka(delivery)],
       discount ? ['Discount', `−${taka(discount)}`] : null,
       advance ? ['Advance paid', `−${taka(advance)}`] : null,
-      ['Cash on delivery', cod < 0 ? '—' : taka(cod), 'cod'],
+      ['Cash on delivery', cod < 0 ? '-' : taka(cod), 'cod'],
     ].filter(Boolean);
   }
 

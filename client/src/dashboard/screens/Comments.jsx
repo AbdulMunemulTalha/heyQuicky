@@ -7,7 +7,7 @@ import { Avatar, Button, Checkbox, Empty, ErrorState, Pill, Skeleton, Tabs, toas
 import './inbox.css';
 import './comments.css';
 
-// Screen 14: comments on Facebook and Instagram posts — reply in public, send a private DM, or hide.
+// Screen 14: comments on Facebook and Instagram posts, reply in public, send a private DM, or hide.
 export default function Comments({ params }) {
   const t = useT();
   const { socket } = useDash();

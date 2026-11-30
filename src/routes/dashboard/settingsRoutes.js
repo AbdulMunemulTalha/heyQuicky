@@ -187,7 +187,7 @@ export function settingsRoutes(db, config, { auth, adapters, emit = () => {}, fe
     if (b.alerts !== undefined) set['settings.delivery_alerts'] = { cancel_after_ship: Boolean(b.alerts?.cancel_after_ship), handoff_failed: Boolean(b.alerts?.handoff_failed) };
     if (b.review !== undefined) {
       const code = String(b.review?.coupon ?? '').trim().toUpperCase();
-      if (code && !(await db.coupons.exists({ workspace_id: req.user.workspace_id, code }))) throw new InboxError(404, `There is no coupon called ${code} — make it in Coupons first`);
+      if (code && !(await db.coupons.exists({ workspace_id: req.user.workspace_id, code }))) throw new InboxError(404, `There is no coupon called ${code}, make it in Coupons first`);
       set['settings.delivery_review'] = { on: Boolean(b.review?.on), coupon: code };
     }
     if (!Object.keys(set).length) throw new InboxError(400, 'Nothing to change');

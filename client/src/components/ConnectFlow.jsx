@@ -371,7 +371,7 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
           : <button type="button" className="cf-secondary" disabled={!result} onClick={() => setScreen('done')}>
             {stillImporting ? 'Continue setup while this finishes' : 'Continue'}
           </button>}
-        <p className="muted small center">Bringing in past chats can take a minute. You can keep going — it finishes in the background.</p>
+        <p className="muted small center">Bringing in past chats can take a minute. You can keep going, it finishes in the background.</p>
       </Shell>
     );
   }

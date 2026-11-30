@@ -6,7 +6,7 @@ import { trackingUrl } from '../platforms/rich.js';
 import { teamId } from '../dashboard/brands.js';
 import { onlineFor, openCheckout, checkoutAmount, gatewaySettings } from '../dashboard/gateway.js';
 
-// Screen 20 / ORD-03: the customer's bill — a public page behind an unguessable link (/b/:token),
+// Screen 20 / ORD-03: the customer's bill, a public page behind an unguessable link (/b/:token),
 // Bangla first, readable on any phone without JavaScript. Shows the live status, lets the customer
 // ask for an address change, send a bKash / Nagad advance (TrxID), message or call the shop, or ask to cancel.
 
@@ -19,7 +19,7 @@ const T = {
     lang: 'English', order: 'অর্ডার', hero: { pending: 'আপনার অর্ডার পাওয়া গেছে', approved: 'আপনার অর্ডার কনফার্ম হয়েছে 🎉', ready_to_ship: 'আপনার পার্সেল প্যাক হচ্ছে 📦', in_transit: 'পার্সেল রাস্তায় আছে 🚚', delivered: 'ডেলিভারি হয়ে গেছে ✅', cancelled: 'অর্ডারটি বাতিল হয়েছে', returned: 'পার্সেলটি ফেরত গেছে' },
     eta: 'আনুমানিক ডেলিভারি', steps: ['অর্ডার পাওয়া গেছে', 'কনফার্ম হয়েছে', 'প্যাক করা হচ্ছে', 'কুরিয়ারে পাঠানো হয়েছে', 'ডেলিভারি হয়েছে'],
     yours: 'আপনার অর্ডার', size: 'সাইজ', qty: 'পরিমাণ', subtotal: 'পণ্যের দাম', delivery: 'ডেলিভারি চার্জ', discount: 'ছাড়', total: 'মোট', advancePaid: 'অগ্রিম দেওয়া',
-    cod: (n) => `ক্যাশ অন ডেলিভারি — পণ্য হাতে পেয়ে ${n} দিবেন`, paid: 'পুরো টাকা পরিশোধ হয়েছে',
+    cod: (n) => `ক্যাশ অন ডেলিভারি, পণ্য হাতে পেয়ে ${n} দিবেন`, paid: 'পুরো টাকা পরিশোধ হয়েছে',
     address: 'ডেলিভারি ঠিকানা', change: 'পরিবর্তন করুন', newAddress: 'নতুন ঠিকানা', newPhone: 'নতুন ফোন নম্বর (না বদলালে খালি রাখুন)', send: 'পাঠান', cancel: 'বাতিল',
     changeSent: 'অনুরোধ পাঠানো হয়েছে। শপ কনফার্ম করলে ঠিকানা বদলে যাবে।', changePending: 'আপনার পরিবর্তনের অনুরোধ শপ দেখছে।',
     payTitle: 'আগে পেমেন্ট করতে চান?', payBody: 'অগ্রিম দিলে অর্ডার দ্রুত কনফার্ম হয়। বাকি টাকা ডেলিভারির সময়।', bkash: (n) => `bKash দিয়ে ${n} অগ্রিম দিন`, nagad: 'Nagad দিয়ে পেমেন্ট',
@@ -27,13 +27,13 @@ const T = {
     courier: 'কুরিয়ার', tracking: 'ট্র্যাকিং নম্বর', track: 'পার্সেল ট্র্যাক করুন',
     message: 'মেসেজ করুন', call: 'কল করুন', cancelAsk: 'অর্ডার বাতিল করতে চাই', cancelConfirm: 'অর্ডার বাতিলের অনুরোধ পাঠাবেন? শপ আপনার সাথে যোগাযোগ করবে।', cancelSent: 'বাতিলের অনুরোধ পাঠানো হয়েছে। শপ শীঘ্রই যোগাযোগ করবে।',
     powered: 'Powered by HeyQuicky', notFound: 'এই বিলটি পাওয়া যায়নি', notFoundBody: 'লিংকটি ভুল হতে পারে। শপকে মেসেজ করে আবার লিংক চান।', badPhone: 'ফোন নম্বর ১১ সংখ্যার হতে হবে এবং ০১৩–০১৯ দিয়ে শুরু হবে', badTrx: 'TrxID ঠিকমতো লিখুন (৮–১২ অক্ষর)', badAddress: 'নতুন ঠিকানা লিখুন', dupTrx: 'এই TrxID আগেই পাঠানো হয়েছে',
-    payOnline: (n) => `${n} অগ্রিম অনলাইনে দিন`, payFull: (n) => `পুরো ${n} অনলাইনে দিন`, fullOff: (p) => `${p}% ছাড়`, onlineHint: 'বিকাশ, নগদ বা কার্ড — পেমেন্ট হলেই কনফার্ম, TrxID লাগবে না', orManual: 'অথবা Send Money করে TrxID দিন',
+    payOnline: (n) => `${n} অগ্রিম অনলাইনে দিন`, payFull: (n) => `পুরো ${n} অনলাইনে দিন`, fullOff: (p) => `${p}% ছাড়`, onlineHint: 'বিকাশ, নগদ বা কার্ড, পেমেন্ট হলেই কনফার্ম, TrxID লাগবে না', orManual: 'অথবা Send Money করে TrxID দিন',
   },
   en: {
     lang: 'বাংলা', order: 'Order', hero: { pending: 'We got your order', approved: 'Your order is confirmed 🎉', ready_to_ship: 'Your parcel is being packed 📦', in_transit: 'Your parcel is on the way 🚚', delivered: 'Delivered ✅', cancelled: 'This order was cancelled', returned: 'This parcel went back' },
     eta: 'Estimated delivery', steps: ['Order received', 'Confirmed', 'Being packed', 'Handed to courier', 'Delivered'],
     yours: 'Your order', size: 'Size', qty: 'Qty', subtotal: 'Items', delivery: 'Delivery charge', discount: 'Discount', total: 'Total', advancePaid: 'Advance paid',
-    cod: (n) => `Cash on delivery — pay ${n} when you get the parcel`, paid: 'Paid in full',
+    cod: (n) => `Cash on delivery, pay ${n} when you get the parcel`, paid: 'Paid in full',
     address: 'Delivery address', change: 'Change', newAddress: 'New address', newPhone: 'New phone number (leave empty to keep it)', send: 'Send', cancel: 'Cancel',
     changeSent: 'Request sent. The address changes once the shop confirms.', changePending: 'The shop is looking at your change request.',
     payTitle: 'Want to pay in advance?', payBody: 'Paying an advance confirms your order faster. The rest is paid on delivery.', bkash: (n) => `Pay ${n} advance with bKash`, nagad: 'Pay with Nagad',
@@ -41,7 +41,7 @@ const T = {
     courier: 'Courier', tracking: 'Tracking number', track: 'Track parcel',
     message: 'Message', call: 'Call', cancelAsk: 'I want to cancel this order', cancelConfirm: 'Send a cancel request? The shop will contact you.', cancelSent: 'Cancel request sent. The shop will contact you soon.',
     powered: 'Powered by HeyQuicky', notFound: "This bill wasn't found", notFoundBody: 'The link may be wrong. Message the shop for a new one.', badPhone: 'The phone number should be 11 digits and start with 013–019', badTrx: 'Enter the TrxID (8–12 letters and numbers)', badAddress: 'Write the new address', dupTrx: 'This TrxID was already sent',
-    payOnline: (n) => `Pay ${n} advance online`, payFull: (n) => `Pay the full ${n} online`, fullOff: (p) => `${p}% off`, onlineHint: 'bKash, Nagad or card — confirmed as soon as you pay, no TrxID needed', orManual: 'Or Send Money and enter the TrxID',
+    payOnline: (n) => `Pay ${n} advance online`, payFull: (n) => `Pay the full ${n} online`, fullOff: (p) => `${p}% off`, onlineHint: 'bKash, Nagad or card, confirmed as soon as you pay, no TrxID needed', orManual: 'Or Send Money and enter the TrxID',
   },
 };
 
@@ -109,12 +109,12 @@ export function billRoutes(db, config, { notify = null } = {}) {
       const ws = await db.workspaces.findById(order.workspace_id, { settings: 1 }).lean();
       const expected = order.advance?.amount || ws?.settings?.advance?.amount || null;
       await db.insert(db.payments, { workspace_id: order.workspace_id, order_id: order._id, method, amount, expected, trx_id: trx, from_number: bdPhone(req.body.from) ?? String(req.body.from ?? '').slice(0, 20) });
-      await notify?.({ workspaceId: order.workspace_id, event: 'order', title: `${order.customer_name} sent ৳${group(amount)} by ${method === 'bkash' ? 'bKash' : 'Nagad'}`, body: `for order #${order.number ?? order._id} · TrxID ${trx} — check and approve it`, link: `/orders/${order.number ?? order._id}`, ref: `pay:${trx}` });
+      await notify?.({ workspaceId: order.workspace_id, event: 'order', title: `${order.customer_name} sent ৳${group(amount)} by ${method === 'bkash' ? 'bKash' : 'Nagad'}`, body: `for order #${order.number ?? order._id} · TrxID ${trx}, check and approve it`, link: `/orders/${order.number ?? order._id}`, ref: `pay:${trx}` });
       res.redirect(303, back(req, lang, 'pay'));
     } catch (err) { next(err); }
   });
 
-  // PAY-02: pay online — opens (or reuses) a checkout and goes to the pay page.
+  // PAY-02: pay online, opens (or reuses) a checkout and goes to the pay page.
   router.post('/b/:token/online', form, async (req, res, next) => {
     try {
       const lang = req.body.lang === 'en' ? 'en' : 'bn';

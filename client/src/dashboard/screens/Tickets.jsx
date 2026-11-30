@@ -62,7 +62,7 @@ export default function Tickets({ params, query }) {
           <div className="tk-kpis">
             <Kpi label={t('tk.kOpen')} value={t.num((d.counts.open ?? 0) + (d.counts.waiting ?? 0))} />
             <Kpi label={t('tk.kActNow')} value={t.num(d.counts.actNow)} tone={d.counts.actNow ? 'red' : undefined} />
-            <Kpi label={t('tk.kAvg')} value={avg == null ? '—' : avg >= 24 ? t('tk.days', { n: t.num(Math.round(avg / 2.4) / 10) }) : t('tk.hours', { n: t.num(avg) })} />
+            <Kpi label={t('tk.kAvg')} value={avg == null ? '-' : avg >= 24 ? t('tk.days', { n: t.num(Math.round(avg / 2.4) / 10) }) : t('tk.hours', { n: t.num(avg) })} />
             <Kpi label={t('tk.kSolved')} value={t.num(d.kpis.solved30)} tone="green" />
           </div>
         )}
@@ -199,7 +199,7 @@ function Detail({ t, n, onChanged }) {
       <section className="tk-sec">
         <h3>{t('tk.resolution')}</h3>
         {x.status === 'solved' ? (
-          <p className="tk-resolution bn-ok"><strong>{t(`tk.res.${x.resolutionKind || 'other'}`)}</strong> — {x.resolution}</p>
+          <p className="tk-resolution bn-ok"><strong>{t(`tk.res.${x.resolutionKind || 'other'}`)}</strong>, {x.resolution}</p>
         ) : edit ? (
           <div className="tk-chips">
             {x.resolutions.map((r) => (
@@ -280,7 +280,7 @@ function SolveDialog({ t, onClose, onSolve }) {
   );
 }
 
-// "+ New ticket" — from the Tickets screen or a chat's header (overlay "newTicket").
+// "+ New ticket", from the Tickets screen or a chat's header (overlay "newTicket").
 export function NewTicket({ conversationId, title: startTitle = '', onDone, onClose }) {
   const t = useT();
   const [title, setTitle] = useState(startTitle);

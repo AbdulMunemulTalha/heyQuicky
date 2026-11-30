@@ -113,7 +113,7 @@ export async function seedNokshi(db, { reset = false, sandbox = false, history =
       workspace_id: ws.id, code: p.code, name: p.name, price: p.price, compare_at: p.compare_at ?? null, category: p.category, colour: p.colour,
       options: [{ name: 'Size', values: Object.keys(p.sizes) }], variant_list: variants, variants: Object.keys(p.sizes).join(', '),
       in_stock: variants.some((v) => v.stock > 0), sold_count: p.sold, restock_waiting: p.waiting ?? 0, ai_tags: p.tags ?? [],
-      description: `${p.name} — soft fabric, made in Bangladesh.`, size_chart_id: charts[chartFor[p.code]] ?? null,
+      description: `${p.name}, soft fabric, made in Bangladesh.`, size_chart_id: charts[chartFor[p.code]] ?? null,
     });
     products[p.code] = doc;
   }
@@ -149,7 +149,7 @@ export async function seedNokshi(db, { reset = false, sandbox = false, history =
     await say('in', text, min(ago));
     if (state.ai) await say('out', 'জি, অবশ্যই! আর কিছু জানতে চাইলে বলবেন 😊', min(Math.max(ago - 1, 0)), { sent_by_ai: true });
     if (name === 'Sadia Rahman') {
-      await db.insert(db.notes, { workspace_id: ws.id, conversation_id: conv.id, customer_id: customer.id, author_user_id: users.Rafi, text: 'VIP — call before 6 pm. Prefers bKash.', created_at: days(3) });
+      await db.insert(db.notes, { workspace_id: ws.id, conversation_id: conv.id, customer_id: customer.id, author_user_id: users.Rafi, text: 'VIP, call before 6 pm. Prefers bKash.', created_at: days(3) });
     }
   }
 
@@ -165,7 +165,7 @@ export async function seedNokshi(db, { reset = false, sandbox = false, history =
   }
 
   const posts = [
-    ['ঈদ কালেকশন — নকশি থ্রি-পিস 🌸 সব সাইজ পাওয়া যাচ্ছে', 2, ['NT-104'], 'linked', [
+    ['ঈদ কালেকশন, নকশি থ্রি-পিস 🌸 সব সাইজ পাওয়া যাচ্ছে', 2, ['NT-104'], 'linked', [
       ['Tanvir Ahmed', 'price koto? M size ache?', 6, 'replied', 'জি ভাইয়া, M সাইজ আছে 😊 দাম ৳২,১৫০। ডিটেইলস ইনবক্সে পাঠিয়েছি।', 'AI'],
       ['Rakib Hasan', 'ভাই ৪২ সাইজ আছে? আমার বউয়ের জন্য লাগবে', 9, 'needs_you'],
       ['Mitu Akter', 'Delivery charge koto outside Dhaka?', 22, 'replied', 'আপু, ঢাকার বাইরে ৳১৩০, ৩-৫ দিনে পৌঁছাবে। ইনবক্স চেক করুন 💌', 'AI'],

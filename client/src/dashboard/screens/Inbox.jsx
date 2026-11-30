@@ -496,7 +496,7 @@ function Composer({ t, id, data, onSent, socket, openOverlay }) {
       <div className="suggested">
         <span className="muted small">{t('inbox.suggested')}</span>
         {data.suggested.map((r) => (
-          <button key={r.id} type="button" className="chip chip-sm bn-ok" onClick={() => pick(r)} title={r.text}>{r.shortcut} — {r.text.slice(0, 18)}…</button>
+          <button key={r.id} type="button" className="chip chip-sm bn-ok" onClick={() => pick(r)} title={r.text}>{r.shortcut}, {r.text.slice(0, 18)}…</button>
         ))}
         <button type="button" className="chip chip-sm chip-ai" onClick={draft} disabled={!data.aiAvailable} title={data.aiAvailable ? '' : t('inbox.aiNotSetUp')}>{t('inbox.draftAi')}</button>
       </div>
@@ -573,7 +573,7 @@ function SidePanel({ t, data, id, reload, act }) {
         <section>
           <h3>{t('inbox.deliveryRecord')}</h3>
           <div className="row">
-            <strong className="big-num">{cu.record.rate === null ? '—' : t.pct(cu.record.rate)}</strong>
+            <strong className="big-num">{cu.record.rate === null ? '-' : t.pct(cu.record.rate)}</strong>
             {cu.record.rate !== null && <Pill tone={cu.record.rate >= 80 ? 'green' : cu.record.rate >= 60 ? 'yellow' : 'red'}>{t(cu.record.rate >= 80 ? 'inbox.lowRisk' : cu.record.rate >= 60 ? 'inbox.mediumRisk' : 'inbox.highRisk')}</Pill>}
           </div>
           <p className="small muted">{t('inbox.yourShop', { orders: cu.record.orders, delivered: cu.record.delivered, returned: cu.record.returned })}</p>
@@ -607,7 +607,7 @@ function SidePanel({ t, data, id, reload, act }) {
       </section>
       <section>
         <div className="row"><h3 className="grow">{t('inbox.teamNote')}</h3><button type="button" className="tn-all" onClick={() => setNotesOpen(true)} aria-haspopup="dialog">{data.noteCount ? t('tn.all', { n: t.num(data.noteCount) }) : t('tn.open')}</button></div>
-        {data.notes.slice(0, 3).map((n) => <p key={n.id} className="team-note bn-ok"><NoteText text={n.text} mentions={n.mentions} />{n.by && <> — {n.by}</>}</p>)}
+        {data.notes.slice(0, 3).map((n) => <p key={n.id} className="team-note bn-ok"><NoteText text={n.text} mentions={n.mentions} />{n.by && <>, {n.by}</>}</p>)}
         <form onSubmit={addNote}><input className="input input-sm" value={note} onChange={(e) => { if (e.target.value === '@' && !note) { setNotesOpen(true); return; } setNote(e.target.value); }} placeholder={t('inbox.addNote')} aria-label={t('inbox.addNote')} /></form>
         {notesOpen && <TeamNotes t={t} id={id} onClose={() => setNotesOpen(false)} onChanged={reload} />}
       </section>

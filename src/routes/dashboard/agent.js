@@ -104,7 +104,7 @@ export function agentRoutes(db, _config, { auth, agent, emit }) {
     res.sendStatus(204);
   });
 
-  // "Preview — exactly what the customer sees": the AI answers the question with the draft answer added, nothing saved.
+  // "Preview, exactly what the customer sees": the AI answers the question with the draft answer added, nothing saved.
   router.post('/agent/preview', auth, need(db, 'teach_ai'), async (req, res) => {
     const question = String(req.body?.question ?? '').trim().slice(0, 500);
     const answer = String(req.body?.answer ?? '').trim().slice(0, 2000);

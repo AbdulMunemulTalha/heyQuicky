@@ -20,8 +20,8 @@ test('offer helpers: Dhaka midnight, codes in a message, discounts, what the AI 
     active: [{ kind: 'percent', value: 10, source: 'followup', code: '', ends_at: dhakaMidnight(now) }],
     ended: [{ kind: 'amount', value: 200, source: 'broadcast', code: 'EID200', ends_at: new Date('2026-11-22T10:00:00Z') }],
   }, now);
-  assert.match(text, /10% off from the follow-up reminder, valid until today 23:59 \(Dhaka time\) — applied to their next order automatically/);
-  assert.match(text, /ENDED: ৳200 off from the broadcast \(code EID200\) — ended 22\/11 16:00\. Don't honour it/);
+  assert.match(text, /10% off from the follow-up reminder, valid until today 23:59 \(Dhaka time\), applied to their next order automatically/);
+  assert.match(text, /ENDED: ৳200 off from the broadcast \(code EID200\), ended 22\/11 16:00\. Don't honour it/);
 });
 
 async function shop() {

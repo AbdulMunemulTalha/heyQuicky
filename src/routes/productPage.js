@@ -38,7 +38,7 @@ export function customerError(message) {
     const m = re.exec(message);
     if (m) return { error: typeof text === 'function' ? text(m) : text, field };
   }
-  return { error: 'কিছু একটা সমস্যা হয়েছে — আবার চেষ্টা করুন', field: null };
+  return { error: 'কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন', field: null };
 }
 
 // limit(key) records a hit and says whether it is within max; limit.peek(key) only checks.
@@ -143,9 +143,9 @@ export function productPageRoutes(db, config, { inbox, notify }) {
     const off = data.compareAt ? Math.round(((data.compareAt - p.price) / data.compareAt) * 100) : 0;
     const inside = zones.find((z) => z.key === 'inside_dhaka');
     const taka = (n) => `৳${Number(n).toLocaleString('en-IN')}`;
-    const gallery = photos.length ? photos.map((src, i) => `<img src="${esc(src)}" alt="${esc(p.name)}${photos.length > 1 ? ` — ছবি ${bnDigits(i + 1)}` : ''}"${i ? ' loading="lazy"' : ''}>`).join('') : `<div style="background:${esc(data.colour)}" role="img" aria-label="${esc(p.name)}"></div>`;
-    const top = `<header class="top"><button type="button" class="back" id="back" aria-label="ফিরে যান" hidden>‹</button><a href="/s/${esc(req.params.shop)}${chat ? `?c=${encodeURIComponent(String(req.query.c))}` : ''}" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none" aria-label="${esc(ws.name)} — সব পণ্য"><span class="av" aria-hidden="true">${esc(initials)}</span><strong>${esc(ws.name)}</strong></a></header>`;
-    res.type('html').send(page(`${p.name} — ${ws.name}`, `${top}
+    const gallery = photos.length ? photos.map((src, i) => `<img src="${esc(src)}" alt="${esc(p.name)}${photos.length > 1 ? `, ছবি ${bnDigits(i + 1)}` : ''}"${i ? ' loading="lazy"' : ''}>`).join('') : `<div style="background:${esc(data.colour)}" role="img" aria-label="${esc(p.name)}"></div>`;
+    const top = `<header class="top"><button type="button" class="back" id="back" aria-label="ফিরে যান" hidden>‹</button><a href="/s/${esc(req.params.shop)}${chat ? `?c=${encodeURIComponent(String(req.query.c))}` : ''}" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none" aria-label="${esc(ws.name)}, সব পণ্য"><span class="av" aria-hidden="true">${esc(initials)}</span><strong>${esc(ws.name)}</strong></a></header>`;
+    res.type('html').send(page(`${p.name}, ${ws.name}`, `${top}
 <section id="view-product">
   <div class="gal"><div class="slides" id="slides">${gallery}</div>${off > 0 ? `<span class="badge">-${bnDigits(off)}% ছাড়</span>` : ''}${photos.length > 1 ? `<div class="dots" id="dots" aria-hidden="true">${photos.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
   <div class="pad">
@@ -198,7 +198,7 @@ export function productPageRoutes(db, config, { inbox, notify }) {
 
   router.post('/api/p/:shop/:product/order', async (req, res) => {
     if (req.body?.website) return res.status(400).json({ error: 'Something went wrong' }); // bots fill the hidden field
-    if (!attemptLimit(req.ip) || !orderLimit.peek(req.ip)) return res.status(429).json({ error: 'অনেকবার চেষ্টা হয়েছে — কয়েক মিনিট পরে আবার চেষ্টা করুন' });
+    if (!attemptLimit(req.ip) || !orderLimit.peek(req.ip)) return res.status(429).json({ error: 'অনেকবার চেষ্টা হয়েছে, কয়েক মিনিট পরে আবার চেষ্টা করুন' });
     const found = await load(req.params.shop, req.params.product);
     if (!found) return res.status(404).json({ error: 'পণ্যটি পাওয়া যায়নি' });
     const { ws, product } = found;

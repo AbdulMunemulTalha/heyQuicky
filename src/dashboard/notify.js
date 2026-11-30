@@ -1,6 +1,6 @@
-// Notifications (UX-09, HND-06): one place decides who hears about an event and how —
+// Notifications (UX-09, HND-06): one place decides who hears about an event and how
 import { teamId } from './brands.js';
-// in the app (bell + live socket), on their phone (web push) — following each person's
+// in the app (bell + live socket), on their phone (web push), following each person's
 // "Notify me about" settings and quiet hours.
 
 // Event → panel tab, who gets it by default, and the default channels (frame 16b).

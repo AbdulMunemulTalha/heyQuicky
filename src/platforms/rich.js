@@ -1,7 +1,7 @@
 // Rich messages (screen 24): product cards, quick replies, the order summary, delivery updates and the
 // review request. Each builder returns { kind, payload, text }:
-//   payload — a neutral description the dashboard draws exactly like frame 24;
-//   text    — a plain fallback (and the chat-list preview) used where a platform can't show the card.
+//   payload, a neutral description the dashboard draws exactly like frame 24;
+//   text, a plain fallback (and the chat-list preview) used where a platform can't show the card.
 // toPlatform() turns the payload into what Messenger, Instagram or WhatsApp accept.
 
 // Public tracking pages per courier.
@@ -39,7 +39,7 @@ export function productCards(products, { publicUrl = '', pageUrl = null } = {}) 
         : [{ type: 'postback', title: 'স্টকে এলে জানান', value: postback('NOTIFY', p._id) }],
     };
   });
-  const text = cards.map((c) => `${c.title} — ${taka(c.price)}${c.compareAt ? ` (আগে ${taka(c.compareAt)})` : ''}${c.inStock ? (c.sizes.length ? ` · ${c.sizes.join(', ')}` : '') : ' · স্টক শেষ'}`).join('\n');
+  const text = cards.map((c) => `${c.title}, ${taka(c.price)}${c.compareAt ? ` (আগে ${taka(c.compareAt)})` : ''}${c.inStock ? (c.sizes.length ? ` · ${c.sizes.join(', ')}` : '') : ' · স্টক শেষ'}`).join('\n');
   return { kind: 'carousel', payload: { cards }, text };
 }
 
@@ -49,8 +49,8 @@ export function quickReplies(text, options) {
   return { kind: 'quick_replies', payload: { text, options: opts }, text };
 }
 
-// CAT-05 / AI-14: a size chart — the shop's image if it uploaded one, otherwise the table as text with a
-// link to the chart page — and the sizes as tap-to-answer choices.
+// CAT-05 / AI-14: a size chart, the shop's image if it uploaded one, otherwise the table as text with a
+// link to the chart page, and the sizes as tap-to-answer choices.
 export function sizeChartMessage(chart, { productName = '', publicUrl = '' } = {}) {
   const unit = chart.unit === 'cm' ? 'সেমি' : 'ইঞ্চি';
   const sizes = (chart.rows ?? []).map((r) => r[0]).filter(Boolean).slice(0, 10);
@@ -58,7 +58,7 @@ export function sizeChartMessage(chart, { productName = '', publicUrl = '' } = {
   const url = chart.token && publicUrl ? `${publicUrl.replace(/\/+$/, '')}/size/${chart.token}` : '';
   const table = [(chart.columns ?? []).join(' | '), ...(chart.rows ?? []).map((r) => r.join(' | '))].join('\n');
   const text = [
-    `${productName || chart.name} — সাইজ চার্ট (${unit})`,
+    `${productName || chart.name}, সাইজ চার্ট (${unit})`,
     image ? '' : table,
     chart.how_to ? `মাপ নেওয়ার নিয়ম: ${chart.how_to}` : '',
     url ? `পুরো চার্ট: ${url}` : '',
@@ -84,7 +84,7 @@ export function orderSummary(order, { billUrl = '' } = {}) {
   };
   const text = [
     `${confirmed ? '✅ অর্ডার' : '🧾 অর্ডার'} #${payload.number}${confirmed ? ' কনফার্ম হয়েছে' : ''}`,
-    ...items.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty} — ${taka(i.price * i.qty)}`),
+    ...items.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}, ${taka(i.price * i.qty)}`),
     `ডেলিভারি: ${taka(payload.delivery)}`,
     cod ? `ক্যাশ অন ডেলিভারি: ${taka(cod)}` : 'পেমেন্ট সম্পূর্ণ',
     ...(billUrl ? [`বিল ও ট্র্যাকিং: ${billUrl}`] : []),
@@ -92,7 +92,7 @@ export function orderSummary(order, { billUrl = '' } = {}) {
   return { kind: 'order_summary', payload, text };
 }
 
-// CRR-03/04: a delivery update card — packed, on the way, delivered.
+// CRR-03/04: a delivery update card, packed, on the way, delivered.
 export function deliveryUpdate(order, { trackUrl = '', billUrl = '' } = {}) {
   const head = { ready_to_ship: '📦 আপনার পার্সেল প্যাক হয়েছে', in_transit: '🚚 আপনার পার্সেল রাস্তায় আছে', delivered: '✅ পার্সেল ডেলিভারি হয়েছে', returned: 'পার্সেলটি ফেরত এসেছে' }[order.status] ?? `অর্ডার #${order.number ?? order._id} আপডেট`;
   const sub = [order.courier && `${order.courier}${order.consignment_id ? ` · ${order.consignment_id}` : ''}`, order.status === 'in_transit' && order.cod_amount ? `হাতে পেয়ে ${taka(order.cod_amount)} দিবেন` : ''].filter(Boolean).join(' · ');
@@ -100,7 +100,7 @@ export function deliveryUpdate(order, { trackUrl = '', billUrl = '' } = {}) {
     orderId: order._id, number: order.number ?? order._id, status: order.status, title: head, subtitle: sub, courier: order.courier ?? '', tracking: order.consignment_id ?? '',
     buttons: [...(trackUrl ? [{ type: 'url', title: 'ট্র্যাক করুন', value: trackUrl }] : []), ...(billUrl ? [{ type: 'url', title: 'বিল দেখুন', value: billUrl }] : [])],
   };
-  return { kind: 'delivery_card', payload, text: [`${head} — অর্ডার #${payload.number}`, sub, trackUrl && `ট্র্যাক: ${trackUrl}`].filter(Boolean).join('\n') };
+  return { kind: 'delivery_card', payload, text: [`${head}, অর্ডার #${payload.number}`, sub, trackUrl && `ট্র্যাক: ${trackUrl}`].filter(Boolean).join('\n') };
 }
 
 // CRR-06: after delivery, a one-tap rating.

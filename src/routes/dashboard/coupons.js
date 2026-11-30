@@ -115,7 +115,7 @@ export function couponRoutes(db, _config, { auth }) {
     if (!c) throw new InboxError(404, 'Coupon not found');
     const set = clean(req.body ?? {}, c);
     if (set.code && set.code !== c.code) {
-      if ((c.used ?? 0) > 0) throw new InboxError(409, `${c.code} has been used, so its code can't change — create a new coupon instead`);
+      if ((c.used ?? 0) > 0) throw new InboxError(409, `${c.code} has been used, so its code can't change, create a new coupon instead`);
       if (await db.coupons.exists({ workspace_id: c.workspace_id, code: set.code })) throw new InboxError(409, `${set.code} already exists`);
     }
     if (!Object.keys(set).length) throw new InboxError(400, 'Nothing to change');
@@ -127,7 +127,7 @@ export function couponRoutes(db, _config, { auth }) {
   router.delete('/coupons/:id', auth, edit, async (req, res) => {
     const c = await db.coupons.findOne({ _id: Number(req.params.id), workspace_id: req.user.workspace_id }).lean();
     if (!c) throw new InboxError(404, 'Coupon not found');
-    if ((c.used ?? 0) > 0) throw new InboxError(409, `${c.code} has been used on orders — pause it instead, so the history stays`);
+    if ((c.used ?? 0) > 0) throw new InboxError(409, `${c.code} has been used on orders, pause it instead, so the history stays`);
     await db.coupons.deleteOne({ _id: c._id });
     await audit(db, req.user, `Deleted coupon ${c.code}`, { where: 'Coupons' });
     res.sendStatus(204);

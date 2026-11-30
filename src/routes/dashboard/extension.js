@@ -100,7 +100,7 @@ export function extensionRoutes(db, config, { auth, agent, inbox }) {
     }
     if (!productId) {
       const choices = await db.products.find({ workspace_id: conv.workspace_id, size_chart_id: { $ne: null }, archived: { $ne: true } }, { name: 1 }).sort({ name: 1 }).limit(30).lean();
-      if (!choices.length) throw new InboxError(409, 'No product has a size chart yet — add one in Catalog → Size charts');
+      if (!choices.length) throw new InboxError(409, 'No product has a size chart yet, add one in Catalog → Size charts');
       return res.status(409).json({ error: 'Which product?', choices: choices.map((p) => ({ id: p._id, name: p.name })) });
     }
     const sent = await sendSizeChart(db, inbox, conv._id, conv.workspace_id, productId, { publicUrl: config.publicUrl || '' });

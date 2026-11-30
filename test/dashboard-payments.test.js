@@ -66,7 +66,7 @@ test('verify: list with checks, approve updates the order and tells the customer
     const after = await s.db.orders.findById(o.id).lean();
     assert.deepEqual([after.advance_paid, after.cod_amount, after.status, after.hold_reason, after.advance.verified, after.advance.trx_id], [250, 2380, 'approved', '', true, 'AB12CD34EF']);
     const told = await s.db.messages.findOne({ conversation_id: conversation.id, direction: 'out' }).sort({ _id: -1 }).lean();
-    assert.match(told.text, /৳250 পেমেন্ট পেয়েছি ✅ অর্ডার #1201 — বাকি ৳2,380/);
+    assert.match(told.text, /৳250 পেমেন্ট পেয়েছি ✅ অর্ডার #1201, বাকি ৳2,380/);
     assert.equal((await s.call(`/payments/${short.id}/approve`, { method: 'POST', token: s.owner, body: {} })).status, 409);
     assert.ok(await s.db.orderEvents.exists({ order_id: o.id, type: 'payment' }));
 

@@ -78,8 +78,8 @@ function Pipeline({ t, onCounts, tabs }) {
         <div><small>{t(`ld.k.new.${period}`)}</small><strong>{t.num(k.newCount)}</strong></div>
         <div><small>{t('ld.k.won')}</small><strong className="green">{t.num(k.won)} · {t.pct(k.wonPct)}</strong></div>
         <div><small>{t('ld.k.lost')}</small><strong className="red">{t.num(k.lost)}</strong></div>
-        <div><small>{t('ld.k.topLost')}</small><strong>{k.topLost ? t(`ld.r.${k.topLost}`) : '—'}</strong></div>
-        <div><small>{t('ld.k.closer')}</small><strong>{k.bestCloser ? `${k.bestCloser.name} · ${t.pct(k.bestCloser.rate)}` : '—'}</strong></div>
+        <div><small>{t('ld.k.topLost')}</small><strong>{k.topLost ? t(`ld.r.${k.topLost}`) : '-'}</strong></div>
+        <div><small>{t('ld.k.closer')}</small><strong>{k.bestCloser ? `${k.bestCloser.name} · ${t.pct(k.bestCloser.rate)}` : '-'}</strong></div>
       </div>
       {!k.newCount ? <Empty icon="growth" title={t('ld.empty')}>{t('ld.emptyHint')}</Empty> : (
         <div className="ld-board">
@@ -192,9 +192,9 @@ function NotOrdered({ t, onCounts, tabs }) {
                 <tr key={x.id} className={sel.has(x.id) ? 'on' : ''}>
                   <td><input type="checkbox" className="ld-check" checked={sel.has(x.id)} onChange={() => toggle(x.id)} aria-label={t('ld.selectName', { name: x.name })} /></td>
                   <td><strong>{x.name}</strong><small className="muted">{x.channel ? t(`bk.plat.${x.channel}`) : ''}{x.hasOffer ? ` · ${t('ld.hasOffer')}` : ''}</small></td>
-                  <td>{x.product || '—'}</td>
+                  <td>{x.product || '-'}</td>
                   <td><span className={`ld-chip tone-${x.timesAsked >= 3 ? 'orange' : 'gray'}`}>{t('ld.asked', { n: x.timesAsked })}</span></td>
-                  <td className="muted">{x.whyStopped || '—'}</td>
+                  <td className="muted">{x.whyStopped || '-'}</td>
                   <td className="muted">{t.ago(x.lastSeenAt)}</td>
                 </tr>
               ))}</tbody>

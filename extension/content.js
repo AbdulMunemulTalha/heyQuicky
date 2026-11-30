@@ -9,7 +9,7 @@
   const T = {
     en: {
       you: "You're replying", teammate: (n) => `${n || 'A teammate'} is replying`, needs_you: 'Needs you', ai: 'AI replying', order: 'AI · order taken', off: 'AI off',
-      takeOver: 'Take over', giveBack: 'Give back to AI', summary: 'Summary', suggested: 'Suggested reply', suggest: 'Suggest a reply', copy: 'Copy', copied: 'Copied — paste it in the reply box',
+      takeOver: 'Take over', giveBack: 'Give back to AI', summary: 'Summary', suggested: 'Suggested reply', suggest: 'Suggest a reply', copy: 'Copy', copied: 'Copied, paste it in the reply box',
       shorter: 'Shorter', sizeChart: 'Send size chart', sent: 'Size chart sent', which: 'Which product?', ask: 'Ask about this customer', askPh: 'e.g. did he order before?', customer: 'Customer',
       courier: 'Courier check', safe: (r) => `Safe · ${r}%`, risky: (r) => `Risky · ${r}%`, notChecked: 'Not checked', orders: 'Orders with you', open: 'Open in HeyQuicky',
       tip: 'Tip: type . in any chat to take over, . again to give it back.', connect: 'Connect HeyQuicky: click the HeyQuicky button in your browser toolbar.', openChat: 'Open a chat to see HeyQuicky here.',
@@ -18,7 +18,7 @@
     },
     bn: {
       you: 'আপনি উত্তর দিচ্ছেন', teammate: (n) => `${n || 'একজন সহকর্মী'} উত্তর দিচ্ছেন`, needs_you: 'আপনাকে দরকার', ai: 'AI উত্তর দিচ্ছে', order: 'AI · অর্ডার নিয়েছে', off: 'AI বন্ধ',
-      takeOver: 'নিজের হাতে নিন', giveBack: 'AI-কে ফেরত দিন', summary: 'সারাংশ', suggested: 'প্রস্তাবিত উত্তর', suggest: 'উত্তর প্রস্তাব করুন', copy: 'কপি', copied: 'কপি হয়েছে — উত্তরের বক্সে পেস্ট করুন',
+      takeOver: 'নিজের হাতে নিন', giveBack: 'AI-কে ফেরত দিন', summary: 'সারাংশ', suggested: 'প্রস্তাবিত উত্তর', suggest: 'উত্তর প্রস্তাব করুন', copy: 'কপি', copied: 'কপি হয়েছে, উত্তরের বক্সে পেস্ট করুন',
       shorter: 'ছোট করুন', sizeChart: 'সাইজ চার্ট পাঠান', sent: 'সাইজ চার্ট পাঠানো হয়েছে', which: 'কোন প্রোডাক্ট?', ask: 'এই কাস্টমার সম্পর্কে জিজ্ঞেস করুন', askPh: 'যেমন উনি আগে অর্ডার করেছেন?', customer: 'কাস্টমার',
       courier: 'কুরিয়ার চেক', safe: (r) => `নিরাপদ · ${r}%`, risky: (r) => `ঝুঁকি · ${r}%`, notChecked: 'চেক হয়নি', orders: 'আপনার কাছে অর্ডার', open: 'HeyQuicky-তে খুলুন',
       tip: 'টিপ: যেকোনো চ্যাটে . লিখলে আপনি নেবেন, আবার . লিখলে AI-কে ফেরত।', connect: 'HeyQuicky কানেক্ট করুন: ব্রাউজারের টুলবারে HeyQuicky বাটনে ক্লিক করুন।', openChat: 'একটি চ্যাট খুললে এখানে HeyQuicky দেখাবে।',

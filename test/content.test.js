@@ -49,7 +49,7 @@ test('publishing: Facebook photo post + Instagram media, linked to the product; 
 
   // Instagram without a photo is refused with a clear reason.
   const r = await publishPost(db, config, { _id: 1, workspace_id: ws, text: 'x', platforms: ['instagram'] }, { fetchImpl });
-  assert.deepEqual([r.status, r.error], ['failed', 'Instagram needs a photo — add one to the product']);
+  assert.deepEqual([r.status, r.error], ['failed', 'Instagram needs a photo, add one to the product']);
 });
 
 test('connecting asks for posting permissions only when META_PUBLISH_SCOPES is on', () => {
@@ -89,10 +89,10 @@ test('Content studio API: AI writes 3 versions, schedule a post, post now, mark 
 
     assert.equal((await call('/content/posts', { method: 'POST', token: owner, body: { text: '', platforms: ['facebook'] } })).status, 400);
     assert.equal((await call('/content/posts', { method: 'POST', token: owner, body: { text: 'x', platforms: [] } })).status, 400);
-    const s = await call('/content/posts', { method: 'POST', token: owner, body: { text: 'দুই', platforms: ['facebook', 'instagram'], productId: product, linkProduct: true, date: '2026-11-30', time: '20:30', status: 'scheduled', fromAi: true } });
+    const s = await call('/content/posts', { method: 'POST', token: owner, body: { text: 'দুই', platforms: ['facebook', 'instagram'], productId: product, linkProduct: true, date: '2030-11-30', time: '20:30', status: 'scheduled', fromAi: true } });
     assert.equal(s.status, 201);
-    assert.deepEqual([s.body.status, s.body.scheduledAt, s.body.source, s.body.linkProduct], ['scheduled', '2026-11-30T14:30:00.000Z', 'ai', true]);
-    assert.deepEqual((await call('/content?month=2026-11', { token: owner })).body.posts.map((p) => p.id), [s.body.id]);
+    assert.deepEqual([s.body.status, s.body.scheduledAt, s.body.source, s.body.linkProduct], ['scheduled', '2030-11-30T14:30:00.000Z', 'ai', true]);
+    assert.deepEqual((await call('/content?month=2030-11', { token: owner })).body.posts.map((p) => p.id), [s.body.id]);
     assert.equal((await call('/content?month=2027-02', { token: owner })).body.posts.length, 0, 'only near that month (the calendar shows overflow days)');
 
     // Post now (DRY_RUN fakes Meta's ids).

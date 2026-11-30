@@ -15,7 +15,7 @@ self.addEventListener('activate', (event) => {
 });
 
 // Pages: network first, the saved shell when offline (the app then shows "You're offline").
-// Built assets (hashed file names): cache first. The API is never cached — data is always live.
+// Built assets (hashed file names): cache first. The API is never cached, data is always live.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;

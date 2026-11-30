@@ -74,7 +74,7 @@ export async function runSelfTest(db, agent, workspaceId, { trigger = 'manual', 
   const fresh = broke.filter((r) => r.newly_broken);
   if (fresh.length && notify) {
     await notify({ workspaceId, event: 'escalation', title: `${fresh.length} taught answer${fresh.length > 1 ? 's' : ''} broke${ws?.ai_version ? ` after v${ws.ai_version}` : ''}`,
-      body: `"${fresh[0].question.slice(0, 60)}" — ${fresh[0].note}`, link: '/agent/training?tab=selftest', ref: `selftest:${run.id}`, roleOverride: ['owner', 'admin'] });
+      body: `"${fresh[0].question.slice(0, 60)}", ${fresh[0].note}`, link: '/agent/training?tab=selftest', ref: `selftest:${run.id}`, roleOverride: ['owner', 'admin'] });
   }
   return db.selfTestRuns.findById(run.id).lean();
 }

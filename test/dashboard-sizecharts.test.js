@@ -24,7 +24,7 @@ const CHART = { name: 'Kurti', unit: 'inch', columns: ['Size', 'Chest', 'Length'
 test('the chart message: the table as text with the page link, or the shop\'s picture, with sizes to tap on every platform', () => {
   const chart = { name: 'Kurti', unit: 'inch', columns: ['Size', 'Chest'], rows: [['M', '38'], ['L', '40']], how_to: 'Measure loosely', token: 'tok12345' };
   const text = sizeChartMessage(chart, { productName: 'Jamdani Kurti', publicUrl: 'https://shop.example' });
-  assert.match(text.text, /Jamdani Kurti — সাইজ চার্ট \(ইঞ্চি\)\n\nSize \| Chest\nM \| 38\nL \| 40\n\nমাপ নেওয়ার নিয়ম: Measure loosely\n\nপুরো চার্ট: https:\/\/shop\.example\/size\/tok12345/);
+  assert.match(text.text, /Jamdani Kurti, সাইজ চার্ট \(ইঞ্চি\)\n\nSize \| Chest\nM \| 38\nL \| 40\n\nমাপ নেওয়ার নিয়ম: Measure loosely\n\nপুরো চার্ট: https:\/\/shop\.example\/size\/tok12345/);
   const fb = toPlatform('messenger', text);
   assert.deepEqual(fb.quick_replies.map((q) => q.title), ['M', 'L']);
   assert.ok(fb.text.startsWith('Jamdani Kurti'));

@@ -1,4 +1,4 @@
-// HeyQuicky for Business Suite — talks to the shop's HeyQuicky server. Requests go from here (not the page),
+// HeyQuicky for Business Suite, talks to the shop's HeyQuicky server. Requests go from here (not the page),
 // so Business Suite never sees the sign-in token.
 importScripts('config.js');
 

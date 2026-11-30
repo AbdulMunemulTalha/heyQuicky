@@ -74,7 +74,7 @@ export function dashboardRoutes(db, config, ctx) {
     if (err instanceof InboxError) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err?.name === 'ValidationError') return res.status(400).json({ error: Object.values(err.errors)[0]?.message ?? 'Invalid input' });
     console.error(err);
-    res.status(500).json({ error: 'Something went wrong on our side. Your data is safe — try again.' });
+    res.status(500).json({ error: 'Something went wrong on our side. Your data is safe, try again.' });
   });
 
   return router;

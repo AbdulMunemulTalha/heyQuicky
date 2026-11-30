@@ -8,7 +8,7 @@ import './coupons.css';
 const AUDIENCES = ['everyone', 'new', 'returning', 'vip', 'after_review', 'broadcast'];
 const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
-// Phase 2 · Coupons (ORD-05), frame "Coupons — list": counters, one table, an on/off switch per
+// Phase 2 · Coupons (ORD-05), frame "Coupons, list": counters, one table, an on/off switch per
 // coupon; clicking a row opens it in the drawer.
 export default function Coupons() {
   const t = useT();
@@ -22,7 +22,7 @@ export default function Coupons() {
   if (error) return <ErrorState thing={t('cp.title')} error={error} onRetry={load} />;
   const edit = can('edit_products');
   const discount = (c) => (c.type === 'percent' ? t('cp.pctOff', { n: t.num(c.value) }) : c.type === 'amount' ? t('cp.amountOff', { n: t.money(c.value) }) : t('cp.freeDelivery'));
-  const who = (c) => (c.audience === 'segment' ? t('cp.aud.segmentName', { name: c.segmentName || '—' })
+  const who = (c) => (c.audience === 'segment' ? t('cp.aud.segmentName', { name: c.segmentName || '-' })
     : c.audience === 'everyone' && c.minOrder > 0 ? t('cp.ordersOver', { n: t.money(c.minOrder) }) : t(`cp.aud.${c.audience}`));
   const ends = (c) => {
     if (c.status === 'expired') return t('cp.endedOn', { d: t.date(c.endsAt) });
@@ -156,7 +156,7 @@ function CouponDrawer({ t, coupon, onClose, onSaved }) {
 
         <label className="small cp-whosel"><strong>{t('cp.who')}</strong>
           <select className="input" value={f.audience} onChange={(e) => set('audience', e.target.value)} disabled={coupon?.audience === 'segment'}>
-            {(coupon?.audience === 'segment' ? ['segment'] : AUDIENCES).map((a) => <option key={a} value={a}>{a === 'segment' ? t('cp.aud.segmentName', { name: coupon.segmentName || '—' }) : t(`cp.aud.${a}`)}</option>)}
+            {(coupon?.audience === 'segment' ? ['segment'] : AUDIENCES).map((a) => <option key={a} value={a}>{a === 'segment' ? t('cp.aud.segmentName', { name: coupon.segmentName || '-' }) : t(`cp.aud.${a}`)}</option>)}
           </select>
           {f.audience !== 'segment' && <small className="faint">{t(`cp.audHint.${f.audience}`)}</small>}
         </label>

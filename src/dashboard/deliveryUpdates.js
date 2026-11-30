@@ -56,7 +56,7 @@ function etaFor(ws, order) {
 const firstName = (n) => String(n ?? '').trim().split(/\s+/)[0] || '';
 
 export function fillMessage(template, order, ws) {
-  const values = { name: firstName(order.customer_name), order: order.number ?? order._id ?? '', tracking: order.consignment_id || '—', eta: etaFor(ws, order), cod: taka(order.cod_amount) };
+  const values = { name: firstName(order.customer_name), order: order.number ?? order._id ?? '', tracking: order.consignment_id || '-', eta: etaFor(ws, order), cod: taka(order.cod_amount) };
   return String(template ?? '').replace(/\{(\w+)\}/g, (m, k) => (k in values ? String(values[k]) : m));
 }
 
@@ -110,16 +110,16 @@ export function createDeliveryUpdater(db, inbox, config, { log = console, notify
     if (!cfg.alerts.handoff_failed || !order.conversation_id) return out;
     if (await db.orderEvents.exists({ order_id: order._id, type: 'delivery_handoff' })) return out;
     if (out !== 'sent') await inbox.purchaseUpdate(order.conversation_id, fillMessage(DEFAULT_STEPS.failed.message, order, ws)).catch(() => null);
-    await db.conversations.updateOne({ _id: order.conversation_id }, { $set: { ai_handoff: true, ai_handoff_reason: `Delivery failed for order #${order.number ?? order._id} — agree a new time with the customer`, ai_handoff_at: new Date() } });
-    await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'delivery_handoff', by: 'ai', text: 'Delivery failed — the AI asked for a new time and handed the chat to the team' });
-    await startChase(db, null, await db.orders.findById(order._id).lean(), { reason: 'Delivery failed — rider couldn\'t reach them' }).catch(() => null);
+    await db.conversations.updateOne({ _id: order.conversation_id }, { $set: { ai_handoff: true, ai_handoff_reason: `Delivery failed for order #${order.number ?? order._id}, agree a new time with the customer`, ai_handoff_at: new Date() } });
+    await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'delivery_handoff', by: 'ai', text: 'Delivery failed, the AI asked for a new time and handed the chat to the team' });
+    await startChase(db, null, await db.orders.findById(order._id).lean(), { reason: 'Delivery failed, rider couldn\'t reach them' }).catch(() => null);
     await notify?.({ workspaceId: order.workspace_id, event: 'handoff', title: `Delivery failed: order #${order.number ?? order._id}`, body: `${order.customer_name} wasn't reached. The AI asked for a new time.`, link: `/inbox/${order.conversation_id}`, ref: `failed:${order._id}` });
     return out === 'sent' ? 'sent' : 'handed_off';
   }
 
   // Order moved along the pipeline (changeStatus).
   async function onStatus(order, from, to) {
-    // CRR-05: a shipped order cancelled — tell the on-duty team at once so the parcel can be stopped.
+    // CRR-05: a shipped order cancelled, tell the on-duty team at once so the parcel can be stopped.
     if (to === 'cancelled' && ['ready_to_ship', 'in_transit'].includes(from)) {
       const ws = await db.workspaces.findById(order.workspace_id).lean();
       if (deliverySettings(ws).alerts.cancel_after_ship) {

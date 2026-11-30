@@ -15,10 +15,10 @@ export function extensionPublicRoutes(db, config) {
     const key = req.ip;
     const now = Date.now();
     const t = (tries.get(key) ?? []).filter((x) => now - x < 60_000);
-    if (t.length >= 10) return res.status(429).json({ error: 'Too many tries — wait a minute' });
+    if (t.length >= 10) return res.status(429).json({ error: 'Too many tries, wait a minute' });
     tries.set(key, [...t, now]);
     const r = await redeemConnectCode(db, req.body?.code);
-    if (!r) return res.status(400).json({ error: 'That code is wrong or has expired — get a new one in HeyQuicky → Integrations' });
+    if (!r) return res.status(400).json({ error: 'That code is wrong or has expired, get a new one in HeyQuicky → Integrations' });
     const ws = await db.workspaces.findById(r.user.workspace_id, { name: 1 }).lean();
     res.json({ token: r.token, name: r.user.name, shop: ws?.name ?? '' });
   });

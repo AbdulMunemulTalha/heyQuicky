@@ -14,7 +14,7 @@ export function normalize(text) {
     .replace(SALAM, ' ')
     .replace(ADDRESS, ' ')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ')
-    .replace(/[?!.,;:'"()\-–—।]+/g, ' ')
+    .replace(/[?!.,;:'"()\-–।]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -47,7 +47,7 @@ export function matchReply(message, replies, { threshold = 0.75 } = {}) {
 }
 
 // Personal blanks: {name}, {order_number}, {order_total}, {cod}, {delivery_charge}, {tracking}.
-// Returns null when a blank can't be filled — the reply is then never sent on its own (SR-07: never guess).
+// Returns null when a blank can't be filled, the reply is then never sent on its own (SR-07: never guess).
 export function fillBlanks(text, ctx) {
   let missing = false;
   const out = String(text).replace(/\{(\w+)\}/g, (_m, key) => {
@@ -67,7 +67,7 @@ export function renderReply(reply, products) {
     if (b.type === 'product') {
       const p = products.get(Number(b.productId));
       if (!p || p.archived || p.visibility === 'hidden' || p.in_stock === false) return null;
-      parts.push(`${p.name} — ৳${Number(p.price).toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${Number(p.compare_at).toLocaleString('en-IN')})` : ''}`);
+      parts.push(`${p.name}, ৳${Number(p.price).toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${Number(p.compare_at).toLocaleString('en-IN')})` : ''}`);
     }
     if ((b.type === 'photo' || b.type === 'voice') && b.url) parts.push(b.url);
   }

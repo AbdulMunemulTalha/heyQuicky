@@ -45,7 +45,7 @@
         var hex = isColour(o.name) && COLOURS[String(v).toLowerCase()];
         if (hex) { var sw = el('span', { class: 'sw' }); sw.style.background = hex; b.appendChild(sw); }
         b.appendChild(document.createTextNode(v));
-        if (!available(o.name, v)) { b.disabled = true; b.setAttribute('aria-label', v + ' — স্টক শেষ'); }
+        if (!available(o.name, v)) { b.disabled = true; b.setAttribute('aria-label', v + ', স্টক শেষ'); }
         b.onclick = function () { state.pick[o.name] = on ? undefined : v; renderOptions(); };
         chips.appendChild(b);
       });
@@ -167,7 +167,7 @@
     box.appendChild(el('h2', null, 'অর্ডার #' + bn(d.number) + ' হয়েছে!'));
     box.appendChild(el('p', null, 'মোট ' + taka(d.total) + (d.inChat ? ' · বিলটি আপনার মেসেঞ্জারে পাঠানো হয়েছে' : '')));
     var steps = el('ol', { class: 'steps' });
-    if (d.advance) steps.appendChild(el('li', null, 'অর্ডারটি পাকা করতে ' + taka(d.advance) + ' অগ্রিম পাঠান — বিলের পেজে নম্বর আর নিয়ম আছে।'));
+    if (d.advance) steps.appendChild(el('li', null, 'অর্ডারটি পাকা করতে ' + taka(d.advance) + ' অগ্রিম পাঠান, বিলের পেজে নম্বর আর নিয়ম আছে।'));
     steps.appendChild(el('li', null, 'দরকার হলে শপ থেকে আপনাকে কল করে অর্ডারটি মিলিয়ে নেবে।'));
     steps.appendChild(el('li', null, 'পার্সেল কুরিয়ারে দেওয়া হলে ট্র্যাকিং জানিয়ে দেওয়া হবে।'));
     steps.appendChild(el('li', null, 'পণ্য হাতে পেয়ে ' + (d.advance ? 'বাকি ' : '') + taka(Math.max(0, d.cod - (d.advance || 0))) + ' ক্যাশ দিন।'));
@@ -187,7 +187,7 @@
     var need = missing();
     if (need.length || (P.variants.length && !variant())) {
       var first = document.querySelector('#opts .chips');
-      var lab = need.length ? need.join(' ও ') + ' বেছে নিন' : 'এই মিলটি স্টকে নেই — অন্যটি বেছে নিন';
+      var lab = need.length ? need.join(' ও ') + ' বেছে নিন' : 'এই মিলটি স্টকে নেই, অন্যটি বেছে নিন';
       var note = $('need') || el('div', { id: 'need', class: 'err', role: 'alert' });
       note.textContent = lab;
       $('opts').appendChild(note);

@@ -20,7 +20,7 @@ test('product cards only show what may be sold, with live price and sizes left',
   assert.deepEqual(first.buttons.map((b) => parsePostback(b.value).action), ['ORDER', 'SIZE']);
   assert.equal(sold.inStock, false);
   assert.deepEqual(sold.buttons.map((b) => parsePostback(b.value).action), ['NOTIFY']);
-  assert.match(r.text, /Nokshi Three-Piece — ৳2,150 \(আগে ৳2,450\) · M/);
+  assert.match(r.text, /Nokshi Three-Piece, ৳2,150 \(আগে ৳2,450\) · M/);
   assert.equal(productCards(Array.from({ length: 14 }, (_, i) => product({ _id: i + 1 }))).payload.cards.length, 10, 'Messenger allows 10 cards');
 
   const fb = toPlatform('messenger', r);

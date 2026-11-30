@@ -43,7 +43,7 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
         sentToday, replied, repliedPct: sentAll.length ? Math.round((replied / sentAll.length) * 100) : 0,
         ordered: orderedOrders.length, orderedValue: orderedOrders.reduce((s, o) => s + o.subtotal + o.delivery_charge - (o.discount ?? 0), 0),
       },
-      // Hot first, then warm, sent, finished and skipped — the order the team works in.
+      // Hot first, then warm, sent, finished and skipped, the order the team works in.
       items: list.sort((x, y) => rank(x) - rank(y)).map((f) => ({
         id: f._id, conversationId: f.conversation_id, name: contacts.get(convs.get(f.conversation_id)?.contact_id) ?? 'Customer',
         lastMessage: lastIn.get(f.conversation_id) ?? '', temp: f.temp, status: f.status, step: f.step, dueAt: f.due_at, sentAt: f.sent_at, withOffer: f.with_offer, skipReason: f.skip_reason,
@@ -249,7 +249,7 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
     const text = String(content?.text ?? '').trim();
     if (format === 'buttons') return `${text}\n\n${(content.buttons ?? []).filter(Boolean).map((b) => `▸ ${b}`).join('\n')}`;
     if (format === 'product' || format === 'carousel') {
-      return `${text}\n\n${products.map((p) => `• ${p.name} — ৳${p.price.toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${p.compare_at.toLocaleString('en-IN')})` : ''}`).join('\n')}`;
+      return `${text}\n\n${products.map((p) => `• ${p.name}, ৳${p.price.toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${p.compare_at.toLocaleString('en-IN')})` : ''}`).join('\n')}`;
     }
     if (format === 'photo') return `${text}${content.image ? `\n${content.image}` : ''}`;
     return text;

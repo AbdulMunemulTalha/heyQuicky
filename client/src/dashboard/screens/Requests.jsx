@@ -111,7 +111,7 @@ function Item({ t, r, onVote, onGo }) {
       </button>
       <div className="grow">
         <strong className="bn-ok">{r.title}</strong>
-        <small className="muted bn-ok">{r.note}{onGo && <> — <button type="button" className="rq-link" onClick={onGo}>{t('rq.tryIt')}</button></>}</small>
+        <small className="muted bn-ok">{r.note}{onGo && <> - <button type="button" className="rq-link" onClick={onGo}>{t('rq.tryIt')}</button></>}</small>
       </div>
       <span className={`rq-pill tone-${TONE[r.status]}`}>{t(`rq.st.${r.status}`)}</span>
     </div>

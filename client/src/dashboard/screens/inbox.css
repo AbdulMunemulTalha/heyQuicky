@@ -1,4 +1,4 @@
-/* Screens 02 / 22 / 22b — three columns: list, chat, customer panel. */
+/* Screens 02 / 22 / 22b, three columns: list, chat, customer panel. */
 #dash .inbox { display: grid; grid-template-columns: 330px minmax(0, 1fr) 290px; height: calc(100vh - 64px); border-top: 1px solid var(--border); background: var(--panel); }
 #dash .ib-list { display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; background: var(--panel); }
 #dash .ib-list-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px; }

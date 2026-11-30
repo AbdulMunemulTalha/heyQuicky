@@ -1,5 +1,5 @@
-// FUP-07 · Offer-aware AI. Every offer a customer receives — the follow-up discount, a coupon code in a
-// broadcast, the thank-you coupon after a good review — is recorded for that customer with its end time.
+// FUP-07 · Offer-aware AI. Every offer a customer receives, the follow-up discount, a coupon code in a
+// broadcast, the thank-you coupon after a good review, is recorded for that customer with its end time.
 // The AI is told which offers this customer has (and which ended), personal discounts are applied to their
 // next order automatically, and campaign codes work only for the people they were sent to.
 
@@ -65,7 +65,7 @@ export function offerDiscount(o, subtotal) {
   return { discount, freeDelivery: false };
 }
 
-// Campaign codes (sent in a broadcast or after a review) work only for people they were sent to — once the
+// Campaign codes (sent in a broadcast or after a review) work only for people they were sent to, once the
 // shop has sent them through HeyQuicky. Codes never sent that way keep working for whoever has them.
 export async function campaignProblem(db, workspaceId, coupon, customer, now = new Date()) {
   if (!['broadcast', 'after_review'].includes(coupon.audience)) return null;
@@ -88,10 +88,10 @@ export function offersContext({ active = [], ended = [] }, now = new Date()) {
   };
   const lines = ['## Offers for this customer'];
   for (const o of active) {
-    lines.push(`- ${offerText(o)} from the ${SOURCE[o.source]}, valid until ${when(o.ends_at)} (Dhaka time)${o.code ? ` — code ${o.code}: put it in order.coupon when they order` : ' — applied to their next order automatically, no code needed'}.`);
+    lines.push(`- ${offerText(o)} from the ${SOURCE[o.source]}, valid until ${when(o.ends_at)} (Dhaka time)${o.code ? `, code ${o.code}: put it in order.coupon when they order` : ', applied to their next order automatically, no code needed'}.`);
   }
   for (const o of ended) {
-    lines.push(`- ENDED: ${offerText(o)} from the ${SOURCE[o.source]}${o.code ? ` (code ${o.code})` : ''} — ${o.used_at ? 'already used on an order' : `ended ${when(o.ends_at)}`}. Don't honour it; politely say it has ended.`);
+    lines.push(`- ENDED: ${offerText(o)} from the ${SOURCE[o.source]}${o.code ? ` (code ${o.code})` : ''}, ${o.used_at ? 'already used on an order' : `ended ${when(o.ends_at)}`}. Don't honour it; politely say it has ended.`);
   }
   lines.push('Only these offers apply to this customer. Never give an offer that is not listed here or under "Coupons".');
   return lines.join('\n');

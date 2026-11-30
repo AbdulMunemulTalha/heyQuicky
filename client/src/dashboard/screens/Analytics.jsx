@@ -11,7 +11,7 @@ const WHO_TONE = { ai: 'var(--accent)', product_page: '#7c5cdb', website: '#0f9d
 const USER_TONES = ['#f4c430', '#111', '#e07b39', '#5b8def', '#c76b7e'];
 
 function duration(t, sec) {
-  if (sec === null || sec === undefined) return '—';
+  if (sec === null || sec === undefined) return '-';
   if (sec < 60) return t('ov.sec', { n: Math.round(sec) });
   if (sec < 3600) return t('ov.min', { n: Math.round(sec / 60) });
   return t('ov.hour', { n: Math.round(sec / 3600) });
@@ -55,10 +55,10 @@ export default function Analytics({ query }) {
           <>
             <Kpi label={t('an.k.revenue')} value={t.money(k.revenue)} sub={k.revenueChange === null ? t('an.noPrev') : t('an.vsPrev', { p: `${k.revenueChange > 0 ? '+' : ''}${t.pct(k.revenueChange)}` })} />
             <Kpi label={t('an.k.orders')} value={t.num(k.orders)} sub={t('an.byAi', { n: t.num(k.ordersByAi) })} />
-            <Kpi label={t('an.k.aiOnly')} value={k.aiOnlyPct === null ? '—' : t.pct(k.aiOnlyPct)} sub={t('an.ofChats', { a: t.num(k.aiOnly), b: t.num(k.conversations) })} />
-            <Kpi label={t('an.k.perTaka')} value={k.revenuePerTaka === null ? '—' : t.money(k.revenuePerTaka)} sub={t('an.spend', { m: t.money(k.aiSpend, 2) })} />
+            <Kpi label={t('an.k.aiOnly')} value={k.aiOnlyPct === null ? '-' : t.pct(k.aiOnlyPct)} sub={t('an.ofChats', { a: t.num(k.aiOnly), b: t.num(k.conversations) })} />
+            <Kpi label={t('an.k.perTaka')} value={k.revenuePerTaka === null ? '-' : t.money(k.revenuePerTaka)} sub={t('an.spend', { m: t.money(k.aiSpend, 2) })} />
             <Kpi label={t('an.k.firstReply')} value={duration(t, k.firstReplySec)} sub={k.teamFirstReplySec ? t('an.team', { d: duration(t, k.teamFirstReplySec) }) : t('an.teamNone')} />
-            <Kpi label={t('an.k.delivered')} value={k.deliveredPct === null ? '—' : t.pct(k.deliveredPct)} sub={t('an.returns', { p: t.pct(k.returnsPct ?? 0, 1) })} />
+            <Kpi label={t('an.k.delivered')} value={k.deliveredPct === null ? '-' : t.pct(k.deliveredPct)} sub={t('an.returns', { p: t.pct(k.returnsPct ?? 0, 1) })} />
           </>
         )}
       </div>
@@ -95,7 +95,7 @@ export default function Analytics({ query }) {
                   <thead><tr><th>{t('an.courier')}</th><th>{t('an.booked')}</th><th>{t('an.deliveredCol')}</th><th>{t('an.cod')}</th></tr></thead>
                   <tbody>{d.couriers.map((c) => (
                     <tr key={c.courier}><td><strong>{c.courier.charAt(0).toUpperCase() + c.courier.slice(1)}</strong></td><td>{t.num(c.booked)}</td>
-                      <td>{c.deliveredRate === null ? '—' : t.pct(c.deliveredRate, 0)}</td><td>{t.money(c.cod)}</td></tr>
+                      <td>{c.deliveredRate === null ? '-' : t.pct(c.deliveredRate, 0)}</td><td>{t.money(c.cod)}</td></tr>
                   ))}</tbody>
                 </table>
               )}

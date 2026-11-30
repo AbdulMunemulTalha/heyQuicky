@@ -42,7 +42,7 @@ export function createPostbackHandler(db, inbox, { notify = null, emit = () => {
           await grantOffer(db, { workspaceId: ws, customerId: order.customer_id, conversationId, source: 'review', sourceId: order._id, ...couponOffer(coupon), endsAt: coupon.ends_at ?? new Date(Date.now() + 30 * 86_400_000) });
         }
         await inbox.sendAiReply(conversationId, coupon
-          ? `অনেক ধন্যবাদ! 💛 পরের অর্ডারে ${coupon.code} কোডটা ব্যবহার করুন — ${coupon.type === 'percent' ? `${coupon.value}% ছাড়` : coupon.type === 'amount' ? `৳${coupon.value} ছাড়` : 'ফ্রি ডেলিভারি'}।`
+          ? `অনেক ধন্যবাদ! 💛 পরের অর্ডারে ${coupon.code} কোডটা ব্যবহার করুন, ${coupon.type === 'percent' ? `${coupon.value}% ছাড়` : coupon.type === 'amount' ? `৳${coupon.value} ছাড়` : 'ফ্রি ডেলিভারি'}।`
           : 'অনেক ধন্যবাদ! আবার কেনাকাটা করলে জানাবেন 💛');
       }
       return true;

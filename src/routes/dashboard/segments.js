@@ -43,7 +43,7 @@ export function segmentRoutes(db, _config, { auth }) {
     const list = conditions(req.body?.conditions);
     const { ids, count } = await segmentMembers(db, req.user.workspace_id, list);
     const sample = await db.customers.find({ _id: { $in: ids.slice(0, 5) } }, { name: 1 }).lean();
-    res.json({ count, sample: sample.map((c) => c.name || '—') });
+    res.json({ count, sample: sample.map((c) => c.name || '-') });
   });
 
   async function load(req) {
@@ -73,7 +73,7 @@ export function segmentRoutes(db, _config, { auth }) {
   router.delete('/segments/:id', auth, edit, async (req, res) => {
     const s = await load(req);
     if (await db.coupons.exists({ workspace_id: s.workspace_id, audience: 'segment', segment_id: s._id, active: { $ne: false } })) {
-      throw new InboxError(409, 'A live coupon is for this segment — pause it first');
+      throw new InboxError(409, 'A live coupon is for this segment, pause it first');
     }
     await db.segments.deleteOne({ _id: s._id });
     res.sendStatus(204);

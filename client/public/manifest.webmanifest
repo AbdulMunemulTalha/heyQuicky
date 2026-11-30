@@ -1,7 +1,7 @@
 {
   "name": "HeyQuicky",
   "short_name": "HeyQuicky",
-  "description": "AI sales inbox for online shops — chats, orders and couriers in one place.",
+  "description": "AI sales inbox for online shops, chats, orders and couriers in one place.",
   "id": "/app/",
   "start_url": "/app/",
   "scope": "/app/",

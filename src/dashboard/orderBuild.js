@@ -49,7 +49,7 @@ export async function checkCoupon(db, workspaceId, code, subtotal, { customer = 
   return { coupon: c, discount, freeDelivery: c.type === 'free_delivery' };
 }
 
-// Prices an order from the live catalog — never from what the browser sends (AI-10, SR-06).
+// Prices an order from the live catalog, never from what the browser sends (AI-10, SR-06).
 // items: [{ productId, sku, qty }]
 // offer: a personal offer (FUP-07, no code) used when no coupon is given; an order that already has one keeps it.
 export async function priceOrder(db, ws, { items = [], zone = 'inside_dhaka', coupon = '', advance = 0, paidInFull = false, existing = null, customer = null, offer = null }) {

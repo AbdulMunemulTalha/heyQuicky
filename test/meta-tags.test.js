@@ -6,7 +6,7 @@ import { setup, inbound } from './helpers.js';
 
 const H = 3_600_000;
 
-test('automated messages: 24 hours, then only Messenger order and booking updates with their own tag — never HUMAN_AGENT', () => {
+test('automated messages: 24 hours, then only Messenger order and booking updates with their own tag, never HUMAN_AGENT', () => {
   const now = Date.parse('2026-11-24T00:00:00Z');
   const ago = (h) => new Date(now - h * H).toISOString();
   assert.deepEqual(automatedWindow('messenger', ago(2), null, now), { ok: true, tag: null });

@@ -42,7 +42,7 @@ test('retiring Practice: finished shops go live, shops still setting up stay off
   assert.deepEqual([(await get(settingUp)).ai_mode, Boolean((await get(settingUp)).went_live_at)], ['off', false], 'still setting up: off');
   assert.deepEqual([(await get(live)).ai_mode, (await get(live)).went_live_at.toISOString(), (await get(live)).settings?.practice_retired], ['auto', '2026-11-01T00:00:00.000Z', undefined], 'live shops untouched');
   assert.equal((await get(off)).settings?.practice_retired, undefined, 'off shops untouched');
-  assert.ok(await db.audit.exists({ workspace_id: practising, action: /Practice mode was retired — the AI is now live/ }), 'in the shop’s audit log');
+  assert.ok(await db.audit.exists({ workspace_id: practising, action: /Practice mode was retired, the AI is now live/ }), 'in the shop’s audit log');
   assert.equal((await retirePractice(db)).moved, 0, 'once only');
 
   // Undo: every moved shop gets its old mode back.

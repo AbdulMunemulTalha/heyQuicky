@@ -49,7 +49,7 @@ export function helpRoutes(db, config, { auth, agent, adapters }) {
   // "Stuck? We'll call you": the HeyQuicky team gets the shop's name and number by email.
   router.post('/help/callback', auth, async (req, res) => {
     const key = req.user.workspace_id;
-    if (Date.now() - (lastCall.get(key) ?? 0) < 60 * 60_000) throw new InboxError(429, 'We already have your request — we\'ll call you soon');
+    if (Date.now() - (lastCall.get(key) ?? 0) < 60 * 60_000) throw new InboxError(429, 'We already have your request, we\'ll call you soon');
     const phone = String(req.body?.phone ?? '').replace(/[^\d+]/g, '').slice(0, 16);
     if (phone.replace(/\D/g, '').length < 10) throw new InboxError(400, 'Enter the number we should call');
     const note = String(req.body?.note ?? '').trim().slice(0, 500);

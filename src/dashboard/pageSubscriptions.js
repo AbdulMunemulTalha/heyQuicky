@@ -28,7 +28,7 @@ export async function subscribePagesToPostbacks(db, config, { fetchImpl = global
       done += 1;
     } catch (err) {
       // Left unmarked, so the next run tries again (e.g. after the shop reconnects the Page).
-      log.warn?.(`page ${pageId}: could not subscribe to postbacks — ${err.message}`);
+      log.warn?.(`page ${pageId}: could not subscribe to postbacks, ${err.message}`);
     }
   }
   return { pages: done, of: byPage.size };

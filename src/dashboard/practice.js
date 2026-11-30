@@ -2,7 +2,7 @@ import { practiceOn } from './aiMode.js';
 import { audit } from './util.js';
 
 // Practice mode ('suggest') is switched off on HeyQuicky for now (see aiMode.js). Shops that were in it are
-// moved once — finished shops go live, shops still setting up stay off — and their old mode is kept in
+// moved once, finished shops go live, shops still setting up stay off, and their old mode is kept in
 // settings.practice_retired so it can be put back exactly (restorePractice).
 
 export async function retirePractice(db, { now = new Date(), log = () => {} } = {}) {
@@ -16,7 +16,7 @@ export async function retirePractice(db, { now = new Date(), log = () => {} } = 
     const set = { ai_mode: to, 'settings.practice_retired': { was: w.ai_mode ?? null, to, at: now } };
     if (to === 'auto' && !w.went_live_at) Object.assign(set, { went_live_at: now, trial_started_at: now });
     await db.workspaces.updateOne({ _id: w._id }, { $set: set });
-    await audit(db, { workspace_id: w._id, id: null, name: 'HeyQuicky' }, to === 'auto' ? 'Practice mode was retired — the AI is now live' : 'Practice mode was retired — the AI is off until you go live', { where: 'AI agent' });
+    await audit(db, { workspace_id: w._id, id: null, name: 'HeyQuicky' }, to === 'auto' ? 'Practice mode was retired, the AI is now live' : 'Practice mode was retired, the AI is off until you go live', { where: 'AI agent' });
     log(`shop ${w._id} (${w.name}): ${w.ai_mode ?? 'no mode'} → ${to}`);
     moved += 1;
   }

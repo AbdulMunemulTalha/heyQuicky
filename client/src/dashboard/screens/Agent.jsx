@@ -13,7 +13,7 @@ const ADDRESS = ['auto', 'apu', 'bhaiya', 'sir_madam', 'bondhu'];
 const DELAYS = ['instant', '1-3', '3-6', '6-10'];
 const RETURNS = [0, 15, 30, 60, 120, 720];
 
-// Screen 07: the AI agent — persona, channel switches, what it knows, questions it couldn't answer, test chat.
+// Screen 07: the AI agent, persona, channel switches, what it knows, questions it couldn't answer, test chat.
 export default function Agent() {
   const t = useT();
   const { can, socket } = useDash();
@@ -60,7 +60,7 @@ export default function Agent() {
         <div className="od-col">
           <Card title={t('ag.persona')} action={teach && <Button size="sm" onClick={() => setEditing(true)}>{t('common.edit')}</Button>}>
             <dl className="ag-persona">
-              <div><dt>{t('ag.nameRole')}</dt><dd>{p.name || '—'}{p.role && ` · ${p.role}`}</dd></div>
+              <div><dt>{t('ag.nameRole')}</dt><dd>{p.name || '-'}{p.role && ` · ${p.role}`}</dd></div>
               <div><dt>{t('ag.tone')}</dt><dd>{t(`ag.style.${p.style}`)}</dd></div>
               <div><dt>{t('ag.sales')}</dt><dd>{t(`ag.salesStyle.${p.sales}`)}</dd></div>
               <div><dt>{t('ag.calls')}</dt><dd>{t(`ag.address.${p.address}`)}</dd></div>

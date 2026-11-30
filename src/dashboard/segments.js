@@ -1,7 +1,7 @@
 import { riskFor } from './risk.js';
 
 // Tags & segments (CRM-03/04): automatic tags worked out from each customer's history, and saved
-// segments — groups of customers matching every condition — for broadcasts, coupons and tagging.
+// segments, groups of customers matching every condition, for broadcasts, coupons and tagging.
 
 export const BIG_SPENDER = 10_000;
 

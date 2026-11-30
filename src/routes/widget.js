@@ -92,7 +92,7 @@ poll();setInterval(poll,3000);})();</script></body></html>`);
     if (!channel) return res.status(404).json({ error: 'This chat is not set up' });
     const owner = await db.workspaces.findById(channel.workspace_id, { 'settings.widget': 1 }).lean();
     if (owner?.settings?.widget?.off) return res.status(403).json({ error: 'This chat is turned off' });
-    if (!sendLimit(`${req.ip}|${req.params.token}`)) return res.status(429).json({ error: 'Too many messages — wait a moment' });
+    if (!sendLimit(`${req.ip}|${req.params.token}`)) return res.status(429).json({ error: 'Too many messages, wait a moment' });
     const text = String(req.body?.text ?? '').trim().slice(0, 1000);
     if (!text) return res.status(400).json({ error: 'Write a message' });
     let visitor = String(req.body?.visitor ?? '');

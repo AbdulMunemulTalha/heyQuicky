@@ -20,7 +20,7 @@ test('Meta reply pointers are read on Messenger, Instagram and WhatsApp', () => 
 
 test('what the AI is told about the quoted message', () => {
   assert.equal(describeQuoted({ direction: 'out', kind: 'carousel', payload: { cards: [{ productId: 7, title: 'Jamdani Kurti', price: 1450 }] } }), 'the shop\'s product card "Jamdani Kurti" (product id #7, ৳1,450)');
-  assert.match(describeQuoted({ direction: 'out', kind: 'carousel', payload: { cards: [{ productId: 7, title: 'A', price: 1 }, { productId: 8, title: 'B', price: 2 }] } }), /cards \(A #7, B #8\) — if it's unclear which one, ask/);
+  assert.match(describeQuoted({ direction: 'out', kind: 'carousel', payload: { cards: [{ productId: 7, title: 'A', price: 1 }, { productId: 8, title: 'B', price: 2 }] } }), /cards \(A #7, B #8\), if it's unclear which one, ask/);
   assert.equal(describeQuoted({ direction: 'in', attachments: [{ type: 'audio', transcript: 'lal ta ache?' }] }), 'their earlier voice note: "lal ta ache?"');
   assert.equal(describeQuoted({ direction: 'in', attachments: [{ type: 'image' }] }), 'a photo they sent earlier');
   assert.equal(describeQuoted({ direction: 'out', text: 'দাম ১,৪৫০ টাকা' }), 'the shop\'s message: "দাম ১,৪৫০ টাকা"');
@@ -43,7 +43,7 @@ test('a customer swipe-replies to an old product card: linked in the chat, sent 
   const first = await inbox.ingestMessage(inbound({ contactExternalId: 'mitu', text: 'kurti dekhan' }));
   const convId = first.conversation.id;
   // The shop's card went out days ago (Meta gave it id m_card); 40 more messages came after it.
-  const card = (await ctx.db.insert(ctx.db.messages, { conversation_id: convId, direction: 'out', kind: 'carousel', text: 'Jamdani Kurti — ৳1,450', external_id: 'm_card', sent_by_ai: true,
+  const card = (await ctx.db.insert(ctx.db.messages, { conversation_id: convId, direction: 'out', kind: 'carousel', text: 'Jamdani Kurti, ৳1,450', external_id: 'm_card', sent_by_ai: true,
     payload: { cards: [{ productId: 77, title: 'Jamdani Kurti', price: 1450 }] }, created_at: new Date(Date.now() - 3 * 86_400_000) })).id;
   for (let i = 0; i < 40; i++) await ctx.db.insert(ctx.db.messages, { conversation_id: convId, direction: i % 2 ? 'out' : 'in', text: `chat ${i}`, created_at: new Date(Date.now() - 86_400_000 + i * 1000) });
 

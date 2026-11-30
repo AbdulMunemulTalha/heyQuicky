@@ -40,7 +40,7 @@ test('shop slugs: readable, unique, kept once made', async () => {
 });
 
 test('customers read order problems in Bangla, with the field to fix', () => {
-  assert.deepEqual(customerError('Bangladeshi numbers have 11 digits — this one has 9'), { error: 'নম্বরটি ১১ সংখ্যার হতে হবে (যেমন 01712345678)', field: 'phone' });
+  assert.deepEqual(customerError('Bangladeshi numbers have 11 digits, this one has 9'), { error: 'নম্বরটি ১১ সংখ্যার হতে হবে (যেমন 01712345678)', field: 'phone' });
   assert.equal(customerError('Only 2 left of Kurti (M)').error, 'দুঃখিত, মাত্র ২টি বাকি আছে');
   assert.equal(customerError('SAVE10 needs an order of at least ৳3000').field, 'coupon');
 });

@@ -110,7 +110,7 @@ export default function Teach({ messageId, unanswered, onDone, onClose }) {
         <div className="tc-grid">
           <div className="tc-main">
             <span className="small muted">{t('tc.asked')}</span>
-            <div className="tc-b cust bn-ok">{src.asked || '—'}</div>
+            <div className="tc-b cust bn-ok">{src.asked || '-'}</div>
             {src.replied && (
               <>
                 <span className="small muted">{t('tc.replied')}</span>
@@ -170,7 +170,7 @@ export default function Teach({ messageId, unanswered, onDone, onClose }) {
             <span className="small muted">{t('tc.phone')}</span>
             <div className="tc-screen">
               <div className="tc-shop"><strong className="small">{t('tc.shop')}</strong><span className="tc-tag">{t('tc.previewTag')}</span></div>
-              <div className="tc-b cust bn-ok">{src.asked || '—'}</div>
+              <div className="tc-b cust bn-ok">{src.asked || '-'}</div>
               {phoneReply ? <div className="tc-b shop bn-ok">{phoneReply}</div> : <small className="faint">{t('tc.typeToPreview')}</small>}
               {step !== 'reason' && src.sizeChart && sendChart && <div className="tc-chart"><strong>SIZE CHART</strong><span /><span /><span /></div>}
             </div>

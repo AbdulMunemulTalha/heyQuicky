@@ -206,7 +206,7 @@ function Chase({ t, rows, edit, onChange }) {
                     <td><button type="button" className="mo-link" onClick={() => navigate(`/orders/${r.number}`)}>#{r.number}</button><small className="muted mo-block">{t.money(r.total)}</small></td>
                     <td>{tried(r)}<small className="muted mo-block bn-ok">{r.reason}</small></td>
                     <td className={r.overdue ? 'mo-late' : ''}><strong>{when(r)}</strong></td>
-                    <td>{r.owner || <span className="muted">—</span>}</td>
+                    <td>{r.owner || <span className="muted">-</span>}</td>
                     <td className="mo-log">
                       {edit && (
                         <>

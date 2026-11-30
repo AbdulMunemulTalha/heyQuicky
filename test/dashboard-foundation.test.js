@@ -32,7 +32,7 @@ test('Bangladeshi phones are accepted in English or Bangla digits and with +880'
   assert.equal(bdPhone('8801712345678'), '01712345678');
   assert.equal(bdPhone('01212345678'), null); // 012 is not a mobile prefix
   assert.equal(bdPhone('0171234567'), null); // 10 digits
-  assert.match(phoneProblem('01712-34567'), /11 digits — this one has 10/);
+  assert.match(phoneProblem('01712-34567'), /11 digits, this one has 10/);
   assert.match(phoneProblem('01112345678'), /013 to 019/);
   assert.equal(phoneProblem('০১৮১৯২২৪৪১০'), null);
 });

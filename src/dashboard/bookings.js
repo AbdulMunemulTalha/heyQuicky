@@ -177,12 +177,12 @@ export function confirmationText(b, ws, { payLink = '' } = {}) {
   const pay = ws.bkash_number || ws.nagad_number;
   // PAY-02: a link to pay the deposit online (confirmed as soon as it is paid).
   if (b.status === 'pending' && b.advance?.amount && payLink) {
-    return `✅ ${b.service} — ${whenBn(b.starts_at)} সময়টা আপনার জন্য রাখা হলো। কনফার্ম করতে ${taka(b.advance.amount)} অগ্রিম এই লিংকে পেমেন্ট করুন: ${payLink}`;
+    return `✅ ${b.service}, ${whenBn(b.starts_at)} সময়টা আপনার জন্য রাখা হলো। কনফার্ম করতে ${taka(b.advance.amount)} অগ্রিম এই লিংকে পেমেন্ট করুন: ${payLink}`;
   }
   if (b.status === 'pending' && b.advance?.amount) {
-    return `✅ ${b.service} — ${whenBn(b.starts_at)} সময়টা আপনার জন্য রাখা হলো। কনফার্ম করতে ${taka(b.advance.amount)} অগ্রিম ${pay ? `${ws.bkash_number ? 'বিকাশ' : 'নগদ'} ${pay} নম্বরে Send Money করে ` : ''}TrxID পাঠান।`;
+    return `✅ ${b.service}, ${whenBn(b.starts_at)} সময়টা আপনার জন্য রাখা হলো। কনফার্ম করতে ${taka(b.advance.amount)} অগ্রিম ${pay ? `${ws.bkash_number ? 'বিকাশ' : 'নগদ'} ${pay} নম্বরে Send Money করে ` : ''}TrxID পাঠান।`;
   }
-  return `✅ বুকিং কনফার্ম: ${b.service} — ${whenBn(b.starts_at)}। আগের দিন মনে করিয়ে দেব। আসতে না পারলে জানাবেন।`;
+  return `✅ বুকিং কনফার্ম: ${b.service}, ${whenBn(b.starts_at)}। আগের দিন মনে করিয়ে দেব। আসতে না পারলে জানাবেন।`;
 }
 
 export const reminderText = (b) => `⏰ মনে করিয়ে দিচ্ছি: আগামীকাল ${whenBn(b.starts_at)} আপনার ${b.service} বুকিং আছে। আসতে না পারলে আগে জানাবেন 🙏`;
@@ -202,7 +202,7 @@ export async function sendBookingReminders(db, inbox, { now = new Date() } = {})
       await db.bookings.updateOne({ _id: b._id }, { $set: { reminder_sent_at: now } });
       out.sent += 1;
     } else {
-      await db.bookings.updateOne({ _id: b._id }, { $set: { reminder_failed: b.conversation_id ? "Meta's reply window had closed — call the customer" : 'No chat for this customer — call them' } });
+      await db.bookings.updateOne({ _id: b._id }, { $set: { reminder_failed: b.conversation_id ? "Meta's reply window had closed, call the customer" : 'No chat for this customer, call them' } });
       out.failed += 1;
     }
   }

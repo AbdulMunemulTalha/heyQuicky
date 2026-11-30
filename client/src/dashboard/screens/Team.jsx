@@ -110,7 +110,7 @@ function Members({ t, d, onChange }) {
                       : <Toggle size="sm" checked={m.onDuty && !m.pending} disabled label={t('tm.dutyFor', { n: m.name })} />}
                   </td>
                   <td>{t.num(m.openChats)}</td>
-                  <td>{m.firstReplyMin == null ? <span className="muted">—</span> : <strong className={m.firstReplyMin > target ? 'tm-late' : ''}>{t('tm.minShort', { n: t.num(m.firstReplyMin) })}</strong>}</td>
+                  <td>{m.firstReplyMin == null ? <span className="muted">-</span> : <strong className={m.firstReplyMin > target ? 'tm-late' : ''}>{t('tm.minShort', { n: t.num(m.firstReplyMin) })}</strong>}</td>
                   <td>{t.num(m.ordersWeek ?? 0)}</td>
                   <td className="tm-actions">
                     {editable || (canInvite && !m.active && m.role !== 'owner') ? (
@@ -271,7 +271,7 @@ function Routing({ t, d, onChange }) {
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const people = d.members.filter((m) => m.active && !m.pending);
-  const name = (id) => people.find((m) => m.id === id)?.name ?? '—';
+  const name = (id) => people.find((m) => m.id === id)?.name ?? '-';
   const edit = d.canEdit;
   async function saveShare(body) {
     try { await dash('/team/settings', { method: 'PATCH', body }); toast(t('common.saved'), 'green'); onChange(); } catch (e) { toast(e.message, 'red'); }

@@ -1,4 +1,5 @@
 import { row, rows, isDuplicateKey } from './db.js';
+import { plainDashes } from './dashboard/util.js';
 import { ensureAssigned, assignConversation, distributeUnassigned } from './assignment.js';
 import { messagingWindow, automatedWindow, sendText, sendRich, sendSenderAction, fetchProfileName, INVALID_TOKEN } from './platforms/meta.js';
 import { toPlatform, parsePostback } from './platforms/rich.js';
@@ -379,9 +380,9 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
 
     // Sends a message written by the AI or the system. Returns null when Meta wouldn't allow it: outside
     // 24 hours only Messenger order updates (purpose "purchase") and booking updates ("event") may go,
-    // with their own tag — never the human-agent tag (the AI then hands the customer to a person).
+    // with their own tag, never the human-agent tag (the AI then hands the customer to a person).
     async sendAiReply(conversationId, text, { purpose = null } = {}) {
-      text = String(text ?? '').trim();
+      text = plainDashes(String(text ?? '').trim());
       const conversation = await getConversation(conversationId);
       if (!text || !conversation) return null;
       const window = automatedWindow(conversation.platform, conversation.last_inbound_at, purpose);

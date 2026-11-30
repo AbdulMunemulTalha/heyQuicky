@@ -166,7 +166,7 @@ export function NotifySettings({ t, compact = false }) {
             <tr key={e.key}>
               <td><strong>{t(`nt.ev.${e.key}`)}</strong><small className="muted">{t(`nt.evHint.${e.key}`)}</small></td>
               {['app', 'phone', 'whatsapp'].map((ch) => (
-                <td key={ch}><input type="checkbox" checked={e[ch]} onChange={(x) => set(e.key, ch, x.target.checked)} aria-label={`${t(`nt.ev.${e.key}`)} — ${t(`nt.${ch}`)}`} /></td>
+                <td key={ch}><input type="checkbox" checked={e[ch]} onChange={(x) => set(e.key, ch, x.target.checked)} aria-label={`${t(`nt.ev.${e.key}`)}, ${t(`nt.${ch}`)}`} /></td>
               ))}
             </tr>
           ))}

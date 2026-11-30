@@ -64,8 +64,8 @@ export function cleanCredentials(kind, body, current, config) {
     out[f] = spec.secret ? encryptSecret(raw, config.tokenKey) : raw;
   }
   if (kind === 'nagad') {
-    try { createPrivateKey(pem(decryptSecret(out.merchant_private_key, config.tokenKey), 'PRIVATE')); } catch { throw new InboxError(400, "The merchant private key doesn't look right — paste the whole key Nagad gave you"); }
-    try { createPublicKey(pem(out.nagad_public_key, 'PUBLIC')); } catch { throw new InboxError(400, "Nagad's public key doesn't look right — paste the whole key"); }
+    try { createPrivateKey(pem(decryptSecret(out.merchant_private_key, config.tokenKey), 'PRIVATE')); } catch { throw new InboxError(400, "The merchant private key doesn't look right, paste the whole key Nagad gave you"); }
+    try { createPublicKey(pem(out.nagad_public_key, 'PUBLIC')); } catch { throw new InboxError(400, "Nagad's public key doesn't look right, paste the whole key"); }
   }
   return out;
 }
@@ -244,17 +244,17 @@ export async function completeCheckout(db, checkout, { kind, amount, trx }, { in
     if (checkout.discount) await db.orders.updateOne({ _id: checkout.order_id }, { $inc: { discount: checkout.discount } });
     const p = await db.payments.findById(payment.id).lean();
     const { order } = await approvePayment(db, null, p, { inbox });
-    await notify?.({ workspaceId: checkout.workspace_id, event: 'order', title: `Paid online: ৳${checkout.amount.toLocaleString('en-IN')} via ${label}`, body: `Order #${order.number} — checked with ${label}, nothing to verify`, link: `/orders/${order.number}`, ref: `gw:${checkout._id}` }).catch(() => {});
+    await notify?.({ workspaceId: checkout.workspace_id, event: 'order', title: `Paid online: ৳${checkout.amount.toLocaleString('en-IN')} via ${label}`, body: `Order #${order.number}, checked with ${label}, nothing to verify`, link: `/orders/${order.number}`, ref: `gw:${checkout._id}` }).catch(() => {});
   } else if (checkout.booking_id) {
     await db.payments.updateOne({ _id: payment.id }, { $set: { status: 'approved', decided_at: new Date() } });
     const b = await db.bookings.findOneAndUpdate({ _id: checkout.booking_id }, { $set: { 'advance.verified': true, 'advance.trx_id': payment.trx_id ?? '', 'advance.method': kind, ...(checkout.purpose === 'deposit' ? { status: 'confirmed' } : {}) } }, { new: true, lean: true });
     if (inbox && b?.conversation_id) await inbox.eventUpdate(b.conversation_id, `আপনার ৳${checkout.amount.toLocaleString('en-IN')} অগ্রিম পেয়েছি ✅ ${b.service} বুকিং কনফার্ম হয়েছে।`).catch(() => null);
-    await notify?.({ workspaceId: checkout.workspace_id, event: 'order', title: `Booking deposit paid online: ৳${checkout.amount.toLocaleString('en-IN')}`, body: `${b?.name ?? ''} · ${b?.service ?? ''} — confirmed`, link: '/bookings', ref: `gw:${checkout._id}` }).catch(() => {});
+    await notify?.({ workspaceId: checkout.workspace_id, event: 'order', title: `Booking deposit paid online: ৳${checkout.amount.toLocaleString('en-IN')}`, body: `${b?.name ?? ''} · ${b?.service ?? ''}, confirmed`, link: '/bookings', ref: `gw:${checkout._id}` }).catch(() => {});
   }
   return { ok: true };
 }
 
 // What the AI sends when an advance is needed and online payment is on.
 export function payLinkMessage(amount, url) {
-  return `অর্ডারটি কনফার্ম করতে ৳${Number(amount).toLocaleString('en-IN')} অগ্রিম দিন — এই লিংকে বিকাশ, নগদ বা কার্ড দিয়ে পেমেন্ট করুন: ${url}\nপেমেন্ট হলেই অর্ডার কনফার্ম হয়ে যাবে, TrxID পাঠাতে হবে না। বাকি টাকা ডেলিভারির সময় দিবেন।`;
+  return `অর্ডারটি কনফার্ম করতে ৳${Number(amount).toLocaleString('en-IN')} অগ্রিম দিন, এই লিংকে বিকাশ, নগদ বা কার্ড দিয়ে পেমেন্ট করুন: ${url}\nপেমেন্ট হলেই অর্ডার কনফার্ম হয়ে যাবে, TrxID পাঠাতে হবে না। বাকি টাকা ডেলিভারির সময় দিবেন।`;
 }

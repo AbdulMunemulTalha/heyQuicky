@@ -88,7 +88,7 @@ export default function Plan() {
           <h3>{t('pl.paysTitle')}</h3>
           <div className="pl-row"><span>{t('pl.salesAi')}</span><strong>{t.money(d.pays.sales)}</strong></div>
           <div className="pl-row"><span>{t('pl.aiCost')}</span><strong>{t.money(d.pays.cost)}</strong></div>
-          <div className="pl-row big"><span>{t('pl.perTaka')}</span><strong>{d.pays.perTaka != null ? t.money(d.pays.perTaka) : '—'}</strong></div>
+          <div className="pl-row big"><span>{t('pl.perTaka')}</span><strong>{d.pays.perTaka != null ? t.money(d.pays.perTaka) : '-'}</strong></div>
           <small className="muted">{t('pl.cacheSaved', { n: t.money(d.pays.cacheSaved) })}</small>
         </div>
       </div>

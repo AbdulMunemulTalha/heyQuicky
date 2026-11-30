@@ -101,5 +101,5 @@ test('urgent chats are flagged ACT NOW and handed to the team; the AI sees the c
   assert.match(conv.ai_handoff_reason, /damaged/);
   const ctx = s.calls.at(-1).context;
   assert.match(ctx, /Name: Mitu \(VIP/);
-  assert.match(ctx, /Order #990, .* Silk Saree — delivered/);
+  assert.match(ctx, /Order #990, .* Silk Saree, delivered/);
 });

@@ -124,7 +124,7 @@ export default function DeliveryUpdates() {
           <div className="card du-preview">
             <small className="du-sidetitle">{t('du.customerSees')}</small>
             <div className="du-card">
-              <div className={`du-banner tone-${TONE[step]}`}><span aria-hidden="true">{ICON[step]}</span><strong className="bn-ok">{s.title || '—'}</strong></div>
+              <div className={`du-banner tone-${TONE[step]}`}><span aria-hidden="true">{ICON[step]}</span><strong className="bn-ok">{s.title || '-'}</strong></div>
               <p className="bn-ok">{fill(t, s.message, d.sample)}</p>
               <span className="du-cardbtn">{buttonLabel}</span>
             </div>

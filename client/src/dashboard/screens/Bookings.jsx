@@ -287,9 +287,9 @@ function Quotes({ t, onChanged }) {
             <tbody>{list.map((q) => (
               <tr key={q.id}>
                 <td><strong>{q.title}</strong><small className="muted">Q-{q.number} · {t.ago(q.createdAt)}</small></td>
-                <td>{q.name || '—'}</td>
+                <td>{q.name || '-'}</td>
                 <td className="bk-details bn-ok">{q.details}</td>
-                <td className="num">{q.price ? t.money(q.price) : '—'}</td>
+                <td className="num">{q.price ? t.money(q.price) : '-'}</td>
                 <td><Pill tone={QTONE[q.status]}>{t(`qt.st.${q.status}`)}</Pill></td>
                 <td>{q.status === 'waiting' && can('reply') ? <Button size="sm" variant="primary" onClick={() => setOpen(q)}>{t('qt.send')}</Button> : <Button size="sm" onClick={() => setOpen(q)}>{t('qt.view')}</Button>}</td>
               </tr>
@@ -315,7 +315,7 @@ function QuoteDialog({ t, q, canSend, onClose, onDone }) {
     <Modal title={`Q-${q.number} · ${q.title}`} subtitle={q.name} onClose={onClose} width={520}
       footer={<><Button onClick={onClose}>{t('common.close')}</Button>{editable && <Button variant="primary" busy={busy} disabled={!Number(f.price)} onClick={send}>{t(q.status === 'waiting' ? 'qt.send' : 'qt.resend')}</Button>}</>}>
       <h3 className="bk-h">{t('qt.details')}</h3>
-      <p className="small bn-ok" style={{ whiteSpace: 'pre-wrap' }}>{q.details || '—'}</p>
+      <p className="small bn-ok" style={{ whiteSpace: 'pre-wrap' }}>{q.details || '-'}</p>
       {q.photos?.length > 0 && <div className="bk-photos">{q.photos.map((p) => <a key={p} href={p} target="_blank" rel="noreferrer"><img src={p} alt="" /></a>)}</div>}
       {q.conversationId && <Button size="sm" onClick={() => navigate(`/inbox/${q.conversationId}`)}>{t('bk.chatBtn')}</Button>}
       {editable ? (

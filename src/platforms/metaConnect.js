@@ -18,7 +18,7 @@ export const LOGIN_SCOPES = [
   'business_management',
 ];
 
-// CMT-06: posting to the Page and Instagram. Asked only when META_PUBLISH_SCOPES=1 — Meta must approve them first.
+// CMT-06: posting to the Page and Instagram. Asked only when META_PUBLISH_SCOPES=1, Meta must approve them first.
 export const PUBLISH_SCOPES = ['pages_manage_posts', 'instagram_content_publish'];
 
 const MAX_PAGE_REQUESTS = 10;

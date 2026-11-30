@@ -276,14 +276,14 @@ function Editor({ t, seg, fields, tags, edit, onSaved, onDiscard, onDeleted }) {
               <tbody>
                 {members.customers.map((c) => (
                   <tr key={c.id} onClick={() => navigate(`/customers/${c.id}`)}>
-                    <td><span className="sg-who"><Avatar name={c.name || '?'} size={28} /><span><strong>{c.name || '—'}</strong><small className="muted">{c.phone}</small></span></span></td>
+                    <td><span className="sg-who"><Avatar name={c.name || '?'} size={28} /><span><strong>{c.name || '-'}</strong><small className="muted">{c.phone}</small></span></span></td>
                     <td>{t.num(c.orders)}</td>
                     <td>{t.money(c.spent)}</td>
-                    <td>{c.deliveryRate == null ? <span className="muted">—</span> : (
+                    <td>{c.deliveryRate == null ? <span className="muted">-</span> : (
                       <span className="sg-rate"><span className="sg-bar" aria-hidden="true"><span className={c.deliveryRate >= 85 ? 'good' : c.deliveryRate >= 60 ? 'mid' : 'low'} style={{ width: `${c.deliveryRate}%` }} /></span>{t.pct(c.deliveryRate)}</span>
                     )}</td>
                     <td><Pill tone={c.risk === 'high' ? 'red' : c.risk === 'medium' ? 'yellow' : 'green'}>{t(`sg.riskShort.${c.risk}`)}</Pill></td>
-                    <td className="sg-sugg">{c.suggested ? t(`sg.sug.${c.suggested.key}`, { n: c.suggested.amount ? t.money(c.suggested.amount) : '', code: c.suggested.code ?? '' }) : <span className="muted">—</span>}</td>
+                    <td className="sg-sugg">{c.suggested ? t(`sg.sug.${c.suggested.key}`, { n: c.suggested.amount ? t.money(c.suggested.amount) : '', code: c.suggested.code ?? '' }) : <span className="muted">-</span>}</td>
                   </tr>
                 ))}
               </tbody>

@@ -71,7 +71,7 @@ export function bookingRoutes(db, config, { auth, inbox, notify, emit = () => {}
     if (to === 'confirmed' && b.advance) set.advance = { ...b.advance, verified: true };
     await db.bookings.updateOne({ _id: b._id }, { $set: set });
     if (to === 'confirmed' && b.status === 'pending' && b.conversation_id) {
-      await inbox.eventUpdate(b.conversation_id, `✅ অগ্রিম পেয়েছি, ধন্যবাদ! ${b.service} — ${whenBn(b.starts_at)} বুকিং কনফার্ম।`).catch(() => null);
+      await inbox.eventUpdate(b.conversation_id, `✅ অগ্রিম পেয়েছি, ধন্যবাদ! ${b.service}, ${whenBn(b.starts_at)} বুকিং কনফার্ম।`).catch(() => null);
     }
     if (to === 'cancelled' && b.conversation_id && req.body?.tell !== false) {
       await inbox.eventUpdate(b.conversation_id, `দুঃখিত, ${whenBn(b.starts_at)} আপনার ${b.service} বুকিংটি বাতিল করা হয়েছে। নতুন সময় চাইলে জানাবেন।`).catch(() => null);

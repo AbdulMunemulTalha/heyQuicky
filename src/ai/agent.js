@@ -1,3 +1,4 @@
+import { plainDashes } from '../dashboard/util.js';
 import { tryAutoAnswer, hasAutoAnswers } from '../dashboard/autoAnswer.js';
 import { withTraining, recordUnanswered } from '../dashboard/training.js';
 import { INTENTS, REPLY_SCHEMA, COMMENT_SCHEMA, POST_MATCH_SCHEMA, buildSystemPrompt, buildCommentPrompt, buildPostMatchPrompt, buildCustomerContext, toModelMessages } from './prompt.js';
@@ -65,7 +66,7 @@ const WHY_TYPES = REPLY_SCHEMA.properties.why.properties.sources.items.propertie
 
 function normalize(data) {
   return {
-    reply: String(data?.reply ?? '').trim(),
+    reply: plainDashes(String(data?.reply ?? '').trim()),
     handoff: Boolean(data?.handoff),
     handoff_reason: String(data?.handoff_reason ?? '').trim(),
     intent: INTENTS.includes(data?.intent) ? data.intent : 'other',
@@ -91,7 +92,7 @@ function normalize(data) {
 // moderator; in "auto" mode it answers the customer itself and hands anything it
 // shouldn't handle to a person. `provider` is null when AI isn't configured.
 export function createAgent(db, inbox, provider, { replyDelayMs = null, log = console, notify = null, config = {}, transcriber = null, fetchMedia = fetchAttachment, emit = () => {}, fetchImpl } = {}) {
-  const PAUSED = { credit: 'AI credit finished — top up so the AI answers again', cap: "This month's AI spend limit is reached — raise it in Settings → Billing" };
+  const PAUSED = { credit: 'AI credit finished, top up so the AI answers again', cap: "This month's AI spend limit is reached, raise it in Settings → Billing" };
 
   // Every model call goes through here: checked against credit and the monthly cap, then priced and charged.
   async function callModel(workspaceId, request, meta = {}) {
@@ -185,7 +186,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     }
   }
 
-  // TRN-09: what the reply relied on — the model's own account plus what the server knows for certain.
+  // TRN-09: what the reply relied on, the model's own account plus what the server knows for certain.
   async function explainReply(ctx, answer, { messageIds, placed, booked }) {
     if (!messageIds.length) return;
     // A model missing from the price list isn't metered; the explanation still gets a (free) record.
@@ -212,7 +213,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (!workspace || modulesFor(workspace).bookings !== true) return '';
     const parts = [availabilityContext(await availability(db, workspace, { days: 7, now }))];
     const mine = customerId ? await db.bookings.find({ customer_id: customerId, status: { $in: BOOKING_ACTIVE }, starts_at: { $gt: now } }).sort({ starts_at: 1 }).limit(3).lean() : [];
-    if (mine.length) parts.push(['## This customer\'s upcoming bookings', ...mine.map((b) => `- ${b.service} on ${dhakaParts(b.starts_at).date} at ${dhakaParts(b.starts_at).time}${b.status === 'pending' ? ` — waiting for the ৳${b.advance?.amount} advance TrxID` : ' — confirmed'}`)].join('\n'));
+    if (mine.length) parts.push(['## This customer\'s upcoming bookings', ...mine.map((b) => `- ${b.service} on ${dhakaParts(b.starts_at).date} at ${dhakaParts(b.starts_at).time}${b.status === 'pending' ? `, waiting for the ৳${b.advance?.amount} advance TrxID` : ', confirmed'}`)].join('\n'));
     return parts.filter(Boolean).join('\n\n');
   }
 
@@ -254,7 +255,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     const rule = await matchRule(db, ws, 'handoff', { conversation: conv, intent }).catch(() => null);
     if (rule) {
       const contact = await db.contacts.findById(conv.contact_id, { name: 1 }).lean();
-      await applyRule(db, rule, { conversation: conv, reason, notify, openTicket, title: `${contact?.name || 'A customer'} — routed to you` }).catch((err) => log.warn(`routing rule failed: ${err.message}`));
+      await applyRule(db, rule, { conversation: conv, reason, notify, openTicket, title: `${contact?.name || 'A customer'}, routed to you` }).catch((err) => log.warn(`routing rule failed: ${err.message}`));
       conv = await db.conversations.findById(conversationId).lean();
     }
     if (!notify) return;
@@ -343,7 +344,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (answer.act_now) {
       await db.conversations.updateOne({ _id: conversationId }, { $set: { act_now: true } });
       answer.handoff = true;
-      answer.handoff_reason = answer.act_now_reason || answer.handoff_reason || 'Urgent — the customer needs a person now';
+      answer.handoff_reason = answer.act_now_reason || answer.handoff_reason || 'Urgent, the customer needs a person now';
       // ...and a ticket so it is tracked to a resolution (TKT-02).
       await openTicket(db, { workspaceId: ctx.conversation.workspace_id, conversationId, customerId: ctx.conversation.customer_id ?? null,
         title: answer.handoff_reason, reason: answer.handoff_reason, actNow: true, by: 'AI', ownerId: ctx.conversation.assigned_user_id ?? null, notify })
@@ -546,8 +547,8 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
       await leave(`The AI couldn't answer: ${err.message}`);
       return 'error';
     }
-    const aiPublic = String(data?.public_reply ?? '').trim().slice(0, 1000);
-    const dm = String(data?.dm ?? '').trim().slice(0, 1000);
+    const aiPublic = plainDashes(String(data?.public_reply ?? '').trim()).slice(0, 1000);
+    const dm = plainDashes(String(data?.dm ?? '').trim()).slice(0, 1000);
     if (data?.needs_person || (!aiPublic && !dm)) {
       await leave(String(data?.reason ?? '').trim() || 'The AI left this comment for the team');
       // TEAM-07: "Comment on a post → keep with the AI, notify someone".
@@ -619,7 +620,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
         messages: [{ role: 'user', content: 'Write the 3 posts now.' }],
         schema: WRITE_SCHEMA,
       }, { kind: 'content', summary: 'Wrote posts', customerName: 'Content studio' });
-      return (Array.isArray(data?.versions) ? data.versions : []).map((v) => String(v).trim()).filter(Boolean).slice(0, 3);
+      return (Array.isArray(data?.versions) ? data.versions : []).map((v) => plainDashes(String(v).trim())).filter(Boolean).slice(0, 3);
     },
 
     // TRN-06: does this reply still give the taught facts? A short, metered judge call.

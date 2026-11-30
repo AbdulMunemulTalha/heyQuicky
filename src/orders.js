@@ -80,7 +80,7 @@ export function orderSummary(order) {
     `${order.customer_name}, ${order.phone}`,
     order.address,
     '',
-    ...order.items.map((item) => `${item.qty} × ${item.name} — ${taka(item.qty * item.price)}`),
+    ...order.items.map((item) => `${item.qty} × ${item.name}, ${taka(item.qty * item.price)}`),
     `Delivery (${AREA_LABEL[order.area]}): ${taka(order.delivery_charge)}`,
   ];
   if (order.discount) lines.push(`Discount: −${taka(order.discount)}`);

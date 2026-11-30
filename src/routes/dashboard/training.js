@@ -6,7 +6,7 @@ import { publish, rollback } from '../../dashboard/training.js';
 import { runSelfTest, nextWeeklyRun } from '../../dashboard/selftest.js';
 import { readiness } from '../../dashboard/readiness.js';
 
-// Frame "Training — rules": Price, Handoff, Tone, Delivery, Safety (older categories still shown).
+// Frame "Training, rules": Price, Handoff, Tone, Delivery, Safety (older categories still shown).
 export const RULE_CATEGORIES = ['price', 'handoff', 'tone', 'delivery', 'safety', 'selling', 'never', 'other'];
 const CATEGORY_WORDS = [
   ['handoff', /hand (it )?(over|to)|a person|human|manager|team|হ্যান্ড|মানুষ/i],
@@ -93,7 +93,7 @@ export function trainingRoutes(db, _config, { auth, agent, emit, notify }) {
   router.post('/training/selftest/run', auth, teach, async (req, res) => {
     if (!aiReady()) throw new InboxError(503, 'The AI is not set up on this server yet');
     const ws = req.user.workspace_id;
-    if (!(await db.taughtAnswers.exists({ workspace_id: ws }))) throw new InboxError(400, 'Teach the AI an answer first — the self-test re-asks taught answers');
+    if (!(await db.taughtAnswers.exists({ workspace_id: ws }))) throw new InboxError(400, 'Teach the AI an answer first, the self-test re-asks taught answers');
     if (await db.selfTestRuns.exists({ workspace_id: ws, status: 'running', started_at: { $gt: new Date(Date.now() - 30 * 60_000) } })) throw new InboxError(409, 'A self-test is already running');
     // It takes a minute or two; the screen hears when it's done.
     runSelfTest(db, agent, ws, { trigger: 'manual', notify }).then(() => emit?.(ws, 'selftest', {})).catch((err) => console.warn(`self-test: ${err.message}`));
@@ -161,7 +161,7 @@ export function trainingRoutes(db, _config, { auth, agent, emit, notify }) {
     const text = clean(req.body?.text, 500);
     if (!text) throw new InboxError(400, 'Write the instruction');
     const category = RULE_CATEGORIES.includes(req.body?.category) ? req.body.category : ruleCategory(text);
-    if (await db.aiRules.countDocuments({ workspace_id: req.user.workspace_id }) >= 50) throw new InboxError(409, 'You have 50 rules — remove one before adding another');
+    if (await db.aiRules.countDocuments({ workspace_id: req.user.workspace_id }) >= 50) throw new InboxError(409, 'You have 50 rules, remove one before adding another');
     const rule = await db.insert(db.aiRules, { workspace_id: req.user.workspace_id, text, category, enabled: true, author: req.user.name });
     const v = await publish(db, req.user, `New rule: ${text.slice(0, 60)}`, 'rule');
     await audit(db, req.user, `Published AI version ${v.number} (new rule)`, { where: 'AI training' });

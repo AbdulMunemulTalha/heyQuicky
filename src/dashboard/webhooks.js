@@ -75,7 +75,7 @@ export function createWebhooks(db, config, { fetchImpl = fetch, resolve } = {}) 
         body,
       });
       code = res.status;
-      if (code < 200 || code >= 300) error = code >= 300 && code < 400 ? 'Redirects are not followed — use the final address' : `Answered ${code}`;
+      if (code < 200 || code >= 300) error = code >= 300 && code < 400 ? 'Redirects are not followed, use the final address' : `Answered ${code}`;
     } catch (err) {
       error = err.name === 'TimeoutError' ? 'No answer in 10 seconds' : err.message || 'Could not connect';
     }

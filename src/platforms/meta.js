@@ -176,7 +176,7 @@ export function parseWebhook(body, { appId = '' } = {}) {
   return result;
 }
 
-// Automated messages (the AI, reminders, updates) — Meta's rules for anything a person didn't write:
+// Automated messages (the AI, reminders, updates), Meta's rules for anything a person didn't write:
 // free-form only within 24 hours of the customer's last message. After that, never the HUMAN_AGENT tag
 // (it is only for replies a real person sends). Messenger alone allows a few message tags for specific
 // updates: POST_PURCHASE_UPDATE (a recent order's shipping or payment) and CONFIRMED_EVENT_UPDATE (a

@@ -49,7 +49,7 @@ function Verify({ t, query }) {
           <Kpi label={t('pm.kWaiting')} value={t.num(d.counts.waiting)} sub={t.money(d.waitingAmount)} tone={d.counts.waiting ? 'yellow' : undefined} />
           <Kpi label={t('pm.kToday2')} value={`${t.num(d.approvedToday.count)} · ${t.money(d.approvedToday.amount)}`} tone="green" />
           <Kpi label={t('pm.kRejectedToday')} value={t.num(d.rejectedToday)} tone={d.rejectedToday ? 'red' : undefined} />
-          <Kpi label={t('pm.kSpeed')} value={d.avgApproveMin == null ? '—' : t('tm.minutes', { n: t.num(d.avgApproveMin) })} />
+          <Kpi label={t('pm.kSpeed')} value={d.avgApproveMin == null ? '-' : t('tm.minutes', { n: t.num(d.avgApproveMin) })} />
         </div>
       )}
       <div className="pm-bar">

@@ -8,7 +8,7 @@ import './saved.css';
 
 const BLANK = { name: '', shortcut: '', text: '', scope: 'team', folder: '', blocks: [], phrases: [], autoAnswer: true, pinned: false };
 
-// Screen 06: saved replies — shortcuts, rich blocks, auto-answers with phrase matching, impact preview.
+// Screen 06: saved replies, shortcuts, rich blocks, auto-answers with phrase matching, impact preview.
 export default function SavedReplies() {
   const t = useT();
   const { can } = useDash();
@@ -194,7 +194,7 @@ function Editor({ t, reply, isNew, folders, onSaved, onDeleted, onCancel }) {
       </div>
 
       <div className="sr-bottom">
-        <div className="sr-impact"><strong>{impact ? t.num(impact.messages) : '—'}</strong><span>{t('sr.impact', { c: impact ? t.num(impact.customers) : '—' })}</span></div>
+        <div className="sr-impact"><strong>{impact ? t.num(impact.messages) : '-'}</strong><span>{t('sr.impact', { c: impact ? t.num(impact.customers) : '-' })}</span></div>
         <div className="sr-autobox">
           <Checkbox checked={r.autoAnswer} disabled={readOnly || !r.phrases.length} onChange={(v) => set('autoAnswer', v)} label={t('sr.autoAnswer')} hint={r.phrases.length ? t('sr.autoHint') : t('sr.autoNeedsPhrase')} />
         </div>

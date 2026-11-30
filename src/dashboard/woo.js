@@ -28,7 +28,7 @@ export async function wooStoreUrl(input, { resolve = lookup } = {}) {
   return `${url.origin}${url.pathname.replace(/\/+$/, '').replace(/\/wp-json.*$/, '')}`;
 }
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ', ndash: '–', mdash: '-', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 export function plainText(html) {
   return String(html ?? '')
     .replace(/<\s*(br|\/p|\/li|\/h\d)\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, '')

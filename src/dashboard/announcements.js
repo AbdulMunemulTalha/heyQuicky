@@ -11,7 +11,7 @@ export const RELEASES = [
     body: { en: 'A Chrome extension adds a HeyQuicky panel to the Business Suite inbox: take over, give back to the AI, suggested replies and the courier check.', bn: 'Chrome এক্সটেনশন বিজনেস স্যুটের ইনবক্সে HeyQuicky প্যানেল যোগ করে: নিজের হাতে নেওয়া, AI-কে ফেরত, প্রস্তাবিত উত্তর আর কুরিয়ার চেক।' } },
   { id: 'r-2026-11-24-gateway', kind: 'new', date: '2026-11-24', link: '/payments?tab=gateway', bar: true, module: null,
     title: { en: 'bKash gateway for advances', bn: 'অগ্রিমের জন্য বিকাশ গেটওয়ে' },
-    body: { en: 'Customers pay inside the chat with bKash, Nagad or card. The order is approved when the money arrives — no TrxID to check.', bn: 'কাস্টমার চ্যাট থেকেই বিকাশ, নগদ বা কার্ডে পেমেন্ট করেন। টাকা এলেই অর্ডার কনফার্ম — TrxID মেলাতে হয় না।' } },
+    body: { en: 'Customers pay inside the chat with bKash, Nagad or card. The order is approved when the money arrives, no TrxID to check.', bn: 'কাস্টমার চ্যাট থেকেই বিকাশ, নগদ বা কার্ডে পেমেন্ট করেন। টাকা এলেই অর্ডার কনফার্ম, TrxID মেলাতে হয় না।' } },
   { id: 'r-2026-11-24-advance-fix', kind: 'fixed', date: '2026-11-24', link: '/payments?tab=rules', bar: false, module: null,
     title: { en: 'Advance rule for courier risk', bn: 'কুরিয়ার ঝুঁকির অগ্রিম নিয়ম' },
     body: { en: 'Customers with a good courier record are no longer asked for an advance by the "delivery success below X%" rule.', bn: 'ভালো কুরিয়ার রেকর্ডের কাস্টমারদের আর "ডেলিভারি সফলতা X%-এর কম" নিয়মে অগ্রিম চাওয়া হয় না।' } },
@@ -35,7 +35,7 @@ export const RELEASES = [
     body: { en: 'Leave private notes on any chat and mention a teammate.', bn: 'যেকোনো চ্যাটে গোপন নোট রাখুন আর সহকর্মীকে মেনশন করুন।' } },
   { id: 'r-2026-11-23-storefront', kind: 'new', date: '2026-11-23', link: '/settings/integrations?open=shoplink', bar: false, module: null,
     title: { en: 'Your shop link', bn: 'আপনার শপ লিংক' },
-    body: { en: 'A free product page with checkout — share it in your bio or ads.', bn: 'চেকআউটসহ ফ্রি প্রোডাক্ট পেজ — বায়ো বা বিজ্ঞাপনে শেয়ার করুন।' } },
+    body: { en: 'A free product page with checkout, share it in your bio or ads.', bn: 'চেকআউটসহ ফ্রি প্রোডাক্ট পেজ, বায়ো বা বিজ্ঞাপনে শেয়ার করুন।' } },
 ];
 
 const dayOf = (d) => new Date(`${d}T06:00:00Z`);

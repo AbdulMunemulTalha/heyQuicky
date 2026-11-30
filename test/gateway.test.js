@@ -25,7 +25,7 @@ test('an advance can be asked with only a gateway; the AI sends a pay link', asy
   assert.match(payLinkMessage(300, 'https://shop.test/pay/abc'), /৳300 অগ্রিম.*https:\/\/shop\.test\/pay\/abc[\s\S]*TrxID পাঠাতে হবে না/);
 });
 
-test('bKash: start, come back, execute — the order is paid, released from hold, and counted once', async () => {
+test('bKash: start, come back, execute, the order is paid, released from hold, and counted once', async () => {
   const s = await shop({ bkash: { sandbox: true, app_key: 'ak', app_secret: 'as', username: 'u', password: 'p', connected_at: new Date() } });
   const calls = [];
   let status = 'Completed';
@@ -61,7 +61,7 @@ test('bKash: start, come back, execute — the order is paid, released from hold
   const pays = await s.db.payments.find({ order_id: s.order._id }).lean();
   assert.deepEqual(pays.map((p) => [p.status, p.gateway, p.source, p.trx_id, p.amount]), [['approved', 'bkash', 'gateway', 'BKX123ABC', 300]]);
   assert.equal(notes[0].title, 'Paid online: ৳300 via bKash Payment Gateway');
-  assert.match((await s.db.orderEvents.findOne({ order_id: s.order._id, type: 'payment' }).lean()).text, /Paid ৳300 online with bKash — checked with the gateway/);
+  assert.match((await s.db.orderEvents.findOne({ order_id: s.order._id, type: 'payment' }).lean()).text, /Paid ৳300 online with bKash, checked with the gateway/);
 });
 
 test('SSLCommerz: the return form and the IPN are both checked with the validator; paid once; a short amount fails', async () => {

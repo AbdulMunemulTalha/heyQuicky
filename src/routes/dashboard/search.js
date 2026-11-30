@@ -86,7 +86,7 @@ export function searchRoutes(db, _config, { auth }) {
   return router;
 }
 
-// "…sadia apu er moto same design ta chai" — the matched words with a little context.
+// "…sadia apu er moto same design ta chai", the matched words with a little context.
 function around(text, q) {
   const s = String(text ?? '').replace(/\s+/g, ' ');
   const i = s.toLowerCase().indexOf(q.toLowerCase());

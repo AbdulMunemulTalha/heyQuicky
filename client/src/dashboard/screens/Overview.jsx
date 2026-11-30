@@ -108,7 +108,7 @@ export default function Overview() {
                   <dl className="ov-spend">
                     <div><dt>{t('ov.spend.ai', { n: data.spend.aiReplies })}</dt><dd>{t.money(data.spend.aiCost, 2)}</dd></div>
                     <div><dt>{t('ov.spend.saved', { n: data.spend.savedReplies })}</dt><dd className="ok-text">{t.money(0)} · {t('ov.spend.free')}</dd></div>
-                    <div><dt>{t('ov.spend.roi')}</dt><dd>{data.spend.revenuePerTaka === null ? '—' : t.money(data.spend.revenuePerTaka)}</dd></div>
+                    <div><dt>{t('ov.spend.roi')}</dt><dd>{data.spend.revenuePerTaka === null ? '-' : t.money(data.spend.revenuePerTaka)}</dd></div>
                   </dl>
                 </Card>
               )}
@@ -122,7 +122,7 @@ export default function Overview() {
 }
 
 function duration(t, sec) {
-  if (sec === null || sec === undefined) return '—';
+  if (sec === null || sec === undefined) return '-';
   if (sec < 60) return t('ov.sec', { n: Math.round(sec) });
   if (sec < 3600) return t('ov.min', { n: Math.round(sec / 60) });
   return t('ov.hour', { n: Math.round(sec / 3600) });

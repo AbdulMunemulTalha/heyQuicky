@@ -29,13 +29,13 @@ export function sizePageRoutes(db) {
     const unit = chart.unit === 'cm' ? 'সেমি' : 'ইঞ্চি';
     const table = `<table><thead><tr>${chart.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
 <tbody>${chart.rows.map((r) => `<tr>${r.map((v, i) => (i === 0 ? `<th scope="row">${esc(v)}</th>` : `<td>${esc(v)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
-    res.type('html').send(page(`${chart.name} — সাইজ চার্ট`, `
+    res.type('html').send(page(`${chart.name}, সাইজ চার্ট`, `
 <p class="muted">${esc(ws?.name ?? '')}</p>
 <h1>${esc(chart.name)}</h1><p class="muted">সাইজ চার্ট · মাপ ${unit}-তে</p>
 ${chart.image ? `<div class="card"><img src="${esc(chart.image)}" alt="${esc(chart.name)}"></div>` : ''}
 <div class="card">${table}</div>
 ${chart.how_to ? `<div class="card"><strong>মাপ নেওয়ার নিয়ম</strong><p class="how">${esc(chart.how_to)}</p></div>` : ''}
-<p class="muted" style="margin-top:14px">মাপ নিয়ে চ্যাটে আপনার সাইজ জানান — আমরা মিলিয়ে দেব।</p>`));
+<p class="muted" style="margin-top:14px">মাপ নিয়ে চ্যাটে আপনার সাইজ জানান, আমরা মিলিয়ে দেব।</p>`));
   });
   return router;
 }

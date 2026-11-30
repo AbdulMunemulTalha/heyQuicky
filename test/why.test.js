@@ -22,8 +22,8 @@ test('"Why did the AI say this?": steps and sources are saved with the reply and
     payment: { trx_id: '', method: 'bkash', amount: 0 }, customer_tags: [], act_now: false, act_now_reason: '',
     why: {
       steps: [
-        { title: 'Understood the question', detail: 'Banglish "price koto? M size ache?" — asking price and if size M is in stock.' },
-        { title: 'Checked live stock & price', detail: 'Jamdani Kurti: in stock, ৳1,450 from the catalog — not guessed.' },
+        { title: 'Understood the question', detail: 'Banglish "price koto? M size ache?", asking price and if size M is in stock.' },
+        { title: 'Checked live stock & price', detail: 'Jamdani Kurti: in stock, ৳1,450 from the catalog, not guessed.' },
         { title: 'Added delivery info', detail: 'Inside Dhaka ৳70.' },
       ],
       sources: [{ type: 'delivery', label: 'Inside Dhaka · ৳70' }, { type: 'bogus', label: 'ignored type is kept as given' }],

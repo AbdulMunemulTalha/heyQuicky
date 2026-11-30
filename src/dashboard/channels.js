@@ -29,7 +29,7 @@ async function unsubscribe(db, config, channel, fetchImpl) {
     return 'unsubscribed';
   } catch (err) {
     // The token may already be gone (the person removed the app on Facebook); the channel is removed anyway.
-    console.warn(`channel ${channel._id}: could not unsubscribe from Meta — ${err.message}`);
+    console.warn(`channel ${channel._id}: could not unsubscribe from Meta, ${err.message}`);
     return 'failed';
   }
 }

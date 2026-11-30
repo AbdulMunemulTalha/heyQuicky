@@ -81,7 +81,7 @@ test('Help → Requests: ask, vote instead of asking twice, voice, and HeyQuicky
     await call(`/admin/requests/${pathao.body.id}`, { method: 'PATCH', basic: 'admin-secret-2', body: { status: 'done', link: '/settings/courier', announcementId: ann.body._id } });
     mine = (await call('/api/dash/requests', { token: owner })).body.requests;
     assert.equal(mine.find((r) => r.id === pathao.body.id).status, 'done');
-    assert.match(mine.find((r) => r.id === pathao.body.id).note, /^Released \w+ \d+ — Planned for December$/);
+    assert.match(mine.find((r) => r.id === pathao.body.id).note, /^Released \w+ \d+, Planned for December$/);
     assert.equal(mine.find((r) => r.id === pathao.body.id).link, '/settings/courier');
     const news = (await call('/api/dash/whats-new', { token: owner })).body.items.find((i) => i.title === 'Pathao books itself');
     assert.equal(news.asked, true, '"You asked for this" in What\'s new');

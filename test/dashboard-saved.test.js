@@ -58,7 +58,7 @@ test('a matching message gets the saved reply at no cost, even without an AI key
     await s.app.inbox.ingestMessage(inbound({ contactExternalId: 'c-auto', text: 'আপু ডেলিভারি চার্জ কত???' }));
     const sent = await until(() => s.db.messages.findOne({ kind: 'saved' }).lean());
     assert.ok(sent, 'the saved reply went out');
-    assert.match(sent.text, /৳৭০[\s\S]*Nokshi Three-Piece — ৳2,150/, 'product price comes from the catalog');
+    assert.match(sent.text, /৳৭০[\s\S]*Nokshi Three-Piece, ৳2,150/, 'product price comes from the catalog');
     assert.equal((await until(() => s.db.aiReplies.findOne({ kind: 'saved' }).lean())).cost, 0);
     assert.ok(await until(async () => (await s.db.savedReplies.findById(made.body.id).lean()).answered_count === 1));
 

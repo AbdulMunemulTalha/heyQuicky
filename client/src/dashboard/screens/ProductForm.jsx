@@ -352,7 +352,7 @@ function BulkEdit({ t, onClose, onApply }) {
   );
 }
 
-// "Upsell: Silk Orna — Gold" chips: products the AI suggests as an add-on.
+// "Upsell: Silk Orna, Gold" chips: products the AI suggests as an add-on.
 function Upsells({ t, v, id, known, onChange }) {
   const [open, setOpen] = useState(false);
   const names = useMemo(() => new Map(known.map((k) => [k.id, k])), [known]);

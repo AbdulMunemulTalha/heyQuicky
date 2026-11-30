@@ -1,4 +1,4 @@
-// Draws the dashboard app icons (blue tile, white bolt — the sidebar logo) as PNGs for the PWA.
+// Draws the dashboard app icons (blue tile, white bolt, the sidebar logo) as PNGs for the PWA.
 // Run: node scripts/make-icons.mjs  → client/public/icons/*.png
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';

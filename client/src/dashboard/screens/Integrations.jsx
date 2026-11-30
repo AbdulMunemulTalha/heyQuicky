@@ -127,7 +127,7 @@ function CapiPanel({ t, d, onChange, onClose }) {
       </section>
       {c.connected && (
         <div className="in-stats">
-          <div><small className="muted">{t('in.capi.last')}</small><strong>{c.lastAt ? t.ago(c.lastAt) : '—'}</strong></div>
+          <div><small className="muted">{t('in.capi.last')}</small><strong>{c.lastAt ? t.ago(c.lastAt) : '-'}</strong></div>
           <div><small className="muted">{t('in.capi.week')}</small><strong>{t.num(Object.values(c.sent).reduce((a, b) => a + b, 0))}</strong></div>
         </div>
       )}

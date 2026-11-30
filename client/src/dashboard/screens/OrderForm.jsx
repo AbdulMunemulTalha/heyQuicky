@@ -163,7 +163,7 @@ export default function OrderForm({ params, query }) {
                   <Pill tone={lookup.risk.level === 'low' ? 'green' : lookup.risk.level === 'medium' ? 'yellow' : 'red'}>{t(`of.risk.${lookup.risk.level}`)}</Pill>
                   {lookup.check && <span>{t('of.lookupLine', { pct: Math.round((lookup.check.rate ?? 0) * 100), d: lookup.check.delivered, couriers: lookup.check.couriers.join(', ') })}</span>}
                 </div>
-                <small>{lookup.known ? t('of.returning', { n: lookup.orders, ago: lookup.lastOrderAt ? t.agoLong(lookup.lastOrderAt) : '—' }) : t('of.newCustomer')}{lookup.risk.level !== 'low' && ` · ${lookup.risk.action}`}</small>
+                <small>{lookup.known ? t('of.returning', { n: lookup.orders, ago: lookup.lastOrderAt ? t.agoLong(lookup.lastOrderAt) : '-' }) : t('of.newCustomer')}{lookup.risk.level !== 'low' && ` · ${lookup.risk.action}`}</small>
                 {lookup.check?.sample && <small className="faint">{t('od.sampleData')}</small>}
               </div>
             )}
@@ -177,7 +177,7 @@ export default function OrderForm({ params, query }) {
             </div>
             <div className="of-three">
               <div className="field"><label htmlFor="of-district">{t('of.district')}</label>
-                <select id="of-district" value={c.district} onChange={set('district')}><option value="">—</option>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></div>
+                <select id="of-district" value={c.district} onChange={set('district')}><option value="">-</option>{DISTRICTS.map((d) => <option key={d}>{d}</option>)}</select></div>
               <div className="field"><label htmlFor="of-thana">{t('of.thana')}</label>
                 <input id="of-thana" list="of-thanas" value={c.thana} onChange={set('thana')} /><datalist id="of-thanas">{DHAKA_THANAS.map((x) => <option key={x} value={x} />)}</datalist></div>
               <div className="field"><label htmlFor="of-area">{t('of.area')}</label><input id="of-area" value={c.area} onChange={set('area')} placeholder={t('common.optional')} /></div>

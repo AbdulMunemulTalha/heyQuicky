@@ -14,7 +14,7 @@ const LOST_AFTER_DAYS = 14;
 export function whyStopped(texts) {
   const all = texts.join(' \n ').toLowerCase();
   const last = (texts.at(-1) ?? '').toLowerCase();
-  if (/(discount|ছাড়|offer|অফার|kom|কম|beshi dam|বেশি দাম|expensive|dam beshi)/.test(all)) return 'Price — asked for a discount';
+  if (/(discount|ছাড়|offer|অফার|kom|কম|beshi dam|বেশি দাম|expensive|dam beshi)/.test(all)) return 'Price, asked for a discount';
   if (/(sold out|stock nai|স্টক নাই|শেষ|nai\b|নাই)/.test(all) && /(size|সাইজ|xl|xxl|\bl\b|\bm\b)/.test(all)) return 'Size not available';
   if (/(cash on delivery|cod|ক্যাশ অন)/.test(all) && /(outside|বাইরে|chittagong|চট্টগ্রাম|sylhet|সিলেট)/.test(all)) return 'Wanted cash on delivery outside Dhaka';
   if (/(delivery charge|ডেলিভারি চার্জ|delivery koto|ডেলিভারি কত)/.test(all)) return 'Stopped replying after the delivery charge';

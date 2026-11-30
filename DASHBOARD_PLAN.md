@@ -1,6 +1,6 @@
-# HeyQuicky dashboard — build plan (P0 → P1 → P2)
+# HeyQuicky dashboard, build plan (P0 → P1 → P2)
 
-Status: **approved — Phase 1 in progress.** See FEATURE_STATUS.md.
+Status: **approved, Phase 1 in progress.** See FEATURE_STATUS.md.
 
 Sources read:
 - Design canvas `MFMeRZeTVKKbFZLzVAebgL`: Dashboard, P1 screens and P2 screens pages, read frame by frame in present mode (about 70 frames). The canvas's source files (`project/app/*.dc.html`) can't be opened from here: the docs connector refuses this artifact, and the frames load in a sandboxed iframe. So looks come from the rendered frames. Each frame is reopened and zoomed while its screen is built.
@@ -26,7 +26,7 @@ Sources read:
 
 ---
 
-## 2. Frozen — do not modify
+## 2. Frozen, do not modify
 
 Landing page:
 - `public/index.html`, `public/bn.html`

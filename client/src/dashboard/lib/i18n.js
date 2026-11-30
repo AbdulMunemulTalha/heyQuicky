@@ -29,7 +29,7 @@ export function makeT(lang) {
   t.lang = lang;
   t.digits = digits;
   t.num = (n, decimals = 0) => digits(groupIndian(n, decimals));
-  // ৳1,45,000 — decimals only when the amount has paisa (or when asked).
+  // ৳1,45,000, decimals only when the amount has paisa (or when asked).
   t.money = (n, decimals) => {
     const d = decimals ?? (Math.round(Number(n) * 100) % 100 ? 2 : 0);
     return `৳${digits(groupIndian(n, d))}`;
@@ -41,7 +41,7 @@ export function makeT(lang) {
   t.date = (iso, opts = { day: 'numeric', month: 'short' }) => (iso ? new Date(iso).toLocaleDateString(locale, { ...opts, timeZone: TZ }) : '');
   t.dateTime = (iso) => (iso ? `${t.date(iso)}, ${t.time(iso)}` : '');
   t.longDate = (iso = new Date()) => new Date(iso).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
-  // "4m", "2h", "Yesterday", "Nov 12" — for lists.
+  // "4m", "2h", "Yesterday", "Nov 12", for lists.
   t.ago = (iso) => {
     if (!iso) return '';
     const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -54,7 +54,7 @@ export function makeT(lang) {
     if (days < 7) return t('time.d', { n: days });
     return t.date(iso);
   };
-  // "4 min ago" — for activity feeds.
+  // "4 min ago", for activity feeds.
   t.agoLong = (iso) => {
     if (!iso) return '';
     const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));

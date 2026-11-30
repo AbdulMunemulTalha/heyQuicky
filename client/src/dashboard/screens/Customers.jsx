@@ -61,7 +61,7 @@ export default function Customers({ params, query }) {
                           <td className="num">{t.num(c.orders)}</td>
                           <td className="num">{t.money(c.spent)}</td>
                           <td>{c.delivered === null ? <Pill>{t('cu.new')}</Pill> : <Pill tone={c.delivered >= 80 ? 'green' : c.delivered >= 60 ? 'yellow' : 'red'}>{t.pct(c.delivered)}</Pill>}</td>
-                          <td className="muted nowrap">{c.lastActive ? t.agoLong(c.lastActive) : '—'}</td>
+                          <td className="muted nowrap">{c.lastActive ? t.agoLong(c.lastActive) : '-'}</td>
                           <td className="muted small">{c.tags.slice(0, 3).join(' · ') || (c.risk === 'high' ? t('cu.highRisk') : '')}</td>
                         </tr>
                       ))}
@@ -135,7 +135,7 @@ function Profile({ id, t, onChanged }) {
               <li key={i}>
                 <span className={`cu-ch ch-${e.kind === 'message' ? e.platform : e.kind}`}>{e.kind === 'message' ? CH[e.platform] ?? 'M' : e.kind === 'order' ? '#' : 'C'}</span>
                 <button type="button" className="grow" onClick={() => navigate(e.link)}>
-                  <span className="bn-ok">{e.kind === 'order' ? <>{t('inbox.orderN', { n: e.number })} · <Pill tone={STATUS_TONE[e.status]}>{t(`status.${e.status}`)}</Pill> {t.money(e.total)}{e.source === 'ai' && ' — AI'}</>
+                  <span className="bn-ok">{e.kind === 'order' ? <>{t('inbox.orderN', { n: e.number })} · <Pill tone={STATUS_TONE[e.status]}>{t(`status.${e.status}`)}</Pill> {t.money(e.total)}{e.source === 'ai' && ', AI'}</>
                     : e.kind === 'comment' ? t('cu.commented', { text: e.text.slice(0, 40), post: e.post.slice(0, 30) }) : e.text.slice(0, 80)}</span>
                   <small>{t.agoLong(e.at)}</small>
                 </button>
@@ -147,7 +147,7 @@ function Profile({ id, t, onChanged }) {
 
       <section>
         <h3 className="cu-h">{t('inbox.teamNote')}</h3>
-        {c.notes.map((n) => <p key={n.id} className="team-note bn-ok">{n.text}{n.by && <> — {n.by}</>}</p>)}
+        {c.notes.map((n) => <p key={n.id} className="team-note bn-ok">{n.text}{n.by && <>, {n.by}</>}</p>)}
         <form onSubmit={addNote}><input className="input input-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('inbox.addNote')} aria-label={t('inbox.addNote')} /></form>
       </section>
 

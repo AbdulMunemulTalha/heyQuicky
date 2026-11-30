@@ -10,7 +10,7 @@ import { offersFor } from '../src/dashboard/offers.js';
 const DAY = 86_400_000;
 
 test('why they stopped, and the win-back message', () => {
-  assert.equal(whyStopped(['dam koto?', 'aro kom hobe? discount den']), 'Price — asked for a discount');
+  assert.equal(whyStopped(['dam koto?', 'aro kom hobe? discount den']), 'Price, asked for a discount');
   assert.equal(whyStopped(['XL size ache?', 'XL stock nai?']), 'Size not available');
   assert.equal(whyStopped(['ঢাকার বাইরে ক্যাশ অন ডেলিভারি হবে?']), 'Wanted cash on delivery outside Dhaka');
   assert.equal(whyStopped(['delivery charge koto?']), 'Stopped replying after the delivery charge');

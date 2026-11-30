@@ -13,7 +13,7 @@ export function createTranscriber({ apiKey, model = 'gpt-transcribe', fetchImpl 
   if (!apiKey) return null;
   return {
     model,
-    // Returns { text, usage } — usage is { type: 'duration', seconds } or token counts, as OpenAI reports it.
+    // Returns { text, usage }, usage is { type: 'duration', seconds } or token counts, as OpenAI reports it.
     async transcribe({ bytes, mime = 'audio/ogg' }) {
       const type = String(mime).split(';')[0].trim().toLowerCase();
       const form = new FormData();

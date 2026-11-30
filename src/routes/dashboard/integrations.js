@@ -133,7 +133,7 @@ export function integrationRoutes(db, config, { auth, emit, webhooks }) {
     const set = {};
     if (b.pixelId !== undefined) {
       const id = String(b.pixelId).trim();
-      if (!/^\d{10,20}$/.test(id)) throw new InboxError(400, 'The pixel (dataset) ID is 10–20 digits — find it in Meta Events Manager');
+      if (!/^\d{10,20}$/.test(id)) throw new InboxError(400, 'The pixel (dataset) ID is 10–20 digits, find it in Meta Events Manager');
       set['settings.capi.pixel_id'] = id;
     }
     if (b.token !== undefined && String(b.token).trim() && config.isProduction && !config.tokenKey) throw new InboxError(503, "The server is missing TOKEN_ENCRYPTION_KEY, so the access token can't be stored safely yet");

@@ -11,7 +11,7 @@ const TABS = [['billing', '/settings'], ['channels', '/settings/channels'], ['co
 const tabOf = (path) => (TABS.find(([, to]) => to !== '/settings' && path.startsWith(to)) ?? TABS[0])[0];
 const digitsOnly = (s) => String(s ?? '').replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[^\d.]/g, '');
 
-// Screen 10: Settings & billing — Billing & AI credit, Channels, Delivery & courier, Payments, Team.
+// Screen 10: Settings & billing, Billing & AI credit, Channels, Delivery & courier, Payments, Team.
 export default function Settings({ path }) {
   const t = useT();
   const tab = tabOf(path);
@@ -77,7 +77,7 @@ function Billing({ t }) {
           <table className="set-table">
             <thead><tr><th>{t('set.col.time')}</th><th>{t('set.col.customer')}</th><th>{t('set.col.what')}</th><th className="r">{t('set.col.cost')}</th></tr></thead>
             <tbody>{d.replies.map((r) => (
-              <tr key={r.id}><td className="muted">{t.time(r.at)}</td><td>{r.customer || '—'}</td><td>{r.summary || '—'}</td>
+              <tr key={r.id}><td className="muted">{t.time(r.at)}</td><td>{r.customer || '-'}</td><td>{r.summary || '-'}</td>
                 <td className="r">{r.cost > 0 ? <strong>{t.money(r.cost, 2)}</strong> : <span className="ok">{t('set.free')}</span>}</td></tr>
             ))}</tbody>
           </table>
@@ -292,9 +292,9 @@ function Zone({ t, z, edit, onSave }) {
     <fieldset className="set-zone" disabled={!edit}>
       <legend>{t(`zone.${z.key}`)}</legend>
       <label className="row"><span className="grow small">{t('set.charge')}</span>
-        <span className="set-money"><span>৳</span><input inputMode="numeric" value={charge} onChange={(e) => setCharge(digitsOnly(e.target.value))} onBlur={() => onSave({ charge })} aria-label={`${t(`zone.${z.key}`)} — ${t('set.charge')}`} /></span></label>
+        <span className="set-money"><span>৳</span><input inputMode="numeric" value={charge} onChange={(e) => setCharge(digitsOnly(e.target.value))} onBlur={() => onSave({ charge })} aria-label={`${t(`zone.${z.key}`)}, ${t('set.charge')}`} /></span></label>
       <label className="row"><span className="grow small">{t('set.days')}</span>
-        <input className="input input-sm set-days" value={days} onChange={(e) => setDays(e.target.value)} onBlur={() => onSave({ days })} maxLength={20} aria-label={`${t(`zone.${z.key}`)} — ${t('set.days')}`} /></label>
+        <input className="input input-sm set-days" value={days} onChange={(e) => setDays(e.target.value)} onBlur={() => onSave({ days })} maxLength={20} aria-label={`${t(`zone.${z.key}`)}, ${t('set.days')}`} /></label>
     </fieldset>
   );
 }
@@ -426,7 +426,7 @@ export function InviteDialog({ t, onClose, onDone }) {
       <div className="field"><label htmlFor="iv-name">{t('set.name')}</label><input id="iv-name" value={v.name} onChange={(e) => setV((x) => ({ ...x, name: e.target.value }))} maxLength={60} /></div>
       <div className="field"><label htmlFor="iv-email">{t('set.email')}</label><input id="iv-email" type="email" value={v.email} onChange={(e) => setV((x) => ({ ...x, email: e.target.value }))} /></div>
       <div className="field"><label htmlFor="iv-role">{t('set.role')}</label>
-        <select id="iv-role" value={v.role} onChange={(e) => setV((x) => ({ ...x, role: e.target.value }))}>{roles.map((r) => <option key={r} value={r}>{t(`role.${r}`)} — {t(ROLE_HINT[r])}</option>)}</select></div>
+        <select id="iv-role" value={v.role} onChange={(e) => setV((x) => ({ ...x, role: e.target.value }))}>{roles.map((r) => <option key={r} value={r}>{t(`role.${r}`)}, {t(ROLE_HINT[r])}</option>)}</select></div>
       {err && <p className="error-text small" role="alert">{err}</p>}
     </Modal>
   );

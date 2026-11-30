@@ -86,9 +86,9 @@ function Followups({ t }) {
         <Card title={t('gr.how')}>
           <div className="gr-how">
             <p>{t('gr.how1')}</p>
-            <p><strong>{t('gr.p.hot')}</strong> — {t('gr.howHot')}</p>
-            <p><strong>{t('gr.p.warm')}</strong> — {t('gr.howWarm')}</p>
-            <p><strong>{t('gr.p.skip')}</strong> — {t('gr.howSkip')}</p>
+            <p><strong>{t('gr.p.hot')}</strong>, {t('gr.howHot')}</p>
+            <p><strong>{t('gr.p.warm')}</strong>, {t('gr.howWarm')}</p>
+            <p><strong>{t('gr.p.skip')}</strong>, {t('gr.howSkip')}</p>
             <p className="small muted">{t('gr.howMax')}<br />{t('gr.howWindow')}</p>
           </div>
           <div className="gr-opts">
@@ -130,10 +130,10 @@ function Leads({ t, query }) {
               {data.items.map((l) => (
                 <tr key={l.id}>
                   <td><strong>{l.name}</strong><span className="sub num">{t.digits(l.phone)}</span></td>
-                  <td>{l.product || <span className="faint">—</span>}{l.amount ? <span className="sub">{t.money(l.amount)}</span> : null}</td>
+                  <td>{l.product || <span className="faint">-</span>}{l.amount ? <span className="sub">{t.money(l.amount)}</span> : null}</td>
                   <td><Pill tone={TEMP_TONE[l.temp]}>{t(`gr.p.${l.temp}`)}</Pill></td>
                   <td className="num">{t('gr.times', { n: l.timesAsked })}<span className="sub">{t.agoLong(l.lastSeenAt)}</span></td>
-                  <td className="small">{l.followUpAt ? t.dateTime(l.followUpAt) : <span className="faint">—</span>}{l.outcome && <span className="sub">{t(`gr.out.${l.outcome}`)}{l.owner && ` · ${l.owner}`}</span>}</td>
+                  <td className="small">{l.followUpAt ? t.dateTime(l.followUpAt) : <span className="faint">-</span>}{l.outcome && <span className="sub">{t(`gr.out.${l.outcome}`)}{l.owner && ` · ${l.owner}`}</span>}</td>
                   <td className="nowrap gr-actions">
                     {l.conversationId && <Button size="sm" onClick={() => navigate(`/inbox/${l.conversationId}`)}>{t('gr.open')}</Button>}
                     {l.canCall && <>
@@ -195,7 +195,7 @@ export function CallbackDialog({ t, lead, onClose, onDone }) {
     )}>
       {!d || !f ? <Skeleton h={160} r={10} /> : (
         <div className="gr-cb">
-          {d.fromChat && <div className="gr-cb-chat"><strong>{t('gr.cb.fromChat')}</strong> <span className="bn-ok">“{d.fromChat.quote}”</span> — {t('gr.cb.filled')}</div>}
+          {d.fromChat && <div className="gr-cb-chat"><strong>{t('gr.cb.fromChat')}</strong> <span className="bn-ok">“{d.fromChat.quote}”</span>, {t('gr.cb.filled')}</div>}
           <div className="gr-cb-when">
             <input className="input" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} aria-label={t('gr.cb.day')} />
             <input className="input" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} aria-label={t('gr.cb.time')} />

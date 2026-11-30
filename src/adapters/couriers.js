@@ -70,7 +70,7 @@ function pathao(creds, fetchImpl) {
       body: JSON.stringify({ client_id: creds.client_id, client_secret: creds.client_secret, username: creds.username, password: creds.password, grant_type: 'password' }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.access_token) throw new Error(data.message || 'Pathao login failed — check the keys in Settings → Couriers');
+    if (!res.ok || !data.access_token) throw new Error(data.message || 'Pathao login failed, check the keys in Settings → Couriers');
     token = { value: data.access_token, expires: Date.now() + (data.expires_in ?? 3600) * 900 };
     return token.value;
   }

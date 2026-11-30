@@ -51,7 +51,7 @@ export function planRoutes(db, config, { auth, adapters }) {
     const ws = await db.workspaces.findById(root, { name: 1, plan: 1, settings: 1 }).lean();
     if ((ws.plan ?? 'starter') === plan) throw new InboxError(409, 'You are already on this plan');
     const prev = ws.settings?.plan_request;
-    if (prev?.plan === plan && Date.now() - new Date(prev.at) < 24 * 3_600_000) throw new InboxError(429, 'We already have this request — we\'ll contact you soon');
+    if (prev?.plan === plan && Date.now() - new Date(prev.at) < 24 * 3_600_000) throw new InboxError(429, 'We already have this request, we\'ll contact you soon');
     await db.workspaces.updateOne({ _id: root }, { $set: { 'settings.plan_request': { plan, period, at: new Date(), by: req.user.name } } });
     const to = config.legal?.supportEmail;
     if (to && adapters?.email) await adapters.email.send({ to, subject: `Plan request: ${ws.name} → ${plan} (${period})`, text: `${req.user.name} (${req.user.email}) asked to move ${ws.name} (workspace ${root}) from ${ws.plan ?? 'starter'} to ${plan}, billed ${period}.` });

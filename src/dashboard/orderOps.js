@@ -46,7 +46,7 @@ export async function adjustStock(db, order, sign, { notify = null } = {}) {
 // Something to run after every status change (CRR-04 delivery updates), one per database.
 const statusListeners = new WeakMap();
 export function onStatusChange(db, fn) { statusListeners.set(db, fn); }
-// The courier reported a new status of its own (picked up, out for delivery, failed…) — Delivery updates listen.
+// The courier reported a new status of its own (picked up, out for delivery, failed…), Delivery updates listen.
 const courierListeners = new WeakMap();
 const aiOrderListeners = new WeakMap();
 export function onAiOrder(db, fn) { aiOrderListeners.set(db, fn); }
@@ -83,7 +83,7 @@ export async function changeStatus(db, user, order, to, { reason = '', restock =
   }
   await db.insert(db.orderEvents, {
     workspace_id: order.workspace_id, order_id: order._id, type: 'status', from, to, by, user_id: user?.id ?? null,
-    text: text || (to === 'cancelled' ? `Cancelled — ${reason.replace(/_/g, ' ')}` : ''),
+    text: text || (to === 'cancelled' ? `Cancelled, ${reason.replace(/_/g, ' ')}` : ''),
   });
   if (user) await audit(db, user, `Changed order #${order.number ?? order._id} status ${from.replace(/_/g, ' ')} → ${to.replace(/_/g, ' ')}`, { where: 'Orders' });
   emit(order.workspace_id, 'order', { id: order._id, number: order.number, status: to });
@@ -96,7 +96,7 @@ export async function changeStatus(db, user, order, to, { reason = '', restock =
 export async function bookCourier(db, config, user, order, courier, { emit = () => {}, fetchImpl } = {}) {
   if (!COURIERS[courier]) throw new InboxError(400, 'Unknown courier');
   const s = stage(order.status);
-  if (!['approved', 'processing', 'ready_to_ship'].includes(s)) throw new InboxError(409, `Order #${order.number} is ${s.replace(/_/g, ' ')} — approve it before booking a courier`);
+  if (!['approved', 'processing', 'ready_to_ship'].includes(s)) throw new InboxError(409, `Order #${order.number} is ${s.replace(/_/g, ' ')}, approve it before booking a courier`);
   if (order.consignment_id) throw new InboxError(409, `Order #${order.number} is already booked with ${order.courier}`);
   const account = await db.courierAccounts.findOne({ workspace_id: order.workspace_id, courier }).lean();
   if (!account?.connected && !config.dryRun) throw new InboxError(409, `Connect ${COURIERS[courier].name} in Settings → Couriers first`);

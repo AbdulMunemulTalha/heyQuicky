@@ -38,7 +38,7 @@ test('events reach the right people, in the app and on their phones, without rep
     const emit = (...a) => emits.push(a);
     await s.db.insert(s.db.pushSubscriptions, { user_id: s.owner, workspace_id: s.ws, endpoint: 'https://push.example/owner', keys: { p256dh: 'p', auth: 'a' } });
 
-    // A new order goes to owner/admins only — not moderators.
+    // A new order goes to owner/admins only, not moderators.
     await notify(s.db, emit, s.adapters, { workspaceId: s.ws, event: 'order', title: 'New order #1', ref: 'order:1', now: daytime });
     assert.equal(await s.db.notifications.countDocuments({ user_id: s.owner, type: 'order' }), 1);
     assert.equal(await s.db.notifications.countDocuments({ user_id: s.mods[0] }), 0);

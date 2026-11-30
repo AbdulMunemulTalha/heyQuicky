@@ -162,7 +162,7 @@ export default function Orders({ query }) {
                       <td><StatusPicker t={t} row={o} disabled={!can('edit_orders')} onPick={(to) => setStatus(o, to)} /></td>
                       <td className="nowrap">{o.consignment ? <span className="small muted">{o.courier} {o.consignment}</span>
                         : ['approved', 'processing', 'ready_to_ship'].includes(o.status) && can('book_couriers')
-                          ? <Button size="sm" onClick={() => book([o.id])} disabled={busy}>{t('ord.book')}</Button> : <span className="faint">—</span>}</td>
+                          ? <Button size="sm" onClick={() => book([o.id])} disabled={busy}>{t('ord.book')}</Button> : <span className="faint">-</span>}</td>
                     </tr>
                   ))}
               </tbody>

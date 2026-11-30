@@ -25,7 +25,7 @@ function Ring({ value }) {
   );
 }
 
-// Phase 2 · Training (TRN-03/04/05/07), frames "Training — readiness / rules / versions".
+// Phase 2 · Training (TRN-03/04/05/07), frames "Training, readiness / rules / versions".
 export default function Training({ query }) {
   const t = useT();
   const { can, socket, openOverlay } = useDash();
@@ -146,7 +146,7 @@ function Unanswered({ t, d, days, teach, openOverlay, onChange }) {
   );
 }
 
-// Rules (frame "Training — rules"): write an instruction, "Preview & approve" shows how the customer
+// Rules (frame "Training, rules"): write an instruction, "Preview & approve" shows how the customer
 // sees it on the right, then it is published. The category is picked from its words.
 function Rules({ t, d, teach, onChange }) {
   const [text, setText] = useState('');
@@ -281,9 +281,9 @@ function SelfTest({ t, teach, onChange }) {
   return (
     <div className="st">
       <div className="st-kpis">
-        <div><small>{t('st.tested')}</small><strong>{r ? t.num(r.tested) : '—'}</strong></div>
-        <div><small>{t('st.passed')}</small><strong className="green">{r ? t.num(r.passed) : '—'}</strong></div>
-        <div><small>{t('st.broke')}</small><strong className={r?.broke ? 'red' : ''}>{r ? t.num(r.broke) : '—'}</strong></div>
+        <div><small>{t('st.tested')}</small><strong>{r ? t.num(r.tested) : '-'}</strong></div>
+        <div><small>{t('st.passed')}</small><strong className="green">{r ? t.num(r.passed) : '-'}</strong></div>
+        <div><small>{t('st.broke')}</small><strong className={r?.broke ? 'red' : ''}>{r ? t.num(r.broke) : '-'}</strong></div>
         <div><small>{t('st.lastRun')}</small><strong>{r ? when(r.finishedAt ?? r.startedAt) : t('st.never')}</strong></div>
       </div>
       <div className="row st-bar">
@@ -323,7 +323,7 @@ function FixTaught({ t, x, onClose, onDone }) {
     <Modal title={t('st.fixTitle')} subtitle={x.question} onClose={onClose} width={520}
       footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" busy={busy} disabled={!answer.trim()} onClick={save}>{t('st.fixSave')}</Button></>}>
       <p className="small"><strong>{t('st.aiSaid')}</strong></p>
-      <p className="st-said bn-ok">{x.reply || '—'}</p>
+      <p className="st-said bn-ok">{x.reply || '-'}</p>
       <p className="small muted">{x.note}</p>
       <div className="field"><label htmlFor="st-ans">{t('st.rightAnswer')}</label><textarea id="st-ans" rows={4} className="bn-ok" value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={2000} /></div>
       <p className="small muted">{t('st.fixHow')}</p>

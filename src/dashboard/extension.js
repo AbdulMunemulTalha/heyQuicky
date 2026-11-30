@@ -6,7 +6,7 @@ import { escapeRegex } from './util.js';
 import { aiModeOf } from './aiMode.js';
 
 // HND-05 · Business Suite Chrome extension (frame "HND-05 · Business Suite Chrome extension"): a HeyQuicky
-// panel inside business.facebook.com's inbox — take over / give back to the AI, the summary, a suggested
+// panel inside business.facebook.com's inbox, take over / give back to the AI, the summary, a suggested
 // reply, ask about the customer, and the courier check. It signs in with a one-time connect code.
 
 export const EXT_DIR = fileURLToPath(new URL('../../extension/', import.meta.url));

@@ -61,7 +61,7 @@ test('a customer profile merges chats, comments and orders; notes and tags save'
     const kinds = new Set(p.body.timeline.map((e) => e.kind));
     assert.ok(kinds.has('message') && kinds.has('order') && kinds.has('comment'), 'timeline covers every channel');
     assert.ok(p.body.check, 'courier record is attached');
-    assert.equal(p.body.notes[0].text, 'VIP — call before 6 pm. Prefers bKash.');
+    assert.equal(p.body.notes[0].text, 'VIP, call before 6 pm. Prefers bKash.');
     assert.ok(p.body.conversationId);
     assert.equal((await s.call(`/customers/${sadia._id}/tags`, { method: 'POST', token, body: { tag: 'Wholesale' } })).body.tags.includes('Wholesale'), true);
     assert.equal((await s.call(`/customers/${sadia._id}/notes`, { method: 'POST', token, body: { text: 'Prefers evening delivery' } })).status, 201);

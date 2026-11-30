@@ -49,7 +49,7 @@ export async function meter(db, config, { workspaceId, model, usage, kind = 'rep
       await notify({ workspaceId, event: 'credit', title: `AI credit is low: ৳${Math.max(0, after).toFixed(2)} left`, body: 'Top up so the AI keeps answering customers.', link: '/settings', ref: `lowcredit:${dhakaMonthStart().toISOString().slice(0, 7)}:${caps.alert_below}` });
     }
     if (notify && was > 0 && after <= 0) {
-      await notify({ workspaceId, event: 'credit', title: 'AI credit finished — AI replies are paused', body: 'Your team can still reply. Top up and the AI starts again.', link: '/settings', ref: `nocredit:${Date.now()}` });
+      await notify({ workspaceId, event: 'credit', title: 'AI credit finished, AI replies are paused', body: 'Your team can still reply. Top up and the AI starts again.', link: '/settings', ref: `nocredit:${Date.now()}` });
     }
   }
   return { id: entry.id, cost, saved, usd: priced.usd };
