@@ -20,7 +20,7 @@ async function start() {
 }
 
 test('modules: switch sections on and off, business type and "use recommended"; always-on and not-built ones stay put', async () => {
-  assert.deepEqual(recommendedFor('salon'), ['bookings', 'payments', 'growth', 'tickets']);
+  assert.deepEqual(recommendedFor('salon'), ['bookings', 'payments', 'growth', 'tickets', 'content']);
   assert.ok(recommendedFor('fashion').includes('courier'), 'older names map onto the new ones');
   const s = await start();
   try {
@@ -52,4 +52,12 @@ test('modules: switch sections on and off, business type and "use recommended"; 
     assert.equal(salon.body.matchesRecommended, true);
     assert.equal((await s.call('/settings/modules', { method: 'PATCH', token: s.owner, body: { businessType: 'spaceship' } })).status, 400);
   } finally { await s.close(); }
+});
+
+test('Content studio is on for a shop that never changed its modules, and stays off once switched off', async () => {
+  const { modulesFor } = await import('../src/dashboard/settings.js');
+  assert.equal(modulesFor({ settings: {} }).content, true);
+  assert.equal(modulesFor({ settings: { modules: { content: false } } }).content, false);
+  assert.ok(recommendedFor('clothing').includes('content'));
+  assert.equal(modulesFor({ settings: {} }).bookings, false, 'bookings stay for the business types that need them');
 });

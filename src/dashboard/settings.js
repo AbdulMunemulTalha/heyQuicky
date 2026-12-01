@@ -2,7 +2,7 @@
 export const MODULES = {
   inbox: { always: true }, orders: { always: true }, analytics: { always: true },
   courier: { dflt: true }, catalog: { dflt: true }, growth: { dflt: true }, coupons: { dflt: true },
-  payments: { dflt: true }, tickets: { dflt: true }, bookings: { dflt: false }, quotes: { dflt: false }, content: { dflt: false },
+  payments: { dflt: true }, tickets: { dflt: true }, bookings: { dflt: false }, quotes: { dflt: false }, content: { dflt: true },
 };
 
 // Business types from onboarding (step 03); older names map onto these.
@@ -12,15 +12,15 @@ const OLD_TYPE = { fashion: 'clothing', beauty: 'cosmetics', home: 'other', kids
 export const NOT_BUILT = [];
 
 // Recommended modules per business type (UX-07).
-const SHOP = ['courier', 'catalog', 'growth', 'coupons', 'payments', 'tickets'];
+const SHOP = ['courier', 'catalog', 'growth', 'coupons', 'payments', 'tickets', 'content'];
 export const RECOMMENDED = {
   clothing: SHOP, cosmetics: SHOP, shoes: SHOP, jewellery: SHOP, other: SHOP,
   electronics: [...SHOP, 'quotes'], mobile_accessories: SHOP,
-  grocery: ['courier', 'catalog', 'growth', 'coupons', 'payments'],
-  food: ['courier', 'catalog', 'growth', 'coupons', 'payments'],
-  salon: ['bookings', 'payments', 'growth', 'tickets'],
+  grocery: ['courier', 'catalog', 'growth', 'coupons', 'payments', 'content'],
+  food: ['courier', 'catalog', 'growth', 'coupons', 'payments', 'content'],
+  salon: ['bookings', 'payments', 'growth', 'tickets', 'content'],
   clinic: ['bookings', 'payments', 'tickets'],
-  coaching: ['bookings', 'payments', 'growth'],
+  coaching: ['bookings', 'payments', 'growth', 'content'],
 };
 export const recommendedFor = (type) => RECOMMENDED[OLD_TYPE[type] ?? type] ?? SHOP;
 
