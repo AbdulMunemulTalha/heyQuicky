@@ -100,12 +100,42 @@ test('broadcasts only reach people inside the 24-hour window', async () => {
     assert.equal(empty.status, 400);
     const sent = await s.call('/growth/broadcasts', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'buttons', content: { text: 'নতুন কালেকশন!', buttons: ['অর্ডার করব'] } } });
     assert.deepEqual([sent.status, sent.body.sent], [201, 1]);
-    const msg = await s.db.messages.findOne({ kind: 'broadcast' }).lean();
-    assert.match(msg.text, /নতুন কালেকশন![\s\S]*অর্ডার করব/);
+    // FUP-06: buttons go as real tap-to-reply buttons, linked to the broadcast.
+    const msg = await s.db.messages.findOne({ kind: 'quick_replies' }).lean();
+    assert.equal(msg.payload.text, 'নতুন কালেকশন!');
+    assert.deepEqual(msg.payload.options.map((o) => o.title), ['অর্ডার করব']);
+    assert.ok(msg.payload.broadcastId);
     const later = await s.call('/growth/broadcasts', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'text', content: { text: 'Eid sale' }, scheduledAt: new Date(Date.now() + 3_600_000).toISOString() } });
     assert.equal(later.body.scheduled, true);
     const list = await s.call('/growth/broadcasts', { token: s.token });
     assert.deepEqual(list.body.map((b) => b.status).sort(), ['scheduled', 'sent']);
+  } finally {
+    await s.close();
+  }
+});
+
+test('FUP-06: product broadcasts send the text then a card carousel; WhatsApp templates reach WhatsApp customers outside 24 hours', async () => {
+  const s = await start();
+  try {
+    const kurti = await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Jamdani Kurti', price: 1450, in_stock: true });
+    await s.app.inbox.ingestMessage(inbound({ contactExternalId: 'buyer-1', text: 'hi' }));
+    const r = await s.call('/growth/broadcasts', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'carousel', content: { text: 'নতুন এসেছে', productIds: [kurti.id] } } });
+    assert.deepEqual([r.status, r.body.sent], [201, 1]);
+    const out = await s.db.messages.find({ direction: 'out' }).sort({ _id: 1 }).lean();
+    assert.deepEqual(out.map((m) => m.kind), ['broadcast', 'carousel']);
+    assert.equal(out[0].text, 'নতুন এসেছে');
+    assert.deepEqual([out[1].payload.cards[0].title, out[1].payload.cards[0].price], ['Jamdani Kurti', 1450]);
+
+    // WhatsApp: a template goes to a WhatsApp customer who wrote 3 days ago; Messenger chats are left out.
+    await s.app.inbox.ingestMessage(inbound({ platform: 'whatsapp', channelExternalId: 'WA1', contactExternalId: '8801711111111', text: 'price?', timestamp: new Date(Date.now() - 3 * 86_400_000).toISOString() }));
+    const preview = await s.call('/growth/broadcasts/preview', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'wa_template' } });
+    assert.equal(preview.body.recipients, 1, 'only the WhatsApp customer');
+    const bad = await s.call('/growth/broadcasts', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'wa_template', content: { text: 'x', template: { name: 'Eid Offer', language: 'bn' } } } });
+    assert.equal(bad.status, 400);
+    const t = await s.call('/growth/broadcasts', { method: 'POST', token: s.token, body: { audience: 'last_24h', format: 'wa_template', content: { text: 'ঈদ অফার, রুপা', template: { name: 'eid_offer', language: 'bn', params: ['রুপা'] } } } });
+    assert.deepEqual([t.status, t.body.sent], [201, 1]);
+    const tm = await s.db.messages.findOne({ kind: 'wa_template' }).lean();
+    assert.deepEqual([tm.payload.name, tm.payload.language, tm.payload.params, tm.text], ['eid_offer', 'bn', ['রুপা'], 'ঈদ অফার, রুপা']);
   } finally {
     await s.close();
   }

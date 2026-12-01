@@ -1,4 +1,6 @@
 import { aiModeOf } from './aiMode.js';
+import { mediaMessage, productCards } from '../platforms/rich.js';
+import { pageLinker } from './productPage.js';
 // Saved replies that answer by themselves (SR-02, SR-06, SR-07, SR-10): no AI call, no cost,
 // and they keep working when the AI credit runs out.
 
@@ -58,20 +60,32 @@ export function fillBlanks(text, ctx) {
   return missing ? null : out;
 }
 
-// Turns the reply's blocks into what is sent. Product prices come from the live catalog;
-// a hidden, archived or sold-out product stops the reply from going out by itself (SR-06).
-export function renderReply(reply, products) {
-  const parts = [reply.text];
+// SR-05: what goes after a saved reply's text: its extra messages, its products as one card carousel (live prices,
+// order buttons), and its photos and voice notes as the files themselves. Null when a product can't be sold now.
+export function replyParts(reply, products, { publicUrl = '', pageUrl = null } = {}) {
+  const texts = [];
+  const media = [];
+  const items = [];
   for (const b of reply.blocks ?? []) {
-    if (b.type === 'message' && b.text) parts.push(b.text);
+    if (b.type === 'message' && b.text) texts.push(b.text);
     if (b.type === 'product') {
       const p = products.get(Number(b.productId));
       if (!p || p.archived || p.visibility === 'hidden' || p.in_stock === false) return null;
-      parts.push(`${p.name}, ৳${Number(p.price).toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${Number(p.compare_at).toLocaleString('en-IN')})` : ''}`);
+      items.push(p);
     }
-    if ((b.type === 'photo' || b.type === 'voice') && b.url) parts.push(b.url);
+    if ((b.type === 'photo' || b.type === 'voice') && b.url) {
+      const m = mediaMessage({ type: b.type, url: b.url, caption: b.label, publicUrl });
+      if (m) media.push(m);
+    }
   }
-  return parts.filter(Boolean).join('\n\n');
+  const rich = [...(items.length ? [productCards(items, { publicUrl, pageUrl })] : []), ...media];
+  return { text: [reply.text, ...texts].filter(Boolean).join('\n\n'), rich };
+}
+
+// Products a saved reply shows, by id.
+export async function replyProducts(db, reply) {
+  const ids = (reply.blocks ?? []).filter((b) => b.type === 'product').map((b) => Number(b.productId));
+  return new Map((ids.length ? await db.products.find({ _id: { $in: ids } }).lean() : []).map((p) => [p._id, p]));
 }
 
 // Digits that look like a phone or bKash number but have the wrong length (SR-09).
@@ -86,7 +100,7 @@ export function numberMistakes(text) {
 }
 
 // Answers the newest customer message with a saved reply if one fits. Returns true when it did.
-export async function tryAutoAnswer(db, inbox, conversationId, messageId) {
+export async function tryAutoAnswer(db, inbox, conversationId, messageId, { publicUrl = '' } = {}) {
   const conv = await db.conversations.findById(conversationId).lean();
   if (!conv || conv.spam || conv.status === 'closed') return false;
   if (conv.ai_handoff && (!conv.human_until || new Date(conv.human_until) > new Date())) return false; // a teammate has it
@@ -101,17 +115,17 @@ export async function tryAutoAnswer(db, inbox, conversationId, messageId) {
   const replies = await db.savedReplies.find({ workspace_id: conv.workspace_id, auto_answer: true, scope: { $ne: 'private' } }).lean();
   const hit = matchReply(last.text, replies);
   if (!hit) return false;
-  const productIds = (hit.reply.blocks ?? []).filter((b) => b.type === 'product').map((b) => Number(b.productId));
-  const products = new Map((await db.products.find({ _id: { $in: productIds } }).lean()).map((p) => [p._id, p]));
+  const products = await replyProducts(db, hit.reply);
   const order = customer ? await db.orders.findOne({ customer_id: customer._id, draft: { $ne: true } }).sort({ created_at: -1 }).lean() : null;
-  const body = renderReply(hit.reply, products);
-  const text = body && fillBlanks(body, {
+  const parts = replyParts(hit.reply, products, { publicUrl, pageUrl: await pageLinker(db, conv.workspace_id, publicUrl, conversationId) });
+  const text = parts && fillBlanks(parts.text, {
     name: customer?.name?.split(' ')[0], order_number: order?.number, order_total: order && order.subtotal + order.delivery_charge - (order.discount ?? 0),
     cod: order?.cod_amount, delivery_charge: order?.delivery_charge, tracking: order?.consignment_id,
   });
   if (!text) return false;
   const message = await inbox.sendAiReply(conversationId, text);
   if (!message) return false;
+  for (const rich of parts.rich) await inbox.sendAiRich(conversationId, rich).catch((err) => console.warn(`saved reply extra not sent: ${err.message}`));
   await db.messages.updateOne({ _id: message.id }, { $set: { kind: 'saved', payload: { savedReplyId: hit.reply._id, phrase: hit.phrase } } });
   await db.savedReplies.updateOne({ _id: hit.reply._id }, { $inc: { uses: 1, answered_count: 1 } });
   await db.insert(db.aiReplies, { workspace_id: conv.workspace_id, conversation_id: conversationId, message_id: message.id, kind: 'saved', cost: 0,

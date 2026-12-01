@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { productCards, quickReplies, mediaMessage, waTemplateMessage } from '../../platforms/rich.js';
+import { pageLinker } from '../../dashboard/productPage.js';
 import { grantOffer, codesInText, couponOffer } from '../../dashboard/offers.js';
 import { STAGES, LOST_REASONS, pipeline, winBack, winBackSettings, winBackMessage, whyStopped } from '../../dashboard/leads.js';
 import { InboxError } from '../../inbox.js';
@@ -11,13 +13,14 @@ import { callbackFromMessages } from '../../dashboard/callbacks.js';
 
 const AUDIENCES = ['hot', 'warm', 'last_24h', 'customers_24h'];
 const okAudience = (a) => AUDIENCES.includes(a) || /^segment:\d+$/.test(String(a ?? ''));
-const FORMATS = ['text', 'buttons', 'product', 'carousel', 'photo'];
+const FORMATS = ['text', 'buttons', 'product', 'carousel', 'photo', 'wa_template'];
+const TEMPLATE_DAYS = 30; // a WhatsApp template broadcast reaches customers who wrote in this many days
 const RANK = { hot: 0, warm: 1 };
 const rank = (f) => (f.status === 'watching' ? RANK[f.temp] ?? 2 : { sent: 2, replied: 3, ordered: 3, skipped: 4 }[f.status] ?? 5);
 const OUTCOMES = { ordered: 'won', call_later: 'call_scheduled', no_answer: 'contacted', not_interested: 'lost' };
 
 // Screen 05: follow-ups, leads and broadcasts (FUP-01/03/06).
-export function growthRoutes(db, _config, { auth, inbox, emit }) {
+export function growthRoutes(db, config, { auth, inbox, emit }) {
   const router = Router();
 
   router.get('/growth/followups', auth, async (req, res) => {
@@ -215,9 +218,10 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
 
   // Broadcasts (FUP-06). Messenger and Instagram only allow promotional messages inside 24 hours of the
   // customer's last message, so the audience is limited to them; WhatsApp needs approved templates.
-  async function audience(ws, aud) {
-    const since = new Date(Date.now() - WINDOW_MS);
-    const channels = await db.channels.find({ workspace_id: ws, platform: { $in: ['messenger', 'instagram'] } }, { _id: 1 }).lean();
+  // A WhatsApp template broadcast goes to WhatsApp customers of the last 30 days instead.
+  async function audience(ws, aud, { template = false } = {}) {
+    const since = new Date(Date.now() - (template ? TEMPLATE_DAYS * 86_400_000 : WINDOW_MS));
+    const channels = await db.channels.find({ workspace_id: ws, platform: { $in: template ? ['whatsapp'] : ['messenger', 'instagram'] } }, { _id: 1 }).lean();
     const base = { workspace_id: ws, spam: { $ne: true }, last_inbound_at: { $gte: since }, channel_id: { $in: channels.map((c) => c._id) } };
     let convs = await db.conversations.find(base, { _id: 1, customer_id: 1 }).lean();
     if (aud === 'hot' || aud === 'warm') {
@@ -235,24 +239,32 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
     }
     const blockedOrOff = new Set((await db.customers.find({ workspace_id: ws, $or: [{ blocked: true }, { ai_off: true }] }, { _id: 1 }).lean()).map((c) => c._id));
     const ok = convs.filter((c) => !blockedOrOff.has(c.customer_id));
-    const outside = await db.conversations.countDocuments({ workspace_id: ws, spam: { $ne: true }, last_inbound_at: { $lt: since, $gte: new Date(Date.now() - 30 * 86_400_000) } });
+    const outside = template ? 0 : await db.conversations.countDocuments({ workspace_id: ws, spam: { $ne: true }, last_inbound_at: { $lt: since, $gte: new Date(Date.now() - 30 * 86_400_000) } });
     return { ids: ok.map((c) => c._id), outside };
   }
 
   router.post('/growth/broadcasts/preview', auth, async (req, res) => {
     const aud = okAudience(req.body?.audience) ? req.body.audience : 'last_24h';
-    const { ids, outside } = await audience(req.user.workspace_id, aud);
+    const { ids, outside } = await audience(req.user.workspace_id, aud, { template: req.body?.format === 'wa_template' });
     res.json({ recipients: ids.length, outsideWindow: outside });
   });
 
-  function render(format, content, products) {
+  // FUP-06: what each format sends, as real messages: tap-to-reply buttons, the text then a product card
+  // carousel (live prices, order buttons), the photo itself with the text as its caption, or a WhatsApp template.
+  // Each item is a plain text (string) or a rich message.
+  function messagesFor(format, content, products, { publicUrl = '', pageUrl = null } = {}) {
     const text = String(content?.text ?? '').trim();
-    if (format === 'buttons') return `${text}\n\n${(content.buttons ?? []).filter(Boolean).map((b) => `▸ ${b}`).join('\n')}`;
-    if (format === 'product' || format === 'carousel') {
-      return `${text}\n\n${products.map((p) => `• ${p.name}, ৳${p.price.toLocaleString('en-IN')}${p.compare_at ? ` (আগে ৳${p.compare_at.toLocaleString('en-IN')})` : ''}`).join('\n')}`;
+    if (format === 'wa_template') return [waTemplateMessage({ ...content.template, text })];
+    if (format === 'buttons') {
+      const options = (content.buttons ?? []).filter(Boolean).map((b) => ({ title: b, value: b }));
+      return options.length ? [quickReplies(text, options)] : [text];
     }
-    if (format === 'photo') return `${text}${content.image ? `\n${content.image}` : ''}`;
-    return text;
+    if (format === 'product' || format === 'carousel') return products.length ? [text, productCards(products, { publicUrl, pageUrl })] : [text];
+    if (format === 'photo') {
+      const photo = content.image ? mediaMessage({ type: 'photo', url: content.image, caption: text, publicUrl }) : null;
+      return photo ? [photo] : [text];
+    }
+    return [text];
   }
 
   router.get('/growth/broadcasts', auth, async (req, res) => {
@@ -277,6 +289,16 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
     if (!aud) throw new InboxError(400, 'Pick who gets it');
     if (!format) throw new InboxError(400, 'Pick a format');
     const text = String(req.body?.content?.text ?? '').trim();
+    // A template carries its own approved words: its name, language and the values for its blanks.
+    let template = null;
+    if (format === 'wa_template') {
+      const t = req.body?.content?.template ?? {};
+      if (!/^[a-z0-9_]{1,512}$/.test(String(t.name ?? ''))) throw new InboxError(400, 'Pick an approved WhatsApp template');
+      if (!/^[a-z]{2}(_[A-Z]{2})?$/.test(String(t.language ?? ''))) throw new InboxError(400, 'Pick the template language');
+      const params = (Array.isArray(t.params) ? t.params : []).map((p) => String(p ?? '').trim()).slice(0, 10);
+      if (params.some((p) => !p)) throw new InboxError(400, 'Fill every blank in the template');
+      template = { name: t.name, language: t.language, params };
+    }
     if (!text) throw new InboxError(400, 'Write the message');
     if (text.length > 1000) throw new InboxError(400, 'Keep the message under 1,000 characters');
     const productIds = (req.body?.content?.productIds ?? []).map(Number).filter(Number.isSafeInteger).slice(0, format === 'carousel' ? 10 : 1);
@@ -284,26 +306,36 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
     const products = await db.products.find({ _id: { $in: productIds }, workspace_id: ws, archived: { $ne: true }, visibility: { $ne: 'hidden' } }).lean();
     const scheduledAt = req.body?.scheduledAt ? new Date(req.body.scheduledAt) : null;
     if (scheduledAt && (Number.isNaN(scheduledAt.getTime()) || scheduledAt < new Date())) throw new InboxError(400, 'Pick a time in the future');
-    const content = { text, buttons: (req.body?.content?.buttons ?? []).map((b) => String(b).slice(0, 20)).slice(0, 3), productIds, image: String(req.body?.content?.image ?? '').slice(0, 500) };
+    const content = { text, buttons: (req.body?.content?.buttons ?? []).map((b) => String(b).slice(0, 20)).slice(0, 3), productIds, image: String(req.body?.content?.image ?? '').slice(0, 500), ...(template ? { template } : {}) };
     const b = await db.insert(db.broadcasts, { workspace_id: ws, audience: { key: aud }, format, content, scheduled_at: scheduledAt, status: scheduledAt ? 'scheduled' : 'sending', created_by: req.user.id });
     await audit(db, req.user, `${scheduledAt ? 'Scheduled' : 'Sent'} a broadcast to ${aud.replace(/_/g, ' ')}`, { where: 'Broadcasts' });
     if (!scheduledAt) {
-      const result = await sendBroadcast(db, inbox, b.id, render(format, content, products));
+      const result = await sendBroadcast(db, inbox, b.id, products);
       return res.status(201).json({ id: b.id, ...result });
     }
     res.status(201).json({ id: b.id, scheduled: true });
   });
 
-  async function sendBroadcast(dbx, inboxx, id, body) {
+  async function sendBroadcast(dbx, inboxx, id, products) {
     const b = await dbx.broadcasts.findById(id).lean();
-    const { ids } = await audience(b.workspace_id, b.audience.key);
+    const template = b.format === 'wa_template';
+    const { ids } = await audience(b.workspace_id, b.audience.key, { template });
+    const publicUrl = config.publicUrl || '';
     let sent = 0;
     for (const convId of ids) {
-      const m = await inboxx.sendAiReply(convId, body).catch(() => null);
-      if (m) {
-        sent += 1;
-        await dbx.messages.updateOne({ _id: m.id }, { $set: { kind: 'broadcast', payload: { broadcastId: id } } });
+      const pageUrl = await pageLinker(dbx, b.workspace_id, publicUrl, convId).catch(() => null);
+      const parts = messagesFor(b.format, b.content, products, { publicUrl, pageUrl });
+      let first = null;
+      for (const [i, part] of parts.entries()) {
+        const m = template ? await inboxx.sendTemplate(convId, part).catch(() => null)
+          : typeof part === 'string' ? await inboxx.sendAiReply(convId, part).catch(() => null)
+            : await inboxx.sendAiRich(convId, part).catch(() => null);
+        if (!m) break; // outside the window, blocked or refused: the rest isn't sent either
+        if (i === 0) first = m;
+        // Each message remembers its broadcast; a plain text one is shown as a broadcast.
+        await dbx.messages.updateOne({ _id: m.id }, typeof part === 'string' ? { $set: { kind: 'broadcast', payload: { broadcastId: id } } } : { $set: { 'payload.broadcastId': id } });
       }
+      if (first) sent += 1;
     }
     await dbx.broadcasts.updateOne({ _id: id }, { $set: { status: 'sent', sent_at: new Date(), recipients: ids, stats: { recipients: ids.length, sent } } });
     // FUP-07: a coupon code in the message becomes an offer for exactly these customers.
@@ -327,8 +359,8 @@ export function growthRoutes(db, _config, { auth, inbox, emit }) {
     const due = await db.broadcasts.find({ status: 'scheduled', scheduled_at: { $lte: new Date() } }).lean();
     for (const b of due) {
       await db.broadcasts.updateOne({ _id: b._id }, { $set: { status: 'sending' } });
-      const products = await db.products.find({ _id: { $in: b.content?.productIds ?? [] } }).lean();
-      await sendBroadcast(db, inbox, b._id, render(b.format, b.content, products));
+      const products = await db.products.find({ _id: { $in: b.content?.productIds ?? [] }, archived: { $ne: true }, visibility: { $ne: 'hidden' } }).lean();
+      await sendBroadcast(db, inbox, b._id, products);
     }
   };
   const timer = setInterval(() => router.sendDue().catch((err) => console.warn('broadcasts failed:', err.message)), 60_000);

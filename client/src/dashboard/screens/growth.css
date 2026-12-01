@@ -35,3 +35,6 @@
 #dash .gr-cb-out:hover:not(:disabled), #dash .gr-cb-out:focus-visible { border-color: var(--accent, #2f6fed); }
 #dash .gr-cb-out.o-ordered { background: var(--green-soft, #e7f6ec); border-color: var(--green-soft); color: var(--green-text, #12733f); }
 #dash .gr-cb-out:disabled { opacity: .5; cursor: default; }
+
+/* FUP-06: the filled WhatsApp template before it goes out */
+#dash .gr-tpl-preview { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--hover); white-space: pre-wrap; font-size: 13.5px; }

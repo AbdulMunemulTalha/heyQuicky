@@ -8,6 +8,7 @@ import { setting } from '../../dashboard/settings.js';
 import { stageOf } from './overview.js';
 import { teamId } from '../../dashboard/brands.js';
 import { pageLinker } from '../../dashboard/productPage.js';
+import { replyParts, replyProducts } from '../../dashboard/autoAnswer.js';
 
 const TABS = ['waiting', 'unread', 'open', 'done', 'spam', 'snoozed'];
 const CHANNELS = ['messenger', 'instagram', 'whatsapp', 'web'];
@@ -258,7 +259,20 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
     // Replying is taking over: the AI waits, then comes back by itself.
     const minutes = setting(req.workspace, 'auto_return_min', DEFAULT_RETURN_MIN);
     await db.conversations.updateOne({ _id: conv._id }, { $set: { human_until: minutes ? new Date(Date.now() + minutes * 60_000) : null, taken_over_by: req.user.id, unread_count: 0, act_now: false } });
-    if (req.body?.savedReplyId) await db.savedReplies.updateOne({ _id: Number(req.body.savedReplyId), workspace_id: req.user.workspace_id }, { $inc: { uses: 1 } });
+    if (req.body?.savedReplyId) {
+      const reply = await db.savedReplies.findOneAndUpdate({ _id: Number(req.body.savedReplyId), workspace_id: req.user.workspace_id }, { $inc: { uses: 1 } }, { new: true, lean: true });
+      // SR-05: its products, photos and voice notes follow as messages of their own (a sold-out product is left out).
+      if (reply?.blocks?.length) {
+        const base = config.publicUrl || `${req.protocol}://${req.get('host')}`;
+        const products = await replyProducts(db, reply);
+        const available = new Map([...products].filter(([, p]) => !p.archived && p.visibility !== 'hidden' && p.in_stock !== false));
+        const parts = replyParts({ ...reply, blocks: reply.blocks.filter((b) => b.type !== 'product' || available.has(Number(b.productId))) }, available,
+          { publicUrl: base, pageUrl: await pageLinker(db, req.user.workspace_id, base, conv._id) });
+        const extraTexts = (reply.blocks ?? []).filter((b) => b.type === 'message' && b.text).map((b) => b.text);
+        for (const t of extraTexts) await inbox.sendReply(req.user, conv._id, t).catch((err) => console.warn(`saved reply message not sent: ${err.message}`));
+        for (const rich of parts?.rich ?? []) await inbox.sendRich(req.user, conv._id, rich).catch((err) => console.warn(`saved reply extra not sent: ${err.message}`));
+      }
+    }
     await publish(conv._id);
     res.status(201).json(message);
   });

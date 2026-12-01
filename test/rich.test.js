@@ -131,3 +131,15 @@ test('the team sends product cards from a chat and order cards from an order', a
     assert.ok(update.payload.buttons.some((b) => /\/b\/tokenABC123$/.test(b.value)));
   } finally { await new Promise((r) => { app.io.close(); app.server.close(r); }); }
 });
+
+test('SR-05: photos and voice notes go as the files themselves', async () => {
+  const { mediaMessage, toPlatform } = await import('../src/platforms/rich.js');
+  const photo = mediaMessage({ type: 'photo', url: '/files/a.jpg', caption: 'Colours', publicUrl: 'https://shop.example.com/' });
+  assert.deepEqual(photo.payload, { type: 'image', url: 'https://shop.example.com/files/a.jpg', caption: 'Colours' });
+  assert.deepEqual(toPlatform('messenger', photo), { attachment: { type: 'image', payload: { url: 'https://shop.example.com/files/a.jpg', is_reusable: true } } });
+  assert.deepEqual(toPlatform('whatsapp', photo), { type: 'image', image: { link: 'https://shop.example.com/files/a.jpg', caption: 'Colours' } });
+  const voice = mediaMessage({ type: 'voice', url: 'https://cdn.test/v.ogg' });
+  assert.deepEqual(toPlatform('instagram', voice), { attachment: { type: 'audio', payload: { url: 'https://cdn.test/v.ogg', is_reusable: true } } });
+  assert.deepEqual(toPlatform('whatsapp', voice), { type: 'audio', audio: { link: 'https://cdn.test/v.ogg' } });
+  assert.equal(mediaMessage({ type: 'photo', url: '/files/a.jpg' }), null, 'no site address: no link Meta could fetch');
+});

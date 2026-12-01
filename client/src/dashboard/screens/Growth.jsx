@@ -225,6 +225,14 @@ function Broadcasts({ t, segment }) {
   const [buttons, setButtons] = useState(['অর্ডার করব', 'আরও দেখান', '']);
   const [productIds, setProductIds] = useState([]);
   const [image, setImage] = useState('');
+  // FUP-06: approved WhatsApp templates (owners and admins can load them; others don't see the format).
+  const [templates, setTemplates] = useState([]);
+  const [tplName, setTplName] = useState('');
+  const [tplParams, setTplParams] = useState([]);
+  useEffect(() => { dash('/whatsapp/templates').then((d) => setTemplates((d.templates ?? []).filter((x) => x.status === 'APPROVED'))).catch(() => setTemplates([])); }, []);
+  const tpl = templates.find((x) => `${x.name}|${x.language}` === tplName) ?? null;
+  const tplBlanks = tpl ? [...new Set([...tpl.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b) : [];
+  const tplText = tpl ? tpl.body.replace(/\{\{(\d+)\}\}/g, (m, n) => tplParams[Number(n) - 1] || m) : '';
   const [when, setWhen] = useState('');
   const [preview, setPreview] = useState(null);
   const [products, setProducts] = useState([]);
@@ -233,12 +241,15 @@ function Broadcasts({ t, segment }) {
 
   const loadHistory = useCallback(() => dash('/growth/broadcasts').then(setHistory).catch(() => setHistory([])), []);
   useEffect(() => { loadHistory(); dash('/orders/products').then(setProducts).catch(() => {}); }, [loadHistory]);
-  useEffect(() => { dash('/growth/broadcasts/preview', { method: 'POST', body: { audience } }).then(setPreview).catch(() => setPreview(null)); }, [audience]);
+  useEffect(() => { dash('/growth/broadcasts/preview', { method: 'POST', body: { audience, format } }).then(setPreview).catch(() => setPreview(null)); }, [audience, format === 'wa_template']);
 
   async function send(schedule) {
     setBusy(true);
     try {
-      const r = await dash('/growth/broadcasts', { method: 'POST', body: { audience, format, content: { text, buttons, productIds, image }, scheduledAt: schedule ? new Date(when).toISOString() : null } });
+      const content = format === 'wa_template'
+        ? { text: tplText, template: { name: tpl.name, language: tpl.language, params: tplBlanks.map((n) => tplParams[n - 1] ?? '') } }
+        : { text, buttons, productIds, image };
+      const r = await dash('/growth/broadcasts', { method: 'POST', body: { audience, format, content, scheduledAt: schedule ? new Date(when).toISOString() : null } });
       toast(r.scheduled ? t('gr.scheduledOk', { when: t.dateTime(when) }) : t('gr.sentOk', { n: r.sent }), 'green');
       setText('');
       loadHistory();
@@ -246,7 +257,8 @@ function Broadcasts({ t, segment }) {
   }
 
   const needProducts = format === 'product' || format === 'carousel';
-  const ready = text.trim() && (!needProducts || productIds.length) && preview?.recipients > 0;
+  const isTemplate = format === 'wa_template';
+  const ready = (isTemplate ? tpl && tplBlanks.every((n) => (tplParams[n - 1] ?? '').trim()) : text.trim() && (!needProducts || productIds.length)) && preview?.recipients > 0;
   return (
     <div className="gr-grid">
       <Card title={t('gr.newBroadcast')}>
@@ -267,12 +279,28 @@ function Broadcasts({ t, segment }) {
           <p className="field-hint">{preview ? t('gr.recipients', { n: preview.recipients }) : '…'}{preview?.outsideWindow ? ` · ${t('gr.outside', { n: preview.outsideWindow })}` : ''}</p>
         </div>
         <div className="field" style={{ marginTop: 12 }}><span className="label-like">{t('gr.format')}</span>
-          <div className="chips">{['text', 'buttons', 'product', 'carousel', 'photo'].map((f) => <button key={f} type="button" className={`chip${format === f ? ' on' : ''}`} onClick={() => setFormat(f)}>{t(`gr.fmt.${f}`)}</button>)}</div>
+          <div className="chips">{['text', 'buttons', 'product', 'carousel', 'photo', ...(templates.length ? ['wa_template'] : [])].map((f) => <button key={f} type="button" className={`chip${format === f ? ' on' : ''}`} onClick={() => setFormat(f)}>{t(`gr.fmt.${f}`)}</button>)}</div>
         </div>
-        <div className="field" style={{ marginTop: 12 }}><label htmlFor="gr-msg">{t('gr.message')}</label>
-          <textarea id="gr-msg" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('gr.msgPlaceholder')} maxLength={1000} />
-          <p className="field-hint">{t.digits(text.length)}/{t.digits(1000)}</p>
-        </div>
+        {isTemplate ? (
+          <div className="field" style={{ marginTop: 12 }}>
+            <label htmlFor="gr-tpl">{t('gr.tpl')}</label>
+            <select id="gr-tpl" className="input" value={tplName} onChange={(e) => { setTplName(e.target.value); setTplParams([]); }}>
+              <option value="">{t('gr.tplPick')}</option>
+              {templates.map((x) => <option key={`${x.name}|${x.language}`} value={`${x.name}|${x.language}`}>{x.name} · {x.language}</option>)}
+            </select>
+            {tplBlanks.map((n) => (
+              <input key={n} className="input" style={{ marginTop: 8 }} value={tplParams[n - 1] ?? ''} maxLength={200} placeholder={t('gr.tplBlank', { n })} aria-label={t('gr.tplBlank', { n })}
+                onChange={(e) => setTplParams((p) => { const next = [...p]; next[n - 1] = e.target.value; return next; })} />
+            ))}
+            {tpl && <p className="gr-tpl-preview bn-ok">{tplText}</p>}
+            <p className="field-hint">{t('gr.tplNote')}</p>
+          </div>
+        ) : (
+          <div className="field" style={{ marginTop: 12 }}><label htmlFor="gr-msg">{t('gr.message')}</label>
+            <textarea id="gr-msg" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('gr.msgPlaceholder')} maxLength={1000} />
+            <p className="field-hint">{t.digits(text.length)}/{t.digits(1000)}</p>
+          </div>
+        )}
         {format === 'buttons' && (
           <div className="of-three">{buttons.map((b, i) => <input key={i} className="input" value={b} maxLength={20} placeholder={t('gr.button', { n: i + 1 })} onChange={(e) => setButtons((x) => x.map((y, j) => (j === i ? e.target.value : y)))} aria-label={t('gr.button', { n: i + 1 })} />)}</div>
         )}
@@ -292,7 +320,7 @@ function Broadcasts({ t, segment }) {
           <Button disabled={!ready || !when || !can('reply')} busy={busy} onClick={() => send(true)}>{t('gr.schedule')}</Button>
           <Button variant="primary" disabled={!ready || !can('reply')} busy={busy} onClick={() => send(false)}>{t('gr.sendNow', { n: preview?.recipients ?? 0 })}</Button>
         </div>
-        <p className="small muted">{t('gr.ruleNote')}</p>
+        <p className="small muted">{t(isTemplate ? 'gr.tplRule' : 'gr.ruleNote')}</p>
       </Card>
       <Card title={t('gr.history')}>
         {!history ? <Skeleton h={120} /> : history.length === 0 ? <p className="small muted">{t('gr.noHistory')}</p> : (

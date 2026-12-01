@@ -6,7 +6,7 @@ import { createAdapters } from '../src/adapters/index.js';
 import { normalize, matchReply, fillBlanks, numberMistakes } from '../src/dashboard/autoAnswer.js';
 
 async function start() {
-  const ctx = await setup({ env: { DRY_RUN: '1', AI_REPLY_DELAY_MS: '0' } });
+  const ctx = await setup({ env: { DRY_RUN: '1', AI_REPLY_DELAY_MS: '0', PUBLIC_URL: 'https://shop.example.com' } });
   await ctx.db.workspaces.updateOne({ _id: ctx.ws }, { $set: { ai_mode: 'auto' } });
   const app = createApp(ctx.db, ctx.config, { aiProvider: null, adapters: createAdapters({ ADAPTERS: 'fake' }), clientDir: '/nonexistent' });
   await new Promise((r) => app.server.listen(0, r));
@@ -48,7 +48,7 @@ test('a matching message gets the saved reply at no cost, even without an AI key
     const product = await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Nokshi Three-Piece', price: 2150, in_stock: true });
     const made = await s.call('/saved-replies/library', { method: 'POST', token: s.token, body: {
       name: 'Delivery charge', shortcut: 'delivery', text: 'ঢাকার ভিতরে ৳৭০, বাইরে ৳১৩০।', phrases: ['ডেলিভারি চার্জ কত?'], autoAnswer: true,
-      blocks: [{ type: 'product', productId: product.id }],
+      blocks: [{ type: 'product', productId: product.id }, { type: 'photo', url: '/files/abc.jpg', label: 'Colours' }],
     } });
     assert.equal(made.status, 201);
     assert.equal(made.body.shortcut, '/delivery');
@@ -58,7 +58,15 @@ test('a matching message gets the saved reply at no cost, even without an AI key
     await s.app.inbox.ingestMessage(inbound({ contactExternalId: 'c-auto', text: 'আপু ডেলিভারি চার্জ কত???' }));
     const sent = await until(() => s.db.messages.findOne({ kind: 'saved' }).lean());
     assert.ok(sent, 'the saved reply went out');
-    assert.match(sent.text, /৳৭০[\s\S]*Nokshi Three-Piece, ৳2,150/, 'product price comes from the catalog');
+    assert.equal(sent.text, 'ঢাকার ভিতরে ৳৭০, বাইরে ৳১৩০।', 'the text goes on its own');
+    // SR-05: the product follows as a card with the live price, the photo as the image itself.
+    const card = await until(() => s.db.messages.findOne({ kind: 'carousel' }).lean());
+    assert.ok(card, 'the product went as a card');
+    assert.deepEqual([card.payload.cards[0].title, card.payload.cards[0].price], ['Nokshi Three-Piece', 2150], 'product price comes from the catalog');
+    const photo = await until(() => s.db.messages.findOne({ kind: 'media' }).lean());
+    assert.ok(photo, 'the photo went as an image');
+    assert.equal(photo.payload.type, 'image');
+    assert.match(photo.payload.url, /\/files\/abc\.jpg$/);
     assert.equal((await until(() => s.db.aiReplies.findOne({ kind: 'saved' }).lean())).cost, 0);
     assert.ok(await until(async () => (await s.db.savedReplies.findById(made.body.id).lean()).answered_count === 1));
 
@@ -110,6 +118,31 @@ test('photos upload into the database and are served back', async () => {
     assert.deepEqual(Buffer.from(await res.arrayBuffer()), png);
     const bad = await s.call('/uploads', { method: 'POST', token: s.token, raw: 'hi', type: 'text/plain' });
     assert.equal(bad.status, 400);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a saved reply the team sends brings its extra message, products and voice note', async () => {
+  const s = await start();
+  try {
+    const product = await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Jamdani Kurti', price: 1450, in_stock: true });
+    const soldOut = await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Old Saree', price: 900, in_stock: false });
+    const made = await s.call('/saved-replies/library', { method: 'POST', token: s.token, body: {
+      name: 'New arrivals', shortcut: 'new', text: 'নতুন এসেছে, দেখুন', phrases: [],
+      blocks: [{ type: 'message', text: 'সব সাইজ আছে' }, { type: 'product', productId: product.id }, { type: 'product', productId: soldOut.id }, { type: 'voice', url: '/files/v1.ogg' }],
+    } });
+    assert.equal(made.status, 201);
+    await s.app.inbox.ingestMessage(inbound({ contactExternalId: 'c-team', text: 'notun ki ache?' }));
+    const conv = await s.db.conversations.findOne({}).sort({ _id: -1 }).lean();
+    const r = await s.call(`/inbox/${conv._id}/messages`, { method: 'POST', token: s.token, body: { text: 'নতুন এসেছে, দেখুন', savedReplyId: made.body.id } });
+    assert.equal(r.status, 201);
+    const out = await s.db.messages.find({ conversation_id: conv._id, direction: 'out' }).sort({ _id: 1 }).lean();
+    assert.deepEqual(out.map((m) => m.kind || 'text'), ['text', 'text', 'carousel', 'media']);
+    assert.equal(out[1].text, 'সব সাইজ আছে');
+    assert.deepEqual(out[2].payload.cards.map((c) => c.title), ['Jamdani Kurti'], 'the sold-out product is left out');
+    assert.deepEqual([out[3].payload.type, out[3].payload.url], ['audio', 'https://shop.example.com/files/v1.ogg']);
+    assert.equal((await s.db.savedReplies.findById(made.body.id).lean()).uses, 1);
   } finally {
     await s.close();
   }

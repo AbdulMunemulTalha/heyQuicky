@@ -123,6 +123,20 @@ function absolute(url, base) {
   return base ? `${base.replace(/\/+$/, '')}${url.startsWith('/') ? '' : '/'}${url}` : '';
 }
 
+// SR-05: a photo or a voice note sent as the file itself (Messenger/Instagram attachment, WhatsApp image or
+// audio), not as a link. Files kept by Quicky (/files/...) need the site's address so Meta can fetch them.
+export function mediaMessage({ type, url, caption = '', publicUrl = '' }) {
+  const link = absolute(String(url ?? ''), publicUrl);
+  if (!link) return null;
+  const kind = type === 'voice' || type === 'audio' ? 'audio' : 'image';
+  return { kind: 'media', payload: { type: kind, url: link, caption: String(caption ?? '').slice(0, 1000) }, text: caption || (kind === 'audio' ? '🎤' : '📷') };
+}
+
+// FUP-06: an approved WhatsApp template (the only way to message a WhatsApp customer outside 24 hours).
+export function waTemplateMessage({ name, language, params = [], text = '' }) {
+  return { kind: 'wa_template', payload: { name, language, params: params.map((p) => String(p).slice(0, 200)) }, text: text || name };
+}
+
 // Neutral payload → the message object a platform accepts. Returns null when the platform needs the text fallback.
 export function toPlatform(platform, { kind, payload, text }) {
   if (platform === 'whatsapp') return whatsapp(kind, payload, text);
@@ -148,6 +162,8 @@ export function toPlatform(platform, { kind, payload, text }) {
     }
     case 'quote':
       return { attachment: { type: 'template', payload: { template_type: 'button', text: clip(text, 640), buttons: payload.buttons.slice(0, 3).map(btn) } } };
+    case 'media':
+      return { attachment: { type: payload.type, payload: { url: payload.url, is_reusable: true } } };
     case 'order_summary':
     case 'delivery_card': {
       const title = kind === 'order_summary' ? `অর্ডার #${payload.number} · ${taka(payload.total)}` : payload.title;
@@ -167,6 +183,11 @@ function whatsapp(kind, payload, text) {
     return { type: 'interactive', interactive: { type: 'button', body: { text: clip(text, 1024) }, action: { buttons: buttons(payload.buttons) } } };
   }
   if (kind === 'size_chart' && payload.image) return { type: 'image', image: { link: payload.image, caption: clip(text, 1024) } };
+  if (kind === 'wa_template') {
+    return { type: 'template', template: { name: payload.name, language: { code: payload.language },
+      ...(payload.params.length ? { components: [{ type: 'body', parameters: payload.params.map((p) => ({ type: 'text', text: p })) }] } : {}) } };
+  }
+  if (kind === 'media') return payload.type === 'audio' ? { type: 'audio', audio: { link: payload.url } } : { type: 'image', image: { link: payload.url, ...(payload.caption ? { caption: clip(payload.caption, 1024) } : {}) } };
   if (kind === 'quick_replies' || kind === 'review_request' || kind === 'size_chart') {
     const opts = payload.options.map((o) => ({ type: 'postback', title: o.title, value: o.value }));
     if (!opts.length) return null;

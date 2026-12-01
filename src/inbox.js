@@ -428,6 +428,13 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
       return deliver(conversation, { rich, tag: window.tag, sent_by_ai: true });
     },
 
+    // FUP-06: an approved WhatsApp template. Meta allows these outside the 24-hour window; WhatsApp chats only.
+    async sendTemplate(conversationId, rich) {
+      const conversation = await getConversation(conversationId);
+      if (!conversation || conversation.platform !== 'whatsapp') return null;
+      return deliver(conversation, { rich, tag: null, sent_by_ai: true });
+    },
+
     // Messenger may carry these past 24 hours with their own tag (see automatedWindow).
     purchaseUpdate(conversationId, text) { return this.sendAiReply(conversationId, text, { purpose: 'purchase' }); },
     purchaseRich(conversationId, rich) { return this.sendAiRich(conversationId, rich, { purpose: 'purchase' }); },

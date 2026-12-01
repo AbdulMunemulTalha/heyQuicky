@@ -297,7 +297,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
   // Returns what happened, for logs and tests.
   async function respond(conversationId, messageId) {
     // Saved replies set to answer automatically go first: no AI call, no cost, and no credit needed (SR-02/10).
-    if (await tryAutoAnswer(db, inbox, conversationId, messageId)) return 'saved_reply';
+    if (await tryAutoAnswer(db, inbox, conversationId, messageId, { publicUrl: config.publicUrl })) return 'saved_reply';
     if (!provider) return 'not_configured';
     const ctx = await loadContext(conversationId);
     if (!ctx) return 'gone';

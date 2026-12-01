@@ -3193,4 +3193,10 @@ export default {
   'inbox.adapting': "Adapting…",
   'inbox.adaptHint': "Fits this saved reply to the customer; prices, numbers and links stay exactly the same",
   'inbox.adaptKept': "Kept your saved reply as it is: the AI changed {what}",
+  'gr.fmt.wa_template': "WhatsApp template",
+  'gr.tpl': "Approved template",
+  'gr.tplPick': "Pick a template",
+  'gr.tplBlank': "Value for {{{n}}}",
+  'gr.tplNote': "Only templates Meta approved are listed. Create one in Settings → WhatsApp templates.",
+  'gr.tplRule': "Goes to WhatsApp customers who wrote in the last 30 days. Only send to people who agreed to hear from you, and stop when they ask; Meta charges for template messages.",
 };
