@@ -3199,4 +3199,9 @@ export default {
   'gr.tplBlank': "Value for {{{n}}}",
   'gr.tplNote': "Only templates Meta approved are listed. Create one in Settings → WhatsApp templates.",
   'gr.tplRule': "Goes to WhatsApp customers who wrote in the last 30 days. Only send to people who agreed to hear from you, and stop when they ask; Meta charges for template messages.",
+  'set.hook': "Tracking webhook",
+  'set.copy': "Copy",
+  'set.hookCopied': "Webhook address copied",
+  'set.hookHint': "Paste it in your {c} merchant panel so tracking updates arrive instantly. Until then Quicky checks every 30 minutes.",
+  'set.hookLast': "Last update received {when}",
 };

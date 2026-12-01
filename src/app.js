@@ -21,6 +21,7 @@ import { publicApiRoutes } from './routes/publicApi.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { connectRoutes } from './routes/connect.js';
 import { legalRoutes } from './routes/legal.js';
+import { courierHookRoutes } from './routes/courierHooks.js';
 import { dashboardRoutes } from './routes/dashboard/index.js';
 import { dashboardMounts } from './routes/dashboard/mounts.js';
 import { createAdapters } from './adapters/index.js';
@@ -128,6 +129,7 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   app.use(webhookRoutes(config, inbox, { db, emit, onComment: agent.replyToComment }));
   app.use(connectRoutes(db, config, { fetchImpl, emit, importer }));
   app.use(legalRoutes(config));
+  app.use(courierHookRoutes(db, { emit, notify }));
   // Customer bill pages (screen 20): public, behind each order's unguessable link.
   app.use(billRoutes(db, config, { notify }));
   app.use(payRoutes(db, config, { inbox, notify, fetchImpl }));

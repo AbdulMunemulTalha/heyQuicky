@@ -109,13 +109,20 @@ export function settingsRoutes(db, config, { auth, adapters, emit = () => {}, fe
   // ---- Delivery & courier ----
   router.get('/settings/delivery', auth, async (req, res) => {
     const ws = await db.workspaces.findById(req.user.workspace_id).lean();
+    // Connected couriers without a webhook address get one now.
+    for (const a of await db.courierAccounts.find({ workspace_id: ws._id, connected: true, webhook_token: { $in: [null, ''] } }).lean()) {
+      await db.courierAccounts.updateOne({ _id: a._id, webhook_token: { $in: [null, ''] } }, { $set: { webhook_token: randomBytes(16).toString('hex') } });
+    }
     const accounts = new Map((await db.courierAccounts.find({ workspace_id: ws._id }).lean()).map((a) => [a.courier, a]));
     res.json({
       zones: zonesFor(ws),
       updates: ws.settings?.delivery_updates !== false,
+      // CRR-02: the tracking webhook address of each connected courier, for its merchant panel.
+      hookBase: (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, ''),
       couriers: Object.entries(COURIERS).map(([key, c]) => {
         const a = accounts.get(key);
-        return { key, name: c.name, fields: c.fields, connected: Boolean(a?.connected), hasKeys: Boolean(a?.credentials), autoBook: Boolean(a?.auto_book), testMode: config.dryRun || !a?.credentials };
+        return { key, name: c.name, fields: c.fields, connected: Boolean(a?.connected), hasKeys: Boolean(a?.credentials), autoBook: Boolean(a?.auto_book), testMode: config.dryRun || !a?.credentials,
+          webhookToken: a?.connected && ['owner', 'admin'].includes(req.user.role) ? a.webhook_token ?? null : null, webhookLastAt: a?.webhook_last_at ?? null };
       }),
     });
   });
@@ -158,6 +165,8 @@ export function settingsRoutes(db, config, { auth, adapters, emit = () => {}, fe
     res.json({
       ...deliverySettings(ws),
       sent: Object.fromEntries(sent.map((x) => [x._id, x.n])),
+      // CRR-02: the tracking webhook address of each connected courier, for its merchant panel.
+      hookBase: (config.publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, ''),
       couriers: Object.entries(COURIERS).map(([key, c]) => {
         const a = acc.get(key);
         const r = byCourier.get(c.name);

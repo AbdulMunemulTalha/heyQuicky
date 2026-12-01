@@ -353,19 +353,25 @@ export async function syncConsignment(db, config, order, { emit = () => {}, fetc
   const client = courierClient(c.courier, creds, { dryRun: config.dryRun, fetchImpl });
   if (client.mode === 'fake') return { status: c.status, testMode: true };
   const { status } = await client.track(c.consignment_id);
-  if (status && status !== c.status) {
-    await db.consignments.updateOne({ _id: c._id }, { $set: { status }, $push: { events: { status, at: new Date(), text: status } } });
-    await courierStatusChanged(db, order, status);
-    const to = toPipeline(status);
-    if (to !== stage(order.status) && NEXT[stage(order.status)]?.includes(to)) {
-      await changeStatus(db, null, order, to, { emit, by: 'courier', text: `${COURIERS[c.courier]?.name}: ${status}`, reason: to === 'cancelled' ? 'other' : '' });
-      if (to === 'returned') {
-        await notify?.({ workspaceId: order.workspace_id, event: 'courier', title: `Order #${order.number ?? order._id} is coming back.`,
-          body: `${COURIERS[c.courier]?.name ?? c.courier} marked it ${status.replace(/_/g, ' ')}. Call ${order.customer_name} or rebook it.`, link: `/orders/${order.number ?? order._id}`, ref: `courier:${order._id}:${status}` });
-      }
+  await applyCourierStatus(db, order, c, status, { emit, notify });
+  return { status };
+}
+
+// A new status from the courier (by polling or by its webhook): the parcel's timeline, the delivery update to the
+// customer, the order's stage (delivered, returned...) and, when it comes back, an alert. Same status twice: nothing.
+export async function applyCourierStatus(db, order, c, status, { emit = () => {}, notify = null, text = '' } = {}) {
+  if (!status || status === c.status) return false;
+  await db.consignments.updateOne({ _id: c._id }, { $set: { status }, $push: { events: { status, at: new Date(), text: text || status } } });
+  await courierStatusChanged(db, order, status);
+  const to = toPipeline(status);
+  if (to !== stage(order.status) && NEXT[stage(order.status)]?.includes(to)) {
+    await changeStatus(db, null, order, to, { emit, by: 'courier', text: `${COURIERS[c.courier]?.name}: ${status}`, reason: to === 'cancelled' ? 'other' : '' });
+    if (to === 'returned') {
+      await notify?.({ workspaceId: order.workspace_id, event: 'courier', title: `Order #${order.number ?? order._id} is coming back.`,
+        body: `${COURIERS[c.courier]?.name ?? c.courier} marked it ${status.replace(/_/g, ' ')}. Call ${order.customer_name} or rebook it.`, link: `/orders/${order.number ?? order._id}`, ref: `courier:${order._id}:${status}` });
     }
   }
-  return { status };
+  return true;
 }
 
 // Background courier sync for every parcel on the way (started by the server, not in tests).

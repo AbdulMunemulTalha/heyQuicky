@@ -55,3 +55,8 @@
 @media (max-width: 1100px) { #dash .set-billing-top { grid-template-columns: minmax(0, 1fr); } #dash .set-zones { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 768px) { #dash .set-layout { grid-template-columns: minmax(0, 1fr); } #dash .set-tabs { flex-direction: row; overflow-x: auto; position: static; } }
 #dash[data-theme="dark"] .set-balance { background: #1C1D22; border-color: var(--border-strong); }
+
+/* CRR-02: a courier's tracking webhook address */
+#dash .set-hook { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
+#dash .set-hook-url { font-size: 12px; padding: 2px 6px; border-radius: 6px; background: var(--hover); word-break: break-all; }
+#dash .set-hook > small { flex-basis: 100%; }

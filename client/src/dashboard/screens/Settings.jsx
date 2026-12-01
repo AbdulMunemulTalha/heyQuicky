@@ -258,7 +258,16 @@ function Delivery({ t }) {
           {d.couriers.map((c) => (
             <li key={c.key}>
               <div className="grow"><strong>{c.name}</strong>
-                <small className="muted">{c.connected ? (c.autoBook ? t('set.autoBookOn') : t('set.connectedHint')) : t('set.addKeys')}</small></div>
+                <small className="muted">{c.connected ? (c.autoBook ? t('set.autoBookOn') : t('set.connectedHint')) : t('set.addKeys')}</small>
+                {c.connected && c.webhookToken && (
+                  <div className="set-hook">
+                    <span className="small muted">{t('set.hook')}</span>
+                    <code className="set-hook-url">{`${d.hookBase}/hooks/courier/${c.webhookToken}`}</code>
+                    <button type="button" className="btn btn-link small" onClick={() => navigator.clipboard?.writeText(`${d.hookBase}/hooks/courier/${c.webhookToken}`).then(() => toast(t('set.hookCopied'), 'green'))}>{t('set.copy')}</button>
+                    <small className="muted">{c.webhookLastAt ? t('set.hookLast', { when: t.dateTime(c.webhookLastAt) }) : t('set.hookHint', { c: c.name })}</small>
+                  </div>
+                )}
+              </div>
               {c.connected ? (
                 <div className="row" style={{ gap: 6 }}>
                   <Pill tone="green">{t('set.ch.connected')}</Pill>

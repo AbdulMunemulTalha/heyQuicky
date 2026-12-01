@@ -109,6 +109,9 @@ export function defineDashboardModels(conn) {
     courier: { type: String, required: true },
     credentials: { type: String, default: '' },
     auto_book: { type: Boolean, default: false },
+    // CRR-02: the secret part of this courier's tracking webhook address, and when it last posted.
+    webhook_token: { type: String, default: null, index: true },
+    webhook_last_at: { type: Date, default: null },
     connected: { type: Boolean, default: false },
     pickup: { type: String, default: '' },
   });

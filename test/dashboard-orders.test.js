@@ -26,7 +26,7 @@ async function start() {
     return { status: res.status, body: json, text };
   };
   const login = async (email) => (await call('/auth/login', { method: 'POST', body: { login: email, password: 'password123' } })).body.token;
-  return { db, workspaceId, call, login, close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
+  return { db, workspaceId, call, login, root: base.replace(/\/api\/dash$/, ''), close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
 }
 
 test('COD risk rises with returns and a weak courier record', () => {
@@ -156,4 +156,49 @@ test('approving an order books it with the auto-book courier; high-risk orders a
   } finally {
     await s.close();
   }
+});
+
+test('CRR-02: couriers post tracking updates to a secret webhook address; the order moves on', async () => {
+  const s = await start();
+  try {
+    const owner = await s.login('talha@nokshithreads.com');
+    const settings = await s.call('/settings/delivery', { token: owner });
+    const steadfast = settings.body.couriers.find((c) => c.key === 'steadfast');
+    assert.match(steadfast.webhookToken, /^[a-f0-9]{32}$/, 'a connected courier gets its address');
+    assert.ok(settings.body.hookBase);
+    const base = (await s.call('/settings/delivery', { token: owner })).body.couriers.find((c) => c.key === 'steadfast').webhookToken;
+    assert.equal(base, steadfast.webhookToken, 'the address stays the same');
+
+    const order = await s.db.orders.findOne({ workspace_id: s.workspaceId, status: 'in_transit', courier: 'Steadfast' }).lean();
+    const c = await s.db.consignments.findOne({ order_id: order._id }).lean();
+    const post = (token, body) => fetch(`${s.root}/hooks/courier/${token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+    assert.equal((await post('0'.repeat(32), { consignment_id: c.consignment_id, status: 'delivered' })).status, 404, 'wrong secret');
+    const unknown = await (await post(steadfast.webhookToken, { consignment_id: 'NOPE', status: 'delivered' })).json();
+    assert.equal(unknown.ignored, 'unknown parcel');
+
+    const r = await (await post(steadfast.webhookToken, { notification_type: 'delivery_status', consignment_id: c.consignment_id, status: 'Delivered', tracking_message: 'Delivered to customer' })).json();
+    assert.deepEqual([r.ok, r.changed], [true, true]);
+    const after = await s.db.orders.findById(order._id).lean();
+    assert.equal(after.status, 'delivered');
+    const parcel = await s.db.consignments.findById(c._id).lean();
+    assert.equal(parcel.status, 'delivered');
+    assert.equal(parcel.events.at(-1).text, 'Delivered to customer');
+    const again = await (await post(steadfast.webhookToken, { consignment_id: c.consignment_id, status: 'delivered' })).json();
+    assert.equal(again.changed, false, 'the same status twice changes nothing');
+    assert.ok((await s.db.courierAccounts.findOne({ workspace_id: s.workspaceId, courier: 'steadfast' }).lean()).webhook_last_at);
+  } finally {
+    await s.close();
+  }
+});
+
+test('courier webhook fields are read the way different couriers name them', async () => {
+  const { courierStatusFrom, consignmentFrom } = await import('../src/routes/courierHooks.js');
+  assert.equal(courierStatusFrom({ status: 'Partial Delivered' }), 'partial_delivered');
+  assert.equal(courierStatusFrom({ event: 'order.delivered' }), 'delivered');
+  assert.equal(courierStatusFrom({ order_status: 'Returned' }), 'returned');
+  assert.equal(courierStatusFrom({}), null);
+  assert.equal(consignmentFrom({ tracking_code: 'SF123' }), 'SF123');
+  assert.equal(consignmentFrom({ consignment_id: 98765 }), '98765');
+  assert.equal(consignmentFrom({ foo: 'x' }), null);
 });
