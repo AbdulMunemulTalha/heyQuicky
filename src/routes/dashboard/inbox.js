@@ -454,6 +454,12 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
     res.json({ text: draft?.text ?? '' });
   });
 
+  // SR-08: the saved reply in the box, adapted to this chat by the AI (numbers and links kept).
+  router.post('/inbox/:id/adapt', auth, need(db, 'reply'), async (req, res) => {
+    const conv = await load(req, idOf(req));
+    res.json(await agent.adapt(req.user, conv._id, req.body?.text));
+  });
+
   // Bulk actions on selected chats (INB-06).
   router.post('/inbox/bulk', auth, need(db, 'reply'), async (req, res) => {
     const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map(Number).filter(Number.isSafeInteger).slice(0, 200);

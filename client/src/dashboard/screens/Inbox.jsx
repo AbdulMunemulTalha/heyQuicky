@@ -482,6 +482,18 @@ function Composer({ t, id, data, onSent, socket, openOverlay }) {
     }
   }
 
+  const [adapting, setAdapting] = useState(false);
+  async function adapt() {
+    setAdapting(true);
+    try {
+      const r = await dash(`/inbox/${id}/adapt`, { method: 'POST', body: { text } });
+      setText(r.text);
+      if (!r.adapted) toast(t('inbox.adaptKept', { what: r.missing.slice(0, 3).join(', ') }), 'yellow');
+      box.current?.focus();
+    } catch (err) { toast(err.message, 'red'); }
+    setAdapting(false);
+  }
+
   async function draft() {
     try {
       const { text: d } = await dash(`/inbox/${id}/draft`, { method: 'POST' });
@@ -498,6 +510,7 @@ function Composer({ t, id, data, onSent, socket, openOverlay }) {
         {data.suggested.map((r) => (
           <button key={r.id} type="button" className="chip chip-sm bn-ok" onClick={() => pick(r)} title={r.text}>{r.shortcut}, {r.text.slice(0, 18)}…</button>
         ))}
+        {savedId && text.trim() && data.aiAvailable && <button type="button" className="chip chip-sm chip-ai" onClick={adapt} disabled={adapting} title={t('inbox.adaptHint')}>{adapting ? t('inbox.adapting') : t('inbox.adaptAi')}</button>}
         <button type="button" className="chip chip-sm chip-ai" onClick={draft} disabled={!data.aiAvailable} title={data.aiAvailable ? '' : t('inbox.aiNotSetUp')}>{t('inbox.draftAi')}</button>
       </div>
       <div className="composer-box">

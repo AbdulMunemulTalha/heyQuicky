@@ -3189,4 +3189,8 @@ export default {
   'inbox.followups': "Follow-ups",
   'inbox.bookings': "Bookings",
   'inbox.openBookings': "Open bookings",
+  'inbox.adaptAi': "Adapt with AI",
+  'inbox.adapting': "Adapting…",
+  'inbox.adaptHint': "Fits this saved reply to the customer; prices, numbers and links stay exactly the same",
+  'inbox.adaptKept': "Kept your saved reply as it is: the AI changed {what}",
 };

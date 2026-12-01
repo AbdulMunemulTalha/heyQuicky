@@ -1,4 +1,4 @@
-import { plainDashes } from '../dashboard/util.js';
+import { plainDashes, keepsFacts } from '../dashboard/util.js';
 import { tryAutoAnswer, hasAutoAnswers } from '../dashboard/autoAnswer.js';
 import { withTraining, recordUnanswered } from '../dashboard/training.js';
 import { INTENTS, REPLY_SCHEMA, COMMENT_SCHEMA, POST_MATCH_SCHEMA, buildSystemPrompt, buildCommentPrompt, buildPostMatchPrompt, buildCustomerContext, toModelMessages } from './prompt.js';
@@ -765,6 +765,43 @@ ${extraNotes}` } : trained;
         if (err.paused) throw err;
         throw new InboxError(502, `The AI couldn't answer: ${err.message}`);
       }
+    },
+
+    // SR-08: a saved reply rewritten to fit this customer and chat, keeping every number and link exactly.
+    // If the rewrite lost or changed one, the saved reply goes back unchanged with what was missing.
+    async adapt(user, conversationId, original) {
+      if (!provider) throw new InboxError(503, 'AI replies are not set up on this server');
+      const text = String(original ?? '').trim().slice(0, 2000);
+      if (!text) throw new InboxError(400, 'Pick a saved reply first');
+      const conversation = await db.conversations.findById(conversationId).lean();
+      if (!conversation || conversation.workspace_id !== user.workspace_id) throw new InboxError(404, 'Conversation not found');
+      const [messages, contact] = await Promise.all([
+        db.messages.find({ conversation_id: conversationId }).sort({ _id: -1 }).limit(12).lean(),
+        db.contacts.findById(conversation.contact_id, { name: 1 }).lean(),
+      ]);
+      const transcript = messages.reverse().map((m) => `${m.direction === 'in' ? 'Customer' : 'Shop'}: ${m.text}`).join('\n');
+      let data;
+      try {
+        ({ data } = await callModel(user.workspace_id, {
+          system: [
+            'You adapt a shop\'s saved reply so it fits one customer and the chat so far.',
+            '- Write in the customer\'s language and script (Bangla, Banglish or English), like their latest message.',
+            '- You may greet them (Apu / Bhaiya when the name makes it clear), shorten, reorder or join sentences to answer what they asked.',
+            '- Keep every number, price, phone number, date, code and link EXACTLY as written in the saved reply. Do not add any fact, price, offer or promise that is not in it.',
+            '- Never use the long dash (\u2014). Use a comma or a full stop instead.',
+          ].join('\n'),
+          messages: [{ role: 'user', content: `Customer: ${contact?.name || 'unknown'}\n\nChat:\n${transcript || '(none)'}\n\nSaved reply:\n${text}` }],
+          schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
+          maxTokens: 800,
+        }, { kind: 'copilot', conversationId, summary: 'Adapted a saved reply' }));
+      } catch (err) {
+        if (err.paused) throw err;
+        throw new InboxError(502, `The AI couldn't adapt it: ${err.message}`);
+      }
+      const adapted = plainDashes(String(data?.text ?? '').trim());
+      const check = keepsFacts(text, adapted);
+      if (!adapted || !check.ok) return { text, adapted: false, missing: check.missing };
+      return { text: adapted, adapted: true, missing: [] };
     },
 
     // Lets the AI answer this customer again after a handoff.

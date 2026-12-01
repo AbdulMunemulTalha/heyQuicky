@@ -3183,4 +3183,8 @@ export default {
   'inbox.followups': "ফলো-আপ",
   'inbox.bookings': "বুকিং",
   'inbox.openBookings': "বুকিং দেখুন",
+  'inbox.adaptAi': "AI দিয়ে মানিয়ে নিন",
+  'inbox.adapting': "মানিয়ে নিচ্ছে…",
+  'inbox.adaptHint': "সেভড রিপ্লাইটি এই কাস্টমারের মতো করে লেখে; দাম, নম্বর আর লিংক একই থাকে",
+  'inbox.adaptKept': "আপনার সেভড রিপ্লাই আগের মতোই রাখা হলো: AI {what} বদলে ফেলেছিল",
 };

@@ -13,6 +13,25 @@ export function plainDashes(text) {
     .replace(/,?[ \t]*\u2014[ \t]*/g, ', ');
 }
 
+// SR-08: the facts of a saved reply that an AI rewrite must keep exactly: links, and numbers (prices, phones,
+// dates, codes), compared in English digits so "৳১,২০০" and "৳1,200" count as the same.
+export function replyFacts(text) {
+  const s = asciiDigits(String(text ?? ''));
+  const links = s.match(/https?:\/\/[^\s)]+/gi) ?? [];
+  const rest = links.reduce((t, l) => t.replace(l, ' '), s);
+  const numbers = (rest.match(/\d[\d,.:/-]*\d|\d/g) ?? []).map((n) => n.replace(/,/g, ''));
+  return { links, numbers };
+}
+export function keepsFacts(original, adapted) {
+  const before = replyFacts(original);
+  const after = replyFacts(adapted);
+  const missing = [
+    ...before.links.filter((l) => !after.links.includes(l)),
+    ...before.numbers.filter((n) => !after.numbers.includes(n)),
+  ];
+  return { ok: missing.length === 0, missing };
+}
+
 export function asciiDigits(input) {
   return String(input ?? '').replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
 }

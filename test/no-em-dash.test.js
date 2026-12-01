@@ -20,7 +20,7 @@ test('no project file contains a long dash', () => {
   const files = execSync('git ls-files', { encoding: 'utf8' }).split('\n')
     .filter((f) => /\.(js|mjs|jsx|css|html|md|json|webmanifest|txt)$/i.test(f) && !/^(client\/dist|data|node_modules)\//.test(f) && f !== 'package-lock.json');
   // Written as a code or an HTML entity counts too; only the AI rule and the clean-up helper may name it.
-  const NAMES_IT = new Set(['src/ai/prompt.js', 'src/dashboard/content.js', 'src/dashboard/util.js', 'test/no-em-dash.test.js']);
+  const NAMES_IT = new Set(['src/ai/prompt.js', 'src/ai/agent.js', 'src/dashboard/content.js', 'src/dashboard/util.js', 'test/no-em-dash.test.js']);
   const escaped = /\\u2014|&mdash;|&#8212;|&#x2014;/i;
   const found = files.filter((f) => { try { const t = readFileSync(f, 'utf8'); return t.includes(DASH) || (!NAMES_IT.has(f) && escaped.test(t)); } catch { return false; } });
   assert.deepEqual(found, [], 'use a comma, a colon or a hyphen instead');
