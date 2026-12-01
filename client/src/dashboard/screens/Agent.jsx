@@ -199,7 +199,7 @@ function PersonaDialog({ t, p, onClose, onSaved }) {
       footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" busy={busy} onClick={save}>{t('ag.publish')}</Button></>}>
       <div className="of-two">
         <div className="field"><label htmlFor="p-name">{t('ag.name')}</label><input id="p-name" value={v.name} onChange={set('name')} maxLength={30} /></div>
-        <div className="field"><label htmlFor="p-role">{t('ag.role')}</label><input id="p-role" value={v.role} onChange={set('role')} maxLength={40} placeholder="Page moderator" /></div>
+        <div className="field"><label htmlFor="p-role">{t('ag.role')}</label><input id="p-role" value={v.role} onChange={set('role')} maxLength={40} placeholder={t('ag.rolePlaceholder')} /></div>
         <div className="field"><label htmlFor="p-style">{t('ag.tone')}</label>{sel('style', STYLES, 'ag.style')}</div>
         <div className="field"><label htmlFor="p-sales">{t('ag.sales')}</label>{sel('sales', SALES, 'ag.salesStyle')}</div>
         <div className="field"><label htmlFor="p-address">{t('ag.calls')}</label>{sel('address', ADDRESS, 'ag.address')}</div>

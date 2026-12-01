@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { connectWhatsApp, facebookPopup } from '../connect.js';
 import { useSocketEvent } from './common.jsx';
+import { makeT } from '../dashboard/lib/i18n.js';
 
 // The "Connect channels" popup: Facebook login (in its own window), picking a Page,
 // setting it up, and WhatsApp through Meta's sign-up window. Every step reflects
@@ -20,14 +21,14 @@ function Step({ state, title, detail }) {
   );
 }
 
-function Shell({ title, onClose, children }) {
+function Shell({ t, title, onClose, children }) {
   return (
     <div className="cf-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="cf-modal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="cf-head">
           <span className="brand-mark" aria-hidden="true" />
           <span>{title}</span>
-          <button type="button" className="cf-x" onClick={onClose} aria-label="Close">×</button>
+          <button type="button" className="cf-x" onClick={onClose} aria-label={t('cf.close')}>×</button>
         </header>
         <div className="cf-body">{children}</div>
       </div>
@@ -53,6 +54,8 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
   const [wa, setWa] = useState({ number: '', mode: 'app', result: null, from: null });
   const popup = useRef(null);
   const connect = me.connect;
+  // The popup sits outside the dashboard, so it reads the language the dashboard saved.
+  const t = useMemo(() => makeT(localStorage.getItem('quicky:lang') || me.user?.language || 'en'), [start, me.user?.language]);
 
   const loadChannels = useCallback(() => api('/channels').then(setChannels).catch(() => {}), []);
   useSocketEvent('channels', loadChannels);
@@ -91,7 +94,7 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
     p.promise.then((r) => {
       if (popup.current !== p) return; // replaced by "Try again"
       popup.current = null;
-      if (r.closed) { setScreen('start'); setError('The Facebook window was closed before you finished.'); return; }
+      if (r.closed) { setScreen('start'); setError(t('cf.fbClosed')); return; }
       receive(r);
     });
   }
@@ -147,7 +150,7 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
         instagram: !opts.instagram ? 'skipped' : r.steps?.instagram ? 'done' : 'failed',
         history: r.importingIds?.length ? 'active' : 'skipped',
       });
-      if (!r.connected.length) setError(r.problems.join(' ') || 'Nothing was connected.');
+      if (!r.connected.length) setError(r.problems.join(' ') || t('cf.nothing'));
       loadChannels();
     } catch (err) {
       setSteps((s) => ({ ...s, subscribe: 'failed' }));
@@ -177,13 +180,13 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
     e.preventDefault();
     setError('');
     const digits = wa.number.replace(/\D/g, '').replace(/^880/, '').replace(/^0/, '');
-    if (!/^1[3-9]\d{8}$/.test(digits)) { setError('Enter a Bangladeshi mobile number, e.g. 1712-345678.'); return; }
+    if (!/^1[3-9]\d{8}$/.test(digits)) { setError(t('cf.badNumber')); return; }
     setScreen('wa-wait');
     try {
       const r = await connectWhatsApp(connect, wa.mode, `0${digits}`);
       if (!r.connected?.length) {
         setScreen('wa-number');
-        setError(r.problems?.join(' ') || 'WhatsApp was not connected.');
+        setError(r.problems?.join(' ') || t('cf.waNot'));
         return;
       }
       setWa((w) => ({ ...w, result: r }));
@@ -209,65 +212,65 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
 
   if (screen === 'start') {
     return (
-      <Shell title="Connect channels" onClose={close}>
+      <Shell t={t} title={t('cf.title')} onClose={close}>
         <div className="cf-tiles"><span className="t fb">FB</span><span className="t ig">IG</span><span className="t wa">WA</span></div>
-        <h2>Connect your page in one click</h2>
-        <p className="muted">Log in with Facebook, pick your page, and Quicky sets up Messenger and the linked Instagram for you.</p>
+        <h2>{t('cf.startH')}</h2>
+        <p className="muted">{t('cf.startP')}</p>
         <ul className="cf-checks">
-          <li>Reads and replies to your page's messages</li>
-          <li>Never posts on your page without asking</li>
-          <li>Never sees your Facebook password</li>
+          <li>{t('cf.check1')}</li>
+          <li>{t('cf.check2')}</li>
+          <li>{t('cf.check3')}</li>
         </ul>
         {error && <p className="cf-error">{error}</p>}
-        <button type="button" className="cf-primary fb" disabled={fbNotSetUp} onClick={() => openFacebook()}>Continue with Facebook</button>
-        {fbNotSetUp && <p className="muted small center">Facebook login isn't set up on this server yet (META_APP_ID and META_APP_SECRET).</p>}
-        <button type="button" className="cf-link" disabled={waNotSetUp} onClick={() => { setError(''); setScreen('wa-number'); }}>Only connect WhatsApp</button>
-        <p className="muted small center">Uses Facebook's official login. You can disconnect any time in Settings.</p>
+        <button type="button" className="cf-primary fb" disabled={fbNotSetUp} onClick={() => openFacebook()}>{t('cf.continueFb')}</button>
+        {fbNotSetUp && <p className="muted small center">{t('cf.fbNotSetUp')}</p>}
+        <button type="button" className="cf-link" disabled={waNotSetUp} onClick={() => { setError(''); setScreen('wa-number'); }}>{t('cf.onlyWa')}</button>
+        <p className="muted small center">{t('cf.official')}</p>
       </Shell>
     );
   }
 
   if (screen === 'redirecting') {
     return (
-      <Shell title="Facebook login" onClose={close}>
-        <p className="muted">Your browser blocked the Facebook window, so we're opening Facebook in this tab instead. You'll come straight back here.</p>
+      <Shell t={t} title={t('cf.fbLogin')} onClose={close}>
+        <p className="muted">{t('cf.blocked')}</p>
       </Shell>
     );
   }
 
   if (screen === 'fb-wait') {
     return (
-      <Shell title="Facebook login" onClose={close}>
-        <p className="muted center small">A Facebook window is open. Quicky waits here until you finish.</p>
+      <Shell t={t} title={t('cf.fbLogin')} onClose={close}>
+        <p className="muted center small">{t('cf.fbOpen')}</p>
         <div className="cf-fbframe">
           <div className="cf-fbbar"><i /><i /><i /> facebook.com · login</div>
           <div className="cf-fbcontent">
-            <b>In the Facebook window:</b>
+            <b>{t('cf.inFb')}</b>
             <ol>
-              <li>Log in, or continue as yourself</li>
-              <li>Tick your shop's Page (and its Instagram account)</li>
-              <li>Keep "Manage and access Page messages" switched on, then tap Continue / Save</li>
+              <li>{t('cf.fb1')}</li>
+              <li>{t('cf.fb2')}</li>
+              <li>{t('cf.fb3')}</li>
             </ol>
-            <button type="button" className="ghost" onClick={() => popup.current?.focus()}>Show the Facebook window</button>
+            <button type="button" className="ghost" onClick={() => popup.current?.focus()}>{t('cf.showFb')}</button>
           </div>
         </div>
-        <p className="cf-waiting"><span className="spin" /> Waiting for Facebook…</p>
-        <button type="button" className="cf-link" onClick={() => openFacebook()}>Window didn't open? Try again</button>
+        <p className="cf-waiting"><span className="spin" /> {t('cf.waitFb')}</p>
+        <button type="button" className="cf-link" onClick={() => openFacebook()}>{t('cf.retryWindow')}</button>
       </Shell>
     );
   }
 
   if (screen === 'connecting') {
     return (
-      <Shell title="Connecting" onClose={close}>
-        <h2>Connecting to Facebook</h2>
-        <p className="muted">This takes a few seconds.</p>
+      <Shell t={t} title={t('cf.connecting')} onClose={close}>
+        <h2>{t('cf.connectingH')}</h2>
+        <p className="muted">{t('cf.fewSeconds')}</p>
         <div className="cf-steps">
-          <Step state={steps.login} title="Logged in with Facebook" detail={steps.login === 'done' ? 'Done' : 'Waiting for Facebook…'} />
-          <Step state={steps.secure} title="Securing your connection" detail={steps.secure === 'done' ? 'Done' : steps.secure === 'active' ? 'Working…' : 'Next'} />
-          <Step state={steps.pages} title="Finding your pages" detail={steps.pages === 'done' ? 'Done' : steps.pages === 'active' ? 'Working…' : steps.pages === 'failed' ? 'Failed' : 'Next'} />
+          <Step state={steps.login} title={t('cf.sLogin')} detail={steps.login === 'done' ? t('cf.done') : t('cf.waitFb')} />
+          <Step state={steps.secure} title={t('cf.sSecure')} detail={steps.secure === 'done' ? t('cf.done') : steps.secure === 'active' ? t('cf.working') : t('cf.next')} />
+          <Step state={steps.pages} title={t('cf.sPages')} detail={steps.pages === 'done' ? t('cf.done') : steps.pages === 'active' ? t('cf.working') : steps.pages === 'failed' ? t('cf.failed') : t('cf.next')} />
         </div>
-        {error && <><p className="cf-error">{error}</p><button type="button" className="cf-primary fb" onClick={() => openFacebook()}>Try again</button></>}
+        {error && <><p className="cf-error">{error}</p><button type="button" className="cf-primary fb" onClick={() => openFacebook()}>{t('cf.tryAgain')}</button></>}
       </Shell>
     );
   }
@@ -277,19 +280,19 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
     const missingLabels = perms.filter((p) => !p.allowed).map((p) => p.label);
     const canContinue = allowed('pages') && allowed('messages');
     return (
-      <Shell title="Needs attention" onClose={close}>
+      <Shell t={t} title={t('cf.attention')} onClose={close}>
         <span className="cf-warn-ico" aria-hidden="true">⚠</span>
-        <h2>{missingLabels.length === 1 ? 'One permission is missing' : `${missingLabels.length} permissions are missing`}</h2>
-        <p className="muted">Quicky can't use {missingLabels.join(' or ')}: {missingLabels.length === 1 ? 'it was' : 'they were'} switched off in the Facebook window.</p>
+        <h2>{missingLabels.length === 1 ? t('cf.missingOne') : t('cf.missingMany', { n: missingLabels.length })}</h2>
+        <p className="muted">{t('cf.missingWhy', { what: missingLabels.map((l) => t(`cf.perm.${l}`)).join(t('cf.or')) })}</p>
         <div className="cf-perms">
           {perms.map((p) => (
-            <div key={p.key}><span>{p.label}</span><b className={p.allowed ? 'ok' : 'no'}>{p.allowed ? 'Allowed' : 'Not allowed'}</b></div>
+            <div key={p.key}><span>{t(`cf.perm.${p.label}`)}</span><b className={p.allowed ? 'ok' : 'no'}>{p.allowed ? t('cf.allowed') : t('cf.notAllowed')}</b></div>
           ))}
         </div>
-        <button type="button" className="cf-primary fb" onClick={() => openFacebook({ rerequest: true })}>Allow it in Facebook</button>
+        <button type="button" className="cf-primary fb" onClick={() => openFacebook({ rerequest: true })}>{t('cf.allowFb')}</button>
         {canContinue && (
           <button type="button" className="cf-secondary" onClick={() => setScreen('pages')}>
-            Continue without {missingLabels.join(' and ')}
+            {t('cf.without', { what: missingLabels.map((l) => t(`cf.perm.${l}`)).join(t('cf.and')) })}
           </button>
         )}
       </Shell>
@@ -298,13 +301,13 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
 
   if (screen === 'pages') {
     return (
-      <Shell title="Choose your page" onClose={close}>
-        <div className="cf-titlerow"><h2>Choose your page</h2><span className="cf-badge">Access granted</span></div>
+      <Shell t={t} title={t('cf.choose')} onClose={close}>
+        <div className="cf-titlerow"><h2>{t('cf.choose')}</h2><span className="cf-badge">{t('cf.granted')}</span></div>
         <p className="muted">
-          {pending.userName ? `Logged in as ${pending.userName}. ` : ''}We found {pending.pages.length} page{pending.pages.length === 1 ? '' : 's'} you manage.
+          {pending.userName ? t('cf.loggedAs', { name: pending.userName }) : ''}{pending.pages.length === 1 ? t('cf.foundOne') : t('cf.foundMany', { n: pending.pages.length })}
         </p>
         {pending.pages.length > 4 && (
-          <input className="cf-search" type="search" placeholder="Search your pages" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="cf-search" type="search" placeholder={t('cf.searchPages')} value={search} onChange={(e) => setSearch(e.target.value)} />
         )}
         <div className="cf-pages" role="radiogroup">
           {shownPages.map((p) => {
@@ -315,21 +318,21 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
                   <input type="radio" name="page" checked={on} onChange={() => choosePage(p)} />
                   <span className="cf-avatar">{initials(p.name)}</span>
                   <span className="grow"><b>{p.name}</b>
-                    <small>{[p.category, p.followers != null && `${compact(p.followers)} followers`].filter(Boolean).join(' · ') || 'Facebook Page'}</small></span>
-                  {p.instagram ? <span className="cf-ig">Instagram @{p.instagram.username || 'linked'}</span> : <span className="cf-noig">No Instagram</span>}
+                    <small>{[p.category, p.followers != null && t('cf.followers', { n: compact(p.followers) })].filter(Boolean).join(' · ') || t('cf.fbPage')}</small></span>
+                  {p.instagram ? <span className="cf-ig">Instagram @{p.instagram.username || t('cf.linked')}</span> : <span className="cf-noig">{t('cf.noIg')}</span>}
                 </label>
                 {on && (
                   <div className="cf-opts">
                     <label><input type="checkbox" checked={opts.messenger} onChange={(e) => setOpts((o) => ({ ...o, messenger: e.target.checked }))} />
-                      <span className="badge messenger">Messenger</span> Page messages{p.messengerConnected ? ' · already connected (reconnect)' : ''}</label>
-                    <label className="disabled"><input type="checkbox" disabled checked={false} readOnly />
-                      <span className="badge comments">Comments</span> Replies on your posts <span className="soon">Coming soon</span></label>
+                      <span className="badge messenger">Messenger</span> {t('cf.pageMessages')}{p.messengerConnected ? t('cf.reconnectNote') : ''}</label>
+                    <label className="disabled"><input type="checkbox" disabled checked={opts.messenger && allowed('comments')} readOnly />
+                      <span className="badge comments">{t('cf.perm.Comments')}</span> {t('cf.comments')}{!allowed('comments') && <span className="soon">{t('cf.notAllowedFb')}</span>}</label>
                     {p.instagram && (
                       <label className={allowed('instagram') ? '' : 'disabled'}>
                         <input type="checkbox" disabled={!allowed('instagram')} checked={opts.instagram} onChange={(e) => setOpts((o) => ({ ...o, instagram: e.target.checked }))} />
-                        <span className="badge instagram">Instagram</span> @{p.instagram.username || 'linked account'} DMs
-                        {!allowed('instagram') && <span className="soon">Not allowed in Facebook</span>}
-                        {p.instagram.connected ? ' · already connected' : ''}
+                        <span className="badge instagram">Instagram</span> {t('cf.igDms', { name: p.instagram.username || t('cf.linkedAccount') })}
+                        {!allowed('instagram') && <span className="soon">{t('cf.notAllowedFb')}</span>}
+                        {p.instagram.connected ? t('cf.already') : ''}
                       </label>
                     )}
                   </div>
@@ -337,13 +340,13 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
               </div>
             );
           })}
-          {!shownPages.length && <p className="muted empty">No page matches "{search}".</p>}
+          {!shownPages.length && <p className="muted empty">{t('cf.noMatch', { q: search })}</p>}
         </div>
         {error && <p className="cf-error">{error}</p>}
         <button type="button" className="cf-primary" disabled={!page || (!opts.messenger && !opts.instagram)} onClick={connectPage}>
-          Connect {page?.name ?? 'page'}
+          {t('cf.connectPage', { name: page?.name ?? t('cf.page') })}
         </button>
-        <p className="muted small center">Have more than one brand? Connect other pages afterwards with "Add another page".</p>
+        <p className="muted small center">{t('cf.moreBrands')}</p>
       </Shell>
     );
   }
@@ -351,27 +354,27 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
   if (screen === 'setup') {
     const failed = Object.values(steps).includes('failed');
     return (
-      <Shell title="Setting up" onClose={close}>
-        <h2>Setting up {page?.name}</h2>
-        <p className="muted">Quicky is connecting your page and bringing in your recent chats.</p>
+      <Shell t={t} title={t('cf.settingUp')} onClose={close}>
+        <h2>{t('cf.settingUpH', { name: page?.name ?? '' })}</h2>
+        <p className="muted">{t('cf.settingUpP')}</p>
         <div className="cf-progress"><div className="cf-track"><span style={{ width: `${percent}%` }} /></div><b>{percent}%</b></div>
         <div className="cf-steps">
-          <Step state={steps.subscribe} title="Turning on messages" detail={steps.subscribe === 'done' ? 'Messages now reach Quicky' : steps.subscribe === 'failed' ? 'Facebook refused' : 'Subscribing to your page…'} />
+          <Step state={steps.subscribe} title={t('cf.sMessages')} detail={steps.subscribe === 'done' ? t('cf.sMessagesOk') : steps.subscribe === 'failed' ? t('cf.refused') : t('cf.subscribing')} />
           {steps.instagram !== 'skipped' && (
-            <Step state={steps.instagram} title={`Linking Instagram @${page?.instagram?.username ?? ''}`}
-              detail={steps.instagram === 'done' ? 'Done' : steps.instagram === 'failed' ? 'Not linked' : 'Next'} />
+            <Step state={steps.instagram} title={t('cf.sIg', { name: page?.instagram?.username ?? '' })}
+              detail={steps.instagram === 'done' ? t('cf.done') : steps.instagram === 'failed' ? t('cf.notLinked') : t('cf.next')} />
           )}
-          <Step state={steps.history} title="Reading your past chats"
-            detail={steps.history === 'done' ? `${importedCount} conversation${importedCount === 1 ? '' : 's'} brought in`
-              : steps.history === 'active' ? `${importedCount} so far…` : steps.history === 'skipped' ? 'Skipped: new messages still arrive' : 'Next'} />
+          <Step state={steps.history} title={t('cf.sHistory')}
+            detail={steps.history === 'done' ? t('cf.broughtIn', { n: importedCount })
+              : steps.history === 'active' ? t('cf.soFar', { n: importedCount }) : steps.history === 'skipped' ? t('cf.skipped') : t('cf.next')} />
         </div>
         {error && <p className="cf-error">{error}</p>}
         {failed && !result?.connected?.length
-          ? <button type="button" className="cf-primary" onClick={() => setScreen('pages')}>Back to pages</button>
+          ? <button type="button" className="cf-primary" onClick={() => setScreen('pages')}>{t('cf.backPages')}</button>
           : <button type="button" className="cf-secondary" disabled={!result} onClick={() => setScreen('done')}>
-            {stillImporting ? 'Continue setup while this finishes' : 'Continue'}
+            {stillImporting ? t('cf.continueWhile') : t('cf.continue')}
           </button>}
-        <p className="muted small center">Bringing in past chats can take a minute. You can keep going, it finishes in the background.</p>
+        <p className="muted small center">{t('cf.minute')}</p>
       </Shell>
     );
   }
@@ -379,26 +382,26 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
   if (screen === 'done') {
     const fbConnected = result?.connected?.length;
     return (
-      <Shell title="All set" onClose={close}>
-        <span className="cf-badge">Connected</span>
-        <h2>{fbConnected ? `${page?.name} is connected` : 'Your channels'}</h2>
-        <p className="muted">Messages from these channels now arrive in your Quicky inbox.{onboarding ? ' The AI only drafts replies until you go live.' : ''}</p>
+      <Shell t={t} title={t('cf.allSet')} onClose={close}>
+        <span className="cf-badge">{t('cf.connected')}</span>
+        <h2>{fbConnected ? t('cf.isConnected', { name: page?.name ?? '' }) : t('cf.yourChannels')}</h2>
+        <p className="muted">{t('cf.arrive')}{onboarding ? t('cf.aiOff') : ''}</p>
         <div className="cf-list">
-          {result?.steps?.messages && <Step state="done" title="Messenger" detail={`${page?.name} · page messages`} />}
-          {opts.instagram && result?.steps?.instagram && <Step state="done" title={`Instagram @${page?.instagram?.username ?? ''}`} detail="Direct messages" />}
+          {result?.steps?.messages && <Step state="done" title="Messenger" detail={t('cf.pageMsgsOf', { name: page?.name ?? '' })} />}
+          {opts.instagram && result?.steps?.instagram && <Step state="done" title={`Instagram @${page?.instagram?.username ?? ''}`} detail={t('cf.dms')} />}
           <div className="cf-step-row">
-            <Step state={waChannel ? 'done' : 'todo'} title="WhatsApp" detail={waChannel ? waChannel.name : 'Optional · use your existing number'} />
-            {!waChannel && <button type="button" className="ghost small-btn" disabled={waNotSetUp} onClick={() => { setError(''); setWa((w) => ({ ...w, from: 'done' })); setScreen('wa-number'); }}>Connect</button>}
+            <Step state={waChannel ? 'done' : 'todo'} title={t('cf.wa')} detail={waChannel ? waChannel.name : t('cf.waOptional')} />
+            {!waChannel && <button type="button" className="ghost small-btn" disabled={waNotSetUp} onClick={() => { setError(''); setWa((w) => ({ ...w, from: 'done' })); setScreen('wa-number'); }}>{t('cf.connect')}</button>}
           </div>
           {fbConnected && result?.importingIds?.length > 0 && (
-            <Step state={stillImporting ? 'active' : 'done'} title={stillImporting ? 'Bringing in your past chats' : 'Past chats brought in'}
-              detail={`${importedCount} conversation${importedCount === 1 ? '' : 's'}${stillImporting ? ' so far · keeps going in the background' : ''}`} />
+            <Step state={stillImporting ? 'active' : 'done'} title={stillImporting ? t('cf.bringing') : t('cf.brought')}
+              detail={stillImporting ? t('cf.soFarBg', { n: importedCount }) : t('cf.convs', { n: importedCount })} />
           )}
         </div>
         {result?.problems?.length > 0 && <p className="cf-error">{result.problems.join(' ')}</p>}
-        <button type="button" className="cf-primary" onClick={() => { close(); onContinueSetup?.(); }}>{onboarding ? 'Continue setup' : 'Done'}</button>
+        <button type="button" className="cf-primary" onClick={() => { close(); onContinueSetup?.(); }}>{onboarding ? t('cf.continueSetup') : t('cf.doneBtn')}</button>
         <div className="cf-two">
-          <button type="button" className="cf-secondary" disabled={fbNotSetUp} onClick={() => openFacebook()}>Add another page</button>
+          <button type="button" className="cf-secondary" disabled={fbNotSetUp} onClick={() => openFacebook()}>{t('cf.anotherPage')}</button>
         </div>
       </Shell>
     );
@@ -406,27 +409,27 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
 
   if (screen === 'wa-number') {
     return (
-      <Shell title="WhatsApp" onClose={close}>
-        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>Connect WhatsApp</h2><p className="muted">Use the number your customers already message.</p></div></div>
+      <Shell t={t} title={t('cf.wa')} onClose={close}>
+        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>{t('cf.waH')}</h2><p className="muted">{t('cf.waP')}</p></div></div>
         <Bar step={1} />
         <form onSubmit={startWhatsApp} className="cf-form">
-          <label className="field">WhatsApp number
+          <label className="field">{t('cf.waNumber')}
             <div className="cf-phone"><span>+880</span><input inputMode="tel" autoComplete="tel-national" value={wa.number} placeholder="1712-345678"
               onChange={(e) => setWa((w) => ({ ...w, number: e.target.value }))} required autoFocus /></div>
           </label>
           <div className="cf-choice">
             <label><input type="radio" checked={wa.mode === 'app'} onChange={() => setWa((w) => ({ ...w, mode: 'app' }))} />
-              <span><b>It's on the WhatsApp Business app</b><small>The app keeps working on your phone, and your chats can come along.</small></span></label>
+              <span><b>{t('cf.onApp')}</b><small>{t('cf.onAppHint')}</small></span></label>
             <label><input type="radio" checked={wa.mode === 'new'} onChange={() => setWa((w) => ({ ...w, mode: 'new' }))} />
-              <span><b>A new number</b><small>Not used on WhatsApp yet. Quicky becomes its only WhatsApp.</small></span></label>
+              <span><b>{t('cf.newNumber')}</b><small>{t('cf.newNumberHint')}</small></span></label>
           </div>
           <div className="cf-note">
-            <p>WhatsApp Business app numbers work. A personal WhatsApp number must be switched to WhatsApp Business first.</p>
-            <p>Next, Meta opens its own window and sends a 6-digit code to this number on WhatsApp (or shows a QR code in your WhatsApp Business app). Meta doesn't let other apps take that code, so you enter it there.</p>
+            <p>{t('cf.waNote1')}</p>
+            <p>{t('cf.waNote2')}</p>
           </div>
           {error && <p className="cf-error">{error}</p>}
-          <button type="submit" className="cf-primary wa" disabled={waNotSetUp}>Continue with Meta</button>
-          {waNotSetUp && <p className="muted small center">WhatsApp sign-up isn't set up on this server yet (META_WHATSAPP_CONFIG_ID).</p>}
+          <button type="submit" className="cf-primary wa" disabled={waNotSetUp}>{t('cf.continueMeta')}</button>
+          {waNotSetUp && <p className="muted small center">{t('cf.waNotSetUp')}</p>}
         </form>
       </Shell>
     );
@@ -435,18 +438,18 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
   if (screen === 'wa-wait') {
     const pretty = `+880 ${wa.number.replace(/\D/g, '').replace(/^880|^0/, '').replace(/^(\d{4})(\d+)/, '$1-$2')}`;
     return (
-      <Shell title="WhatsApp" onClose={close}>
-        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>Connect WhatsApp</h2><p className="muted">Use the number your customers already message.</p></div></div>
+      <Shell t={t} title={t('cf.wa')} onClose={close}>
+        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>{t('cf.waH')}</h2><p className="muted">{t('cf.waP')}</p></div></div>
         <Bar step={2} />
-        <p>Finish in Meta's window for <b>{pretty}</b>:</p>
+        <p>{t('cf.finishFor')} <b>{pretty}</b>:</p>
         <ol className="cf-ol">
-          <li>Log in with Facebook and choose (or create) your business</li>
-          <li>{wa.mode === 'app' ? 'Scan the QR code with your WhatsApp Business app' : 'Enter the 6-digit code Meta sends to this number on WhatsApp'}</li>
-          <li>Tap Finish. This window updates by itself.</li>
+          <li>{t('cf.wa1')}</li>
+          <li>{wa.mode === 'app' ? t('cf.wa2app') : t('cf.wa2new')}</li>
+          <li>{t('cf.wa3')}</li>
         </ol>
-        <p className="cf-waiting"><span className="spin" /> Waiting for Meta…</p>
-        <p className="muted small center">Closed it by mistake? Cancel here and start again.</p>
-        <button type="button" className="cf-secondary" onClick={() => setScreen('wa-number')}>Cancel</button>
+        <p className="cf-waiting"><span className="spin" /> {t('cf.waitMeta')}</p>
+        <p className="muted small center">{t('cf.closedMistake')}</p>
+        <button type="button" className="cf-secondary" onClick={() => setScreen('wa-number')}>{t('cf.cancel')}</button>
       </Shell>
     );
   }
@@ -454,14 +457,14 @@ export function ConnectFlow({ start, me, onClose, onContinueSetup, onboarding })
   if (screen === 'wa-done') {
     const r = wa.result;
     return (
-      <Shell title="WhatsApp" onClose={close}>
-        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>Connect WhatsApp</h2><p className="muted">Use the number your customers already message.</p></div></div>
+      <Shell t={t} title={t('cf.wa')} onClose={close}>
+        <div className="cf-wahead"><span className="t wa">WA</span><div><h2>{t('cf.waH')}</h2><p className="muted">{t('cf.waP')}</p></div></div>
         <Bar step={3} />
-        <p className="cf-success">✓ WhatsApp {r.displayNumber || r.connected[0]} connected</p>
-        <p className="muted">New WhatsApp messages now arrive in your Quicky inbox.{r.importing ? ' Your chats are being copied in: keep the WhatsApp Business app open on your phone until it finishes.' : ''}</p>
-        {r.pin && <p className="cf-note">Two-step verification PIN: <b>{r.pin}</b>. Write it down; Meta asks for it if the number is ever moved.</p>}
+        <p className="cf-success">✓ {t('cf.waConnected', { number: r.displayNumber || r.connected[0] })}</p>
+        <p className="muted">{t('cf.waArrive')}{r.importing ? t('cf.waCopying') : ''}</p>
+        {r.pin && <p className="cf-note">{t('cf.pin')} <b>{r.pin}</b>. {t('cf.pinNote')}</p>}
         {r.problems?.filter((p) => !/being copied/.test(p)).length > 0 && <p className="cf-error">{r.problems.filter((p) => !/being copied/.test(p)).join(' ')}</p>}
-        <button type="button" className="cf-primary" onClick={() => (wa.from === 'done' ? setScreen('done') : close())}>Done</button>
+        <button type="button" className="cf-primary" onClick={() => (wa.from === 'done' ? setScreen('done') : close())}>{t('cf.doneBtn')}</button>
       </Shell>
     );
   }
