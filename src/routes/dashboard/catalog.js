@@ -5,7 +5,8 @@ import { need } from '../../dashboard/permissions.js';
 import { audit, escapeRegex } from '../../dashboard/util.js';
 import { cleanProduct, missing, stockState, variantLabel, LOW_STOCK_AT } from '../../dashboard/catalog.js';
 import { ensureShopSlug, onPage, productPageUrl } from '../../dashboard/productPage.js';
-import { wooStoreUrl, fetchWooProducts, syncWooProducts } from '../../dashboard/woo.js';
+import { wooStoreUrl, fetchWooProducts, syncWooProducts, syncStoreProducts } from '../../dashboard/woo.js';
+import { shopifyDomain, validShopifyToken, fetchShopifyProducts } from '../../dashboard/shopify.js';
 import { encryptSecret, decryptSecret } from '../../secrets.js';
 import { parseCsv, productsFromRows, googleSheetCsvUrl } from '../../productImport.js';
 
@@ -166,7 +167,9 @@ export function catalogRoutes(db, config, { auth, fetchImpl = fetch }) {
   }
 
   // ONB-12 · WooCommerce: connect with a read-only REST API key, import, and sync again later.
-  const wooState = (w) => (w?.url ? { connected: true, url: w.url, keyEnd: w.key_end ?? '', lastSync: w.last_sync ?? null, last: w.last ?? null } : { connected: false });
+  // INT-01: automatic stock (on unless turned off) and sending approved orders to the store (off unless turned on).
+  const syncState = (s) => ({ autoStock: s.auto_stock !== false, pushOrders: s.push_orders === true, stockAt: s.stock_at ?? null, stockError: s.stock_error ?? '' });
+  const wooState = (w) => (w?.url ? { connected: true, url: w.url, keyEnd: w.key_end ?? '', lastSync: w.last_sync ?? null, last: w.last ?? null, ...syncState(w) } : { connected: false });
   const wooRun = async (req, store, key, secret) => {
     const { products, skipped, more } = await fetchWooProducts({ store, key, secret, fetchImpl });
     const { added, updated } = await syncWooProducts(db, req.user.workspace_id, products, { pickColour });
@@ -207,6 +210,74 @@ export function catalogRoutes(db, config, { auth, fetchImpl = fetch }) {
     const last = await wooRun(req, await wooStoreUrl(w.url), key, secret);
     const fresh = await db.workspaces.findById(req.user.workspace_id, { 'settings.woo': 1 }).lean();
     res.json({ ...wooState(fresh.settings.woo), last });
+  });
+
+  // INT-01 · Shopify: connect with a custom app's Admin API access token, import, and sync again later.
+  const shopifyState = (s) => (s?.domain ? { connected: true, url: s.domain, keyEnd: s.key_end ?? '', lastSync: s.last_sync ?? null, last: s.last ?? null, ...syncState(s) } : { connected: false });
+  const shopifyRun = async (req, domain, token) => {
+    const { products, skipped, more } = await fetchShopifyProducts({ domain, token, fetchImpl });
+    const { added, updated } = await syncStoreProducts(db, req.user.workspace_id, products, { pickColour, idKey: 'shopify_id' });
+    const last = { added, updated, skipped, more };
+    await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: { 'settings.shopify.last_sync': new Date(), 'settings.shopify.last': last } });
+    await audit(db, req.user, `Synced Shopify: ${added} added, ${updated} updated`, { where: 'Catalog' });
+    return last;
+  };
+
+  router.get('/catalog/shopify', auth, need(db, 'edit_products'), async (req, res) => {
+    const ws = await db.workspaces.findById(req.user.workspace_id, { 'settings.shopify': 1 }).lean();
+    res.json(shopifyState(ws?.settings?.shopify));
+  });
+
+  router.post('/catalog/shopify', auth, need(db, 'edit_products'), async (req, res) => {
+    const token = String(req.body?.token ?? '').trim();
+    if (!validShopifyToken(token)) throw new InboxError(400, 'The Admin API access token starts with shpat_');
+    if (config.isProduction && !config.tokenKey) throw new InboxError(503, "The server is missing TOKEN_ENCRYPTION_KEY, so the store token can't be stored safely yet");
+    const domain = shopifyDomain(req.body?.url);
+    const last = await shopifyRun(req, domain, token); // only saved once the store has answered
+    await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: {
+      'settings.shopify.domain': domain, 'settings.shopify.token': encryptSecret(token, config.tokenKey), 'settings.shopify.key_end': token.slice(-4),
+    } });
+    const ws = await db.workspaces.findById(req.user.workspace_id, { 'settings.shopify': 1 }).lean();
+    res.status(201).json({ ...shopifyState(ws.settings.shopify), last });
+  });
+
+  router.post('/catalog/shopify/sync', auth, need(db, 'edit_products'), async (req, res) => {
+    const ws = await db.workspaces.findById(req.user.workspace_id, { 'settings.shopify': 1 }).lean();
+    const s = ws?.settings?.shopify;
+    if (!s?.domain) throw new InboxError(400, 'Connect your Shopify store first');
+    let token = '';
+    try { token = decryptSecret(s.token, config.tokenKey); } catch { /* key changed on the server */ }
+    if (!token) throw new InboxError(400, 'The saved store token can no longer be read. Connect the store again');
+    const last = await shopifyRun(req, s.domain, token);
+    const fresh = await db.workspaces.findById(req.user.workspace_id, { 'settings.shopify': 1 }).lean();
+    res.json({ ...shopifyState(fresh.settings.shopify), last });
+  });
+
+  router.delete('/catalog/shopify', auth, need(db, 'edit_products'), async (req, res) => {
+    await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $unset: { 'settings.shopify': '' } });
+    await audit(db, req.user, 'Disconnected Shopify', { where: 'Catalog' });
+    res.json({ connected: false });
+  });
+
+  // INT-01: the two switches for a connected store.
+  router.patch('/catalog/store/:kind', auth, need(db, 'edit_products'), async (req, res) => {
+    const kind = req.params.kind;
+    if (!['woo', 'shopify'].includes(kind)) throw new InboxError(404, 'Unknown store');
+    const ws = await db.workspaces.findById(req.user.workspace_id, { [`settings.${kind}`]: 1 }).lean();
+    const s = ws?.settings?.[kind];
+    if (!(s?.url || s?.domain)) throw new InboxError(400, 'Connect the store first');
+    const set = {};
+    if (typeof req.body?.autoStock === 'boolean') set[`settings.${kind}.auto_stock`] = req.body.autoStock;
+    if (typeof req.body?.pushOrders === 'boolean') set[`settings.${kind}.push_orders`] = req.body.pushOrders;
+    if (!Object.keys(set).length) throw new InboxError(400, 'Nothing to change');
+    // Orders go to one store only.
+    if (req.body.pushOrders === true) set[`settings.${kind === 'woo' ? 'shopify' : 'woo'}.push_orders`] = false;
+    await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: set });
+    const name = kind === 'woo' ? 'WooCommerce' : 'Shopify';
+    if ('autoStock' in req.body) await audit(db, req.user, `${req.body.autoStock ? 'Turned on' : 'Turned off'} automatic stock from ${name}`, { where: 'Catalog' });
+    if ('pushOrders' in req.body) await audit(db, req.user, `${req.body.pushOrders ? 'Turned on' : 'Turned off'} sending orders to ${name}`, { where: 'Catalog' });
+    const fresh = await db.workspaces.findById(req.user.workspace_id, { [`settings.${kind}`]: 1 }).lean();
+    res.json(kind === 'woo' ? wooState(fresh.settings.woo) : shopifyState(fresh.settings.shopify));
   });
 
   router.delete('/catalog/woo', auth, need(db, 'edit_products'), async (req, res) => {

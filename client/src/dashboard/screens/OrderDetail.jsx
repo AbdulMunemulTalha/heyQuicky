@@ -103,6 +103,11 @@ export default function OrderDetail({ params }) {
         <div className="alert-bar alert-red"><Icon name="alert" size={16} /><div className="grow"><strong>{t('od.cancelAsked', { ago: t.agoLong(o.cancelRequestedAt) })}</strong> {t('od.cancelAskedSub')}</div></div>
       )}
 
+      {o.storePush?.status === 'failed' && (
+        <div className="alert-bar alert-yellow"><Icon name="alert" size={16} /><div className="grow"><strong>{t('od.storeFailed', { store: o.storePush.kind === 'shopify' ? 'Shopify' : 'WooCommerce' })}</strong> {o.storePush.error}</div></div>
+      )}
+      {o.storePush?.status === 'sent' && <p className="small muted">{t('od.storeSent', { store: o.storePush.kind === 'shopify' ? 'Shopify' : 'WooCommerce', name: o.storePush.name })}</p>}
+
       {o.changeRequest && (
         <div className="alert-bar alert-yellow od-change">
           <Icon name="alert" size={16} />

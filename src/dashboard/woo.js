@@ -125,16 +125,17 @@ export async function fetchWooProducts({ store, key, secret, fetchImpl = fetch }
   return { products, skipped, more: pages > MAX_PAGES };
 }
 
-// Adds new products and updates ones already imported (by WooCommerce id, else by the same name).
+// Adds new products and updates ones already imported (by the store's id, else by the same name).
 // The shop's own AI notes, visibility, size charts and upsells are never touched.
-export async function syncWooProducts(db, workspaceId, products, { pickColour = () => '' } = {}) {
-  const have = await db.products.find({ workspace_id: workspaceId }, { name: 1, woo_id: 1, variant_list: 1 }).lean();
-  const byWoo = new Map(have.filter((p) => p.woo_id).map((p) => [p.woo_id, p]));
+// idKey: 'woo_id' (WooCommerce) or 'shopify_id' (Shopify).
+export async function syncStoreProducts(db, workspaceId, products, { pickColour = () => '', idKey = 'woo_id' } = {}) {
+  const have = await db.products.find({ workspace_id: workspaceId }, { name: 1, [idKey]: 1, variant_list: 1 }).lean();
+  const byId = new Map(have.filter((p) => p[idKey]).map((p) => [p[idKey], p]));
   const byName = new Map(have.map((p) => [p.name.trim().toLowerCase(), p]));
   let added = 0;
   let updated = 0;
   for (const p of products) {
-    const match = byWoo.get(p.woo_id) ?? byName.get(p.name.toLowerCase());
+    const match = byId.get(p[idKey]) ?? byName.get(p.name.toLowerCase());
     if (match) {
       // Keep units held by open orders against the same SKU.
       const held = new Map((match.variant_list ?? []).map((v) => [v.sku, v.reserved ?? 0]));
@@ -148,4 +149,35 @@ export async function syncWooProducts(db, workspaceId, products, { pickColour = 
     }
   }
   return { added, updated };
+}
+export const syncWooProducts = (db, workspaceId, products, opts = {}) => syncStoreProducts(db, workspaceId, products, { ...opts, idKey: 'woo_id' });
+
+// INT-01 · Sends an approved order to the WooCommerce store (cash on delivery, processing). Needs a Read/Write key.
+// lines: [{ productId, variationId, title, qty, price }]
+export async function createWooOrder({ store, key, secret, order, lines, fetchImpl = fetch }) {
+  const who = { first_name: order.customer_name, address_1: order.address, city: order.district || order.thana || '', country: 'BD', phone: order.phone };
+  const body = {
+    payment_method: 'cod', payment_method_title: 'Cash on delivery', set_paid: false, status: 'processing',
+    billing: who, shipping: who,
+    line_items: lines.map((l) => (l.productId
+      ? { product_id: l.productId, ...(l.variationId ? { variation_id: l.variationId } : {}), quantity: l.qty }
+      : { name: l.title, quantity: l.qty, total: String(l.price * l.qty) })),
+    shipping_lines: order.delivery_charge ? [{ method_id: 'flat_rate', method_title: 'Delivery', total: String(order.delivery_charge) }] : [],
+    customer_note: order.note ?? '',
+    meta_data: [{ key: 'heyquicky_order', value: String(order.number ?? order._id) }],
+  };
+  let res;
+  try {
+    res = await fetchImpl(`${store}/wp-json/wc/v3/orders`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT),
+    });
+  } catch {
+    throw new InboxError(502, "We couldn't reach your store");
+  }
+  if (res.status === 401 || res.status === 403) throw new InboxError(400, 'WooCommerce refused to create the order. The key needs Read/Write access to send orders');
+  const r = await res.json().catch(() => null);
+  if (!res.ok || !r?.id) throw new InboxError(502, `Your store didn't create the order (${res.status}${r?.message ? `: ${r.message}` : ''})`);
+  return { id: String(r.id), name: `#${r.number ?? r.id}` };
 }

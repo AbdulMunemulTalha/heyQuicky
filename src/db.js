@@ -293,6 +293,8 @@ function defineModels(conn) {
     bill_token: { type: String, default: null, index: true },
     // INT-04: the shop's own reference for an order created through the API (makes retries safe).
     external_ref: { type: String, default: null, index: true },
+    // INT-01: the copy of this order in the shop's WooCommerce / Shopify store: { kind, status: sending|sent|failed, id, name, error, at }.
+    store_push: { type: Schema.Types.Mixed, default: null },
     // FUP-07: the personal offer (follow-up discount) this order used: { id, source, kind, value, min_order }.
     offer: { type: Schema.Types.Mixed, default: null },
     cancel_requested_at: { type: Date, default: null },
@@ -354,6 +356,8 @@ function defineModels(conn) {
     upsell_ids: { type: [Number], default: [] },
     // ONB-12: the product's id in the shop's WooCommerce store, so syncing again updates it.
     woo_id: { type: Number, default: null },
+    // INT-01: the product's id in the shop's Shopify store.
+    shopify_id: { type: Number, default: null },
     archived: { type: Boolean, default: false },
     sold_count: { type: Number, default: 0 },
     restock_waiting: { type: Number, default: 0 },

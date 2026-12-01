@@ -14,6 +14,7 @@ import { startSlaWatch } from './dashboard/team.js';
 import { remindCallbacks } from './dashboard/callbacks.js';
 import { remindSnoozed } from './dashboard/snooze.js';
 import { remindComments } from './dashboard/comments.js';
+import { autoSyncStores } from './dashboard/storeSync.js';
 
 const config = loadConfig();
 
@@ -48,6 +49,7 @@ startCourierSync(db, config, { emit: (ws, event, payload) => io.to(`workspace:${
 setInterval(() => remindCallbacks(db, notify).catch((err) => console.warn('callback reminders:', err.message)), 60_000).unref();
 setInterval(() => remindSnoozed(db, notify).catch((err) => console.warn('snooze reminders:', err.message)), 60_000).unref();
 setInterval(() => remindComments(db, config).catch((err) => console.warn('comment reminders:', err.message)), 10 * 60_000).unref();
+setInterval(() => autoSyncStores(db, config).catch((err) => console.warn('store stock sync:', err.message)), 5 * 60_000).unref();
 // A day after delivery the customer is asked for a rating (CRR-06), checked every 30 minutes.
 setInterval(() => deliveryUpdates.sendDueReviews().catch((err) => console.warn('review requests:', err.message)), 30 * 60_000).unref();
 

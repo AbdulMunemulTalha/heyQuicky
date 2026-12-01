@@ -7,14 +7,14 @@ import WooDialog from './WooDialog.jsx';
 import './catalog.css';
 import './integrations.css';
 
-// The cards in the frame. The Conversions API, the website widget and WooCommerce import are built; the rest come later.
+// The cards in the frame. Google Analytics and Google Sheets come later; the rest are built.
 const GROUPS = [
   ['ads', [['capi', 'CA', '#1877f2'], ['ga', 'GA', '#e37400']]],
   ['website', [['widget', 'W', '#2b4bff'], ['shoplink', 'SL', '#111']]],
   ['stores', [['woo', 'Wo', '#7f54b3'], ['shopify', 'Sh', '#5e8e3e'], ['sheets', 'GS', '#188038']]],
   ['tools', [['extension', 'Ch', '#333'], ['webhooks', '{ }', '#6d28d9']]],
 ];
-const BUILT = ['capi', 'widget', 'woo', 'shoplink', 'webhooks', 'extension'];
+const BUILT = ['capi', 'widget', 'woo', 'shopify', 'shoplink', 'webhooks', 'extension'];
 const EVENT_ORDER = ['purchase', 'lead', 'add_to_cart', 'delivered'];
 
 // Phase 2 · Integrations (ANL-09, INT-02), frame "Integrations".
@@ -33,11 +33,12 @@ export default function Integrations({ query }) {
     if (k === 'webhooks') return d.webhooks?.endpoints.length || d.webhooks?.keys.length ? ['green', t('in.connected')] : ['gray', t('in.notSetUp')];
     if (k === 'shoplink') return d.shopLink?.products ? ['green', t('in.live')] : ['gray', t('in.notSetUp')];
     if (k === 'woo') return d.woo?.connected ? ['green', t('in.connected')] : ['gray', t('in.notConnected')];
+    if (k === 'shopify') return d.shopify?.connected ? ['green', t('in.connected')] : ['gray', t('in.notConnected')];
     if (k === 'extension') return d.extension?.connected ? ['green', t('in.connected')] : ['gray', t('in.notConnected')];
     return ['blue', t('in.comingLater')];
   };
   return (
-    <div className={`integrations${open && open !== 'woo' ? ' with-panel' : ''}`}>
+    <div className={`integrations${open && open !== 'woo' && open !== 'shopify' ? ' with-panel' : ''}`}>
       <div className="in-main">
         <button type="button" className="in-back" onClick={() => navigate('/settings')}>← {t('nav.settings')}</button>
         <header className="page-head"><div><h1>{t('in.title')}</h1><p className="page-sub">{t('in.sub')}</p></div></header>
@@ -65,7 +66,7 @@ export default function Integrations({ query }) {
       {open === 'webhooks' && <WebhooksPanel t={t} d={d} onChange={(w) => setD((x) => ({ ...x, webhooks: w }))} reload={load} onClose={() => setQuery({ open: null })} />}
       {open === 'shoplink' && <ShopLinkPanel t={t} d={d} onClose={() => setQuery({ open: null })} />}
       {open === 'extension' && <ExtensionPanel t={t} reload={load} onClose={() => setQuery({ open: null })} />}
-      {open === 'woo' && <WooDialog t={t} onClose={() => { setQuery({ open: null }); load(); }} onDone={load} />}
+      {(open === 'woo' || open === 'shopify') && <WooDialog key={open} kind={open} t={t} onClose={() => { setQuery({ open: null }); load(); }} onDone={load} />}
     </div>
   );
 }

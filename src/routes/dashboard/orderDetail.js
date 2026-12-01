@@ -245,6 +245,7 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
       check: check && { delivered: check.delivered, returned: check.returned, total: check.total, rate: check.rate, sample: check.source === 'sample' }, risk,
       changeRequest: order.change_request?.status === 'open' ? order.change_request : null,
       courier: order.courier, consignmentId: order.consignment_id,
+      storePush: order.store_push && { kind: order.store_push.kind, status: order.store_push.status, name: order.store_push.name ?? '', error: order.store_push.error ?? '' },
       tracking: consignment && { courier: String(consignment.courier).toLowerCase(), id: consignment.consignment_id, status: consignment.status, events: consignment.events ?? [], at: consignment.created_at },
       couriers: couriers.map((c) => ({ key: c.courier, name: COURIERS[c.courier]?.name ?? c.courier, rate: rate.get(c.courier) ?? rate.get(COURIERS[c.courier]?.name) ?? null, autoBook: c.auto_book })),
       events: events.map((e) => ({ id: e._id, type: e.type, text: e.text, from: e.from, to: e.to, by: e.by, who: e.user_id ? users.get(e.user_id) ?? '' : e.by === 'ai' ? 'AI' : e.by === 'courier' ? 'Courier' : '', at: e.created_at })),

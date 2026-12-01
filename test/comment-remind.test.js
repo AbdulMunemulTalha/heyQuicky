@@ -33,5 +33,5 @@ test('CMT-03: one reminder under the comment when the commenter hasn\'t replied 
   assert.equal((await db.comments.findById(answered).lean()).remind_skipped, 'replied');
 
   assert.equal(await remindComments(db, config, { now, fetchImpl }), 0, 'never twice');
-  assert.doesNotMatch(REMIND_TEXT, /—/);
+  assert.ok(!REMIND_TEXT.includes(String.fromCharCode(0x2014)), 'no long dash');
 });

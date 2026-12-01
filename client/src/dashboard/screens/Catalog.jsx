@@ -40,7 +40,8 @@ export default function Catalog() {
       <PageHead title={t('nav.catalog')} sub={t('cat.sub')} actions={edit && (
         <>
           <Button onClick={() => setImporting(true)}>{t('cat.import')}</Button>
-          <Button onClick={() => setWoo(true)}>{t('cat.woo')}</Button>
+          <Button onClick={() => setWoo('woo')}>{t('cat.woo')}</Button>
+          <Button onClick={() => setWoo('shopify')}>{t('cat.shopify')}</Button>
           {d?.shopUrl && <Button onClick={() => navigator.clipboard?.writeText(d.shopUrl).then(() => toast(t('sl.copied'), 'green'))} title={d.shopUrl}>{t('sl.copy')}</Button>}
           <Button variant="primary" onClick={() => navigate('/catalog/new')}>+ {t('cat.add')}</Button>
         </>
@@ -82,7 +83,7 @@ export default function Catalog() {
           <ul className="cat-grid">{d.products.map((p) => <ProductCard key={p.id} t={t} p={p} />)}</ul>
         )}
       {importing && <ImportDialog t={t} onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); }} />}
-      {woo && <WooDialog t={t} onClose={() => setWoo(false)} onDone={load} />}
+      {woo && <WooDialog key={woo} kind={woo} t={t} onClose={() => setWoo(false)} onDone={load} />}
     </div>
   );
 }

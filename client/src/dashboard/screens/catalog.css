@@ -90,3 +90,5 @@
 #dash label.field > span { font-size: 12.5px; font-weight: 600; color: var(--text); }
 #dash .woo-state p { margin: 0 0 6px; }
 #dash .input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+#dash .store-switch { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--border); }
+#dash .store-switch p { margin: 2px 0 0; }
