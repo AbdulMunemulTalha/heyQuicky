@@ -12,6 +12,7 @@ import { startContentPublisher } from './dashboard/content.js';
 import { startPageSubscriptions } from './dashboard/pageSubscriptions.js';
 import { startSlaWatch } from './dashboard/team.js';
 import { remindCallbacks } from './dashboard/callbacks.js';
+import { remindSnoozed } from './dashboard/snooze.js';
 
 const config = loadConfig();
 
@@ -44,6 +45,7 @@ startSlaWatch(db, notify);
 startCourierSync(db, config, { emit: (ws, event, payload) => io.to(`workspace:${ws}`).emit(event, payload), notify });
 // Scheduled callbacks remind their owner when it's time to call (FUP-04).
 setInterval(() => remindCallbacks(db, notify).catch((err) => console.warn('callback reminders:', err.message)), 60_000).unref();
+setInterval(() => remindSnoozed(db, notify).catch((err) => console.warn('snooze reminders:', err.message)), 60_000).unref();
 // A day after delivery the customer is asked for a rating (CRR-06), checked every 30 minutes.
 setInterval(() => deliveryUpdates.sendDueReviews().catch((err) => console.warn('review requests:', err.message)), 30 * 60_000).unref();
 

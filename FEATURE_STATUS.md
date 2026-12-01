@@ -22,7 +22,7 @@ Phase 1 progress: foundations, shell, log-in, 01 Overview, 02 Inbox (+ 15, 22, 2
 | INB-01 | Done, Messenger, Instagram, WhatsApp (and website chat channel type) in one list; reply from the dashboard | /app/inbox |
 | INB-02 | Done, Waiting / Unread / Open / Done (+ Spam) tabs with live counts, per channel and Mine/Everyone | /app/inbox |
 | INB-03 | Done, one-tap Done; the chat reopens by itself when the customer writes, with a "Back from Done" tag and a Reopened banner | /app/inbox?tab=done |
-| INB-04 | Partial, Later / snooze picker (1 h, tonight, tomorrow, next week, custom, note); snoozed chats leave the lists and come back at the time or when the customer writes. Missing: the reminder notification at wake-up | /app/inbox |
+| INB-04 | Done, Later / snooze picker (1 h, tonight, tomorrow, next week, custom, note); snoozed chats leave the lists and come back at the time or when the customer writes. When the time comes, the person who snoozed it (or the assignee) gets a reminder in the app and on their phone with their note and a link, once per snooze | /app/inbox |
 | INB-05 | Done, ⌘K, Ctrl+K or "/" opens universal search (frame 23): chats by name or words inside any message, orders by #number, name or phone (Bangla digits, +880), customers, products; All / Chats / Orders / Customers / Products filters; agents only see their own and unassigned chats, phones masked without permission | overlay |
 | INB-06 | Done, channel chips with counts, Mine/Everyone, select, bulk Done / Reopen / Assign / Tag / Not spam, Tidy up, Mark all read | /app/inbox |
 | INB-07 | Done, AI/person badge, who replied last, waiting timer, ACT NOW, needs-a-person, auto tags (Back from Done, customer tags) | /app/inbox |

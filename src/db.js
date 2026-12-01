@@ -203,6 +203,9 @@ function defineModels(conn) {
     customer_id: { type: Number, default: null, index: true },
     snooze_until: { type: Date, default: null },
     snooze_note: { type: String, default: '' },
+    // Who snoozed it, and when the wake-up reminder went out (INB-04).
+    snoozed_by: { type: Number, default: null },
+    snooze_reminded_at: { type: Date, default: null },
     spam: { type: Boolean, default: false },
     spam_reason: { type: String, default: '' },
     reopened_at: { type: Date, default: null },

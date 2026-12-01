@@ -314,7 +314,7 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
     const conv = await load(req, idOf(req));
     const until = req.body?.until === null ? null : new Date(req.body?.until);
     if (until && (Number.isNaN(until.getTime()) || until <= new Date())) throw new InboxError(400, 'Pick a time in the future');
-    await db.conversations.updateOne({ _id: conv._id }, { $set: { snooze_until: until, snooze_note: String(req.body?.note ?? '').slice(0, 300), snoozed_by: req.user.id } });
+    await db.conversations.updateOne({ _id: conv._id }, { $set: { snooze_until: until, snooze_note: String(req.body?.note ?? '').slice(0, 300), snoozed_by: req.user.id, snooze_reminded_at: null } });
     res.json(await publish(conv._id));
   });
 
