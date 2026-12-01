@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { PLATFORM_LABEL } from '../format.js';
-import { ErrorText, ImportStatus, useConnect, useSocketEvent } from './common.jsx';
+import { ErrorText, useConnect, useSocketEvent } from './common.jsx';
 import { Actions, Chips, Soon, StepHead, Toggle, useSubmit } from './onboarding/parts.jsx';
+import { setOnboardingLang, useObT } from './onboarding/lang.js';
 
 // The five onboarding steps. Step 1 is the sign-up form (signed out); the other four are
 // saved as the workspace's onboardingStep. Products, courier & payments, team and the practice
 // chat were taken out to make sign-up quicker; they live on in onboarding/parkedSteps.jsx.
+// UX-01: every word goes through t() (keys "ob.*" in the dashboard's string files), in Bangla or English.
 export const STEPS = [
   { key: 'account', label: 'Create your account', min: 1 },
   { key: 'channels', label: 'Connect channels', min: 1 },
@@ -26,27 +28,30 @@ export const stepIndex = (key) => KEYS.indexOf(currentStep(key));
 
 // Sidebar, step header and the page frame every step shares.
 export function OnboardingShell({ current, onGo, onSaveExit, onSignOut, support, children }) {
+  const t = useObT();
   const signingUp = current === 'account';
   const index = KEYS.indexOf(current);
   const minutesLeft = STEPS.slice(index).reduce((sum, s) => sum + s.min, 0);
+  const total = STEPS.length;
   return (
-    <div className="onb">
+    <div className="onb" lang={t.lang}>
       <aside className="onb-side">
         <a href="/" className="brand-link brand"><img src="/brand/quicky-color.svg" alt="Quicky" height="36" /></a>
         <div className="onb-progress">
-          <div className="row"><span>Setup</span><span>{index} of {STEPS.length} done</span></div>
-          <div className="bar"><span style={{ width: `${(index / STEPS.length) * 100}%` }} /></div>
+          <div className="row"><span>{t('ob.setup')}</span><span>{t('ob.doneOf', { n: index, total })}</span></div>
+          <div className="bar"><span style={{ width: `${(index / total) * 100}%` }} /></div>
         </div>
         <ol className="onb-nav">
           {STEPS.map((s, i) => {
             const state = i < index ? 'done' : i === index ? 'current' : 'todo';
+            const label = t(`ob.step.${s.key}`);
             // Finished steps can be opened again to change them.
             const clickable = onGo && !signingUp && i < index;
             return (
               <li key={s.key} className={state}>
-                <button type="button" disabled={!clickable} aria-label={`${s.label}: ${state === 'done' ? 'done' : state === 'current' ? 'current step' : 'to do'}`} onClick={() => clickable && onGo(s.key)}>
-                  <span className="dot">{state === 'done' ? '✓' : i + 1}</span>
-                  <span className="txt"><b>{s.label}</b><small>{state === 'done' ? 'Done' : `${s.min} min`}</small></span>
+                <button type="button" disabled={!clickable} aria-label={`${label}: ${t(`ob.state.${state}`)}`} onClick={() => clickable && onGo(s.key)}>
+                  <span className="dot">{state === 'done' ? '✓' : t.digits(i + 1)}</span>
+                  <span className="txt"><b>{label}</b><small>{state === 'done' ? t('ob.done') : t('ob.min', { n: s.min })}</small></span>
                 </button>
               </li>
             );
@@ -54,17 +59,22 @@ export function OnboardingShell({ current, onGo, onSaveExit, onSignOut, support,
         </ol>
         {support?.email && (
           <div className="onb-help">
-            <b>Stuck? We'll set it up for you.</b>
-            <span>Free setup and moving over from any other tool. Write to us and a real person gets back to you.</span>
-            <a className="btn-ghost" href={`mailto:${support.email}?subject=${encodeURIComponent('Help me set up HeyQuicky')}`}>Email us</a>
+            <b>{t('ob.stuck')}</b>
+            <span>{t('ob.stuckSub')}</span>
+            <a className="btn-ghost" href={`mailto:${support.email}?subject=${encodeURIComponent('Help me set up HeyQuicky')}`}>{t('ob.emailUs')}</a>
           </div>
         )}
-        <p className="onb-saved">Progress saves automatically{onSignOut && <> · <button type="button" className="link" onClick={onSignOut}>Sign out</button></>}</p>
+        <p className="onb-saved">{t('ob.autosave')}{onSignOut && <> · <button type="button" className="link" onClick={onSignOut}>{t('ob.signOut')}</button></>}</p>
       </aside>
       <main className="onb-main">
         <div className="onb-top">
-          <span>{index === STEPS.length - 1 ? 'Last step' : `Step ${index + 1} of ${STEPS.length} · about ${minutesLeft} min left`}</span>
-          {onSaveExit && <button type="button" className="ghost small-btn" onClick={onSaveExit}>Save &amp; exit</button>}
+          <span>{index === total - 1 ? t('ob.lastStep') : t('ob.stepOf', { n: index + 1, total, min: minutesLeft })}</span>
+          <span className="onb-top-actions">
+            <button type="button" className="ghost small-btn" lang={t.lang === 'bn' ? 'en' : 'bn'} onClick={() => setOnboardingLang(t.lang === 'bn' ? 'en' : 'bn')}>
+              {t.lang === 'bn' ? 'English' : 'বাংলা'}
+            </button>
+            {onSaveExit && <button type="button" className="ghost small-btn" onClick={onSaveExit}>{t('ob.saveExit')}</button>}
+          </span>
         </div>
         <div className="onb-body">{children}</div>
       </main>
@@ -75,9 +85,9 @@ export function OnboardingShell({ current, onGo, onSaveExit, onSignOut, support,
 // ---------- Step 1: account (signed out) ----------
 
 const SURVEY = [
-  ['messages_per_day', 'Messages a day across all pages', [['under_50', 'Under 50'], ['50_200', '50–200'], ['200_1000', '200–1,000'], ['1000_plus', '1,000+']]],
-  ['team_size', 'Who answers messages now?', [['just_me', 'Just me'], ['1_2', '1–2 people'], ['3_plus', '3+ people']]],
-  ['ad_spend', 'Monthly Facebook ad spend', [['none', 'None'], ['under_20k', 'Under ৳20k'], ['20k_1lakh', '৳20k–1 lakh'], ['1lakh_plus', '1 lakh+']]],
+  ['messages_per_day', ['under_50', '50_200', '200_1000', '1000_plus']],
+  ['team_size', ['just_me', '1_2', '3_plus']],
+  ['ad_spend', ['none', 'under_20k', '20k_1lakh', '1lakh_plus']],
 ];
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -122,6 +132,7 @@ function useLeadAutosave() {
 
 // Step 1. Signed out it creates the account; signed in it edits the details given at sign-up.
 function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
+  const t = useObT();
   const [survey, setSurvey] = useState({ ...DEFAULT_SURVEY, ...(initial?.survey ?? {}) });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -149,53 +160,51 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
     <div className="onb-split">
       <form ref={formRef} className="onb-card" onSubmit={submit} onInput={() => onValues?.(values())}>
         <div className="grid2">
-          <label className="field">Your name<input name="name" required autoComplete="name" maxLength={80} defaultValue={initial?.name} /></label>
-          <label className="field">Shop or page name<input name="businessName" required autoComplete="organization" maxLength={100} defaultValue={initial?.businessName} /></label>
-          <label className="field">Email<input name="email" type="email" required autoComplete="email" placeholder="you@shop.com" defaultValue={initial?.email} /></label>
-          <label className="field">Mobile<input name="phone" inputMode="tel" autoComplete="tel" placeholder="01XXX-XXXXXX" defaultValue={initial?.phone} />
-            <small className="muted">If you get stuck, we'll call you on this number.</small></label>
+          <label className="field">{t('ob.name')}<input name="name" required autoComplete="name" maxLength={80} defaultValue={initial?.name} /></label>
+          <label className="field">{t('ob.business')}<input name="businessName" required autoComplete="organization" maxLength={100} defaultValue={initial?.businessName} /></label>
+          <label className="field">{t('ob.email')}<input name="email" type="email" required autoComplete="email" placeholder="you@shop.com" defaultValue={initial?.email} /></label>
+          <label className="field">{t('ob.mobile')}<input name="phone" inputMode="tel" autoComplete="tel" placeholder="01XXX-XXXXXX" defaultValue={initial?.phone} />
+            <small className="muted">{t('ob.mobileHint')}</small></label>
           {!signedIn && (
-            <label className="field wide">Password<input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></label>
+            <label className="field wide">{t('ob.password')}<input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder={t('ob.passwordHint')} /></label>
           )}
         </div>
-        {SURVEY.map(([key, label, options]) => (
+        {SURVEY.map(([key, options]) => (
           <div className="field" key={key}>
-            <span>{label}</span>
-            <Chips options={options} value={survey[key]} onChange={(v) => pickSurvey(key, v)} />
+            <span>{t(`ob.sv.${key}`)}</span>
+            <Chips options={options.map((o) => [o, t(`ob.sv.${key}.${o}`)])} value={survey[key]} onChange={(v) => pickSurvey(key, v)} />
           </div>
         ))}
         {!signedIn && (
-          <p className="muted small">We save these details as you type so our team can help you finish setting up.
-            By continuing you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
+          <p className="muted small">{t('ob.leadNote')} {t('ob.agree')} <a href="/terms" target="_blank" rel="noreferrer">{t('ob.terms')}</a> {t('ob.and')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.privacy')}</a>{t('ob.agreeEnd')}</p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="onb-actions">
-          {!signedIn && <span className="muted">Already have an account? <button type="button" className="link" onClick={onLogin}>Log in</button></span>}
+          {!signedIn && <span className="muted">{t('ob.haveAccount')} <button type="button" className="link" onClick={onLogin}>{t('ob.logIn')}</button></span>}
           <span className="spacer" />
-          <button type="submit" className="primary" disabled={busy}>{busy ? 'Saving…' : signedIn ? 'Save & continue' : 'Create account'}</button>
+          <button type="submit" className="primary" disabled={busy}>{busy ? t('ob.saving') : signedIn ? t('ob.saveContinue') : t('ob.createAccount')}</button>
         </div>
       </form>
       <aside className="onb-dark">
-        <h3>Live in about 6 minutes</h3>
+        <h3>{t('ob.live6')}</h3>
         <ol>
-          <li>Connect your page with Facebook's official login</li>
-          <li>Tell us what you sell and how you deliver</li>
-          <li>Give your AI assistant a name and a voice</li>
-          <li>Go live when you're happy</li>
+          <li>{t('ob.live6.1')}</li>
+          <li>{t('ob.live6.2')}</li>
+          <li>{t('ob.live6.3')}</li>
+          <li>{t('ob.live6.4')}</li>
         </ol>
-        <p>No card needed. Nothing reaches your customers until you go live.</p>
+        <p>{t('ob.noCard')}</p>
       </aside>
     </div>
   );
 }
 
 export function SignupStep({ onSubmit, onLogin, support }) {
+  const t = useObT();
   const autosave = useLeadAutosave();
   return (
     <OnboardingShell current="account" support={support}>
-      <StepHead title="Start free, no card needed">
-        Tell us a little about your shop. It takes a minute, and you can test everything before a single customer sees it.
-      </StepHead>
+      <StepHead title={t('ob.signupTitle')}>{t('ob.signupSub')}</StepHead>
       <AccountForm onLogin={onLogin} onValues={autosave}
         onSubmit={(v) => onSubmit({ ...v, leadId: leadId() }).then(() => localStorage.removeItem('quicky:lead-id'))} />
     </OnboardingShell>
@@ -204,12 +213,13 @@ export function SignupStep({ onSubmit, onLogin, support }) {
 
 // Signed in, back on step 1: the details from sign-up, editable (the password is changed elsewhere).
 function AccountStep({ save, setWorkspaceName }) {
+  const t = useObT();
   const [initial, setInitial] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api('/account').then(setInitial).catch((err) => setError(err.message)); }, []);
   return (
     <>
-      <StepHead title="Your account">Check your details. Changes are saved when you continue.</StepHead>
+      <StepHead title={t('ob.accountTitle')}>{t('ob.accountSub')}</StepHead>
       {initial ? (
         <AccountForm initial={initial} signedIn onSubmit={async (v) => {
           const { name, businessName, email, phone, survey } = v;
@@ -271,13 +281,18 @@ export function Onboarding({ me, setWorkspace, onFinish, onSaveExit, onSignOut }
 
 // ---------- Step 1: channels ----------
 
-const CHANNEL_HINT = {
-  messenger: 'Private messages to your Facebook page',
-  instagram: 'Instagram direct messages',
-  whatsapp: 'Your WhatsApp Business number',
-};
+// Past chats being brought in from the page (the same states as Settings, in the onboarding's language).
+function ImportLine({ c, t }) {
+  const n = c.conversationCount ?? 0;
+  const s = c.importStatus;
+  const text = s === 'running' ? t('ob.imp.running', { n }) : s === 'done' ? t('ob.imp.done', { n }) : s === 'failed' ? t('ob.imp.failed', { e: c.importError ?? '' })
+    : s === 'declined' ? t('ob.imp.declined') : n ? t('ob.imp.count', { n }) : '';
+  if (!text) return null;
+  return <div className="small"><span className={s === 'done' ? 'ok-text' : s === 'failed' ? 'warn' : 'muted'}>{text}</span></div>;
+}
 
 function ChannelsStep({ me, data, go, back }) {
+  const t = useObT();
   const { result, showResult, open } = useConnect();
   const channels = data.channels ?? [];
   const { facebook, whatsapp } = me.connect;
@@ -304,58 +319,56 @@ function ChannelsStep({ me, data, go, back }) {
 
   return (
     <>
-      <StepHead title="Connect your page and channels">
-        Use Facebook's official login: we never see your password and never post without asking. Then pick which channels the AI should answer. You can change this any time.
-      </StepHead>
+      <StepHead title={t('ob.chTitle')}>{t('ob.chSub')}</StepHead>
       <div className="channel-tiles">
         {[
-          ['messenger', 'fb', 'f', 'Facebook Page', 'Messenger messages', 'facebook', facebook],
-          ['instagram', 'instagram', 'IG', 'Instagram', 'Linked to your page, no extra login', 'instagram', facebook],
-          ['whatsapp', 'wa', 'WA', 'WhatsApp', 'Your existing business number', 'whatsapp', whatsapp],
-        ].map(([platform, ico, letter, title, hint, kind, ready]) => {
+          ['messenger', 'fb', 'f', 'Facebook Page', 'facebook', facebook],
+          ['instagram', 'instagram', 'IG', 'Instagram', 'instagram', facebook],
+          ['whatsapp', 'wa', 'WA', 'WhatsApp', 'whatsapp', whatsapp],
+        ].map(([platform, ico, letter, title, kind, ready]) => {
           const count = channels.filter((c) => c.platform === platform).length;
           return (
             <button type="button" key={platform} className={`channel-tile${count ? ' connected' : ''}`} onClick={() => open(kind)}>
               <span className={`ch-ico ${ico}`}>{letter}</span>
               <b>{title}</b>
-              <small>{hint}</small>
-              {count ? <span className="tile-state ok">Connected{count > 1 ? ` · ${count}` : ''}</span>
-                : ready ? <span className="tile-state">Connect →</span> : <Soon>Not set up on this server</Soon>}
+              <small>{t(`ob.tile.${platform}`)}</small>
+              {count ? <span className="tile-state ok">{t('ob.connected')}{count > 1 ? ` · ${t.digits(count)}` : ''}</span>
+                : ready ? <span className="tile-state">{t('ob.connect')} →</span> : <Soon>{t('ob.notOnServer')}</Soon>}
             </button>
           );
         })}
       </div>
       <div className="onb-card">
         <details className="manual-connect">
-          <summary className="muted small">Have a WhatsApp phone number ID and access token? Connect manually</summary>
+          <summary className="muted small">{t('ob.manualWa')}</summary>
           <form className="inline-form" onSubmit={manualWhatsApp}>
-            <input name="name" placeholder="Name, e.g. Shop WhatsApp" required />
-            <input name="externalId" placeholder="Phone number ID" required inputMode="numeric" />
-            <input name="accessToken" placeholder="Access token" required />
-            <button>Connect</button>
+            <input name="name" placeholder={t('ob.manualName')} required />
+            <input name="externalId" placeholder={t('ob.manualId')} required inputMode="numeric" />
+            <input name="accessToken" placeholder={t('ob.manualToken')} required />
+            <button>{t('ob.connectBtn')}</button>
           </form>
         </details>
       </div>
       {result && <p className="notice rounded">{result}</p>}
 
-      <h3 className="onb-sub">Pick what Quicky should answer</h3>
+      <h3 className="onb-sub">{t('ob.pickAnswer')}</h3>
       <div className="onb-card list">
         {channels.map((c) => (
           <div className="connect-row" key={c.id}>
             <span className={`ch-ico ${c.platform}`}>{c.platform === 'messenger' ? 'FB' : c.platform === 'instagram' ? 'IG' : 'WA'}</span>
             <div className="grow">
               <b>{PLATFORM_LABEL[c.platform]} · {c.name}</b>
-              <small>{CHANNEL_HINT[c.platform]}{c.needsReconnect ? ' · access expired, connect again' : ''}</small>
-              <ImportStatus channel={c} />
+              <small>{t(`ob.hint.${c.platform}`)}{c.needsReconnect ? ` · ${t('ob.expired')}` : ''}</small>
+              <ImportLine c={c} t={t} />
             </div>
             <button type="button" className={`pill-toggle${c.aiEnabled ? ' on' : ''}`} aria-pressed={c.aiEnabled} onClick={() => setAi(c, !c.aiEnabled)}>
-              {c.aiEnabled ? 'AI will answer' : 'Off'}
+              {c.aiEnabled ? t('ob.aiWill') : t('ob.off')}
             </button>
           </div>
         ))}
-        {data.channels && !channels.length && <p className="muted empty">Nothing connected yet. You can also do this later from Settings.</p>}
+        {data.channels && !channels.length && <p className="muted empty">{t('ob.nothingYet')}</p>}
       </div>
-      {!channels.length && <p className="muted small right">Connect at least one channel to continue.</p>}
+      {!channels.length && <p className="muted small right">{t('ob.needOne')}</p>}
       <Actions onBack={back} onNext={() => go('business')} disabled={!channels.length} />
     </>
   );
@@ -364,34 +377,37 @@ function ChannelsStep({ me, data, go, back }) {
 // ---------- Step 2: business & delivery ----------
 
 const CATEGORIES = [
-  ['clothing', 'Clothing', 'Products'], ['cosmetics', 'Cosmetics', 'Products'], ['electronics', 'Electronics', 'Products'],
-  ['mobile_accessories', 'Mobile accessories', 'Products'], ['jewellery', 'Jewellery', 'Products'], ['shoes', 'Shoes', 'Products'],
-  ['grocery', 'Grocery', 'Products'], ['food', 'Food & bakery', 'Products'], ['salon', 'Salon & parlour', 'Services'],
-  ['clinic', 'Clinic', 'Services'], ['coaching', 'Coaching', 'Services'], ['other', 'Something else', 'Custom'],
+  ['clothing', 'products'], ['cosmetics', 'products'], ['electronics', 'products'],
+  ['mobile_accessories', 'products'], ['jewellery', 'products'], ['shoes', 'products'],
+  ['grocery', 'products'], ['food', 'products'], ['salon', 'services'],
+  ['clinic', 'services'], ['coaching', 'services'], ['other', 'custom'],
 ];
 const OLD_CATEGORY = { fashion: 'clothing', beauty: 'cosmetics', home: 'other', kids: 'other' };
+// The order questions for each kind of shop: [field, has a hint]. Labels: ob.fl.<field>, hints: ob.fh.<category>.<field>.
 const FIELDS = {
-  clothing: [['Size', 'S, M, L, XL, XXL'], ['Colour', 'from product photos'], ['Size chart', 'chest, length, sleeve'], ['Fit', 'regular, loose']],
-  cosmetics: [['Shade / colour', ''], ['Skin type', 'oily, dry, combination'], ['Quantity', '']],
-  electronics: [['Model / variant', ''], ['Colour', ''], ['Quantity', '']],
-  mobile_accessories: [['Phone model', 'e.g. iPhone 13, Galaxy A54'], ['Colour', ''], ['Quantity', '']],
-  jewellery: [['Size', 'ring or bangle size'], ['Finish', 'gold, silver, rose gold'], ['Quantity', '']],
-  shoes: [['Size', 'EU 36–45'], ['Colour', '']],
-  grocery: [['Quantity / weight', 'e.g. 1 kg, 500 g'], ['Delivery time', 'morning, evening']],
-  food: [['Flavour / item', ''], ['Quantity / pounds', ''], ['Delivery date & time', '']],
-  salon: [['Service', ''], ['Preferred date & time', ''], ['Branch', '']],
-  clinic: [['Service / doctor', ''], ['Preferred date & time', ''], ['Patient age', '']],
-  coaching: [['Course / batch', ''], ["Student's class", ''], ['Preferred schedule', '']],
-  other: [['Quantity', ''], ['Variant', 'size, colour or type']],
+  clothing: [['size', 1], ['colour', 1], ['sizeChart', 1], ['fit', 1]],
+  cosmetics: [['shade', 0], ['skinType', 1], ['qty', 0]],
+  electronics: [['model', 0], ['colour', 0], ['qty', 0]],
+  mobile_accessories: [['phoneModel', 1], ['colour', 0], ['qty', 0]],
+  jewellery: [['size', 1], ['finish', 1], ['qty', 0]],
+  shoes: [['size', 1], ['colour', 0]],
+  grocery: [['weight', 1], ['deliveryTime', 1]],
+  food: [['flavour', 0], ['pounds', 0], ['deliveryDate', 0]],
+  salon: [['service', 0], ['prefTime', 0], ['branch', 0]],
+  clinic: [['doctor', 0], ['prefTime', 0], ['age', 0]],
+  coaching: [['course', 0], ['studentClass', 0], ['schedule', 0]],
+  other: [['qty', 0], ['variant', 1]],
 };
-const fieldsFor = (category) => (FIELDS[category] ?? FIELDS.other).map(([label, hint]) => ({ label, hint, on: true }));
+// The questions are saved in the language the shop sets up in; the AI asks them in the customer's language.
+const fieldsFor = (category, t) => (FIELDS[category] ?? FIELDS.other).map(([k, hint]) => ({ label: t(`ob.fl.${k}`), hint: hint ? t(`ob.fh.${category}.${k}`) : '', on: true }));
 
 function BusinessStep({ ws, save, go, back }) {
+  const t = useObT();
   const initialCategory = OLD_CATEGORY[ws.category] ?? (FIELDS[ws.category] ? ws.category : '');
   const [category, setCategory] = useState(initialCategory);
   const [fields, setFields] = useState(() => (ws.orderFields?.length && initialCategory
     ? ws.orderFields.map((f) => ({ ...f, on: true }))
-    : initialCategory ? fieldsFor(initialCategory) : []));
+    : initialCategory ? fieldsFor(initialCategory, t) : []));
   const [custom, setCustom] = useState('');
   const [shop, setShop] = useState({
     address: ws.address, phone: ws.phone, sellsOffline: ws.sellsOffline,
@@ -407,7 +423,7 @@ function BusinessStep({ ws, save, go, back }) {
   function pick(c) {
     const first = !category;
     setCategory(c);
-    setFields(fieldsFor(c));
+    setFields(fieldsFor(c, t));
     // The first pick reveals the shop & delivery questions below: bring them into view.
     if (first) setTimeout(() => shopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
@@ -430,23 +446,25 @@ function BusinessStep({ ws, save, go, back }) {
       freeDeliveryOver: freeDelivery ? Number(shop.freeDeliveryOver) : null,
     }, 'assistant'));
   }
-  const label = CATEGORIES.find(([v]) => v === category)?.[1];
 
   return (
     <form onSubmit={submit}>
-      <StepHead title="What do you sell?">Pick the closest match, then tell us about your shop and delivery. The AI uses this to answer and quote charges correctly.</StepHead>
+      <StepHead title={t('ob.bizTitle')}>{t('ob.bizSub')}</StepHead>
       <div className="onb-split">
         <div className="cat-grid">
-          {CATEGORIES.map(([value, name, kind]) => (
-            <button type="button" key={value} className={`cat${category === value ? ' on' : ''}`} onClick={() => pick(value)}>
-              <span className="cat-ico">{name[0]}</span><b>{name}</b><small>{kind}</small>
-            </button>
-          ))}
+          {CATEGORIES.map(([value, kind]) => {
+            const name = t(`ob.cat.${value}`);
+            return (
+              <button type="button" key={value} className={`cat${category === value ? ' on' : ''}`} onClick={() => pick(value)}>
+                <span className="cat-ico">{name[0]}</span><b>{name}</b><small>{t(`ob.kind.${kind}`)}</small>
+              </button>
+            );
+          })}
         </div>
         <aside className="onb-card side-panel">
           {category ? (
             <>
-              <b>We'll set up for {label.toLowerCase()}</b>
+              <b>{t('ob.setUpFor', { c: t(`ob.cat.${category}`) })}</b>
               {fields.map((f, i) => (
                 <label key={`${f.label}-${i}`} className="field-check">
                   <span><b>{f.label}</b>{f.hint && <small>{f.hint}</small>}</span>
@@ -454,46 +472,46 @@ function BusinessStep({ ws, save, go, back }) {
                 </label>
               ))}
               <div className="add-field">
-                <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Add your own question" maxLength={40}
+                <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={t('ob.addOwn')} maxLength={40}
                   onKeyDown={(e) => { if (e.key === 'Enter') addCustom(e); }} />
-                <button type="button" className="ghost" onClick={addCustom}>Add</button>
+                <button type="button" className="ghost" onClick={addCustom}>{t('ob.add')}</button>
               </div>
-              <small className="muted">The AI asks for these, with name, phone and address, before handing an order to your team. You can change them any time.</small>
+              <small className="muted">{t('ob.fieldsNote')}</small>
             </>
-          ) : <p className="muted">Pick a category to see the order questions we'll set up, and your shop and delivery details.</p>}
+          ) : <p className="muted">{t('ob.pickCat')}</p>}
         </aside>
       </div>
 
       {category && (
         <div ref={shopRef} className="reveal">
           <div className="onb-card">
-            <b className="card-title">Your shop</b>
+            <b className="card-title">{t('ob.yourShop')}</b>
             <div className="grid2">
-              <label className="field">Area / pickup address<input value={shop.address} onChange={set('address')} placeholder="e.g. Mirpur 10, Dhaka" maxLength={200} /></label>
-              <label className="field">Customer support number<input value={shop.phone} onChange={set('phone')} inputMode="tel" placeholder="01XXX-XXXXXX" /></label>
+              <label className="field">{t('ob.address')}<input value={shop.address} onChange={set('address')} placeholder={t('ob.addressPh')} maxLength={200} /></label>
+              <label className="field">{t('ob.supportPhone')}<input value={shop.phone} onChange={set('phone')} inputMode="tel" placeholder="01XXX-XXXXXX" /></label>
             </div>
-            <div className="field"><span>Where do you sell?</span>
-              <Chips options={[[false, 'Online only'], [true, 'Online + physical shop']]} value={shop.sellsOffline} onChange={set('sellsOffline')} /></div>
-            <div className="field"><span>Who do you sell to?</span>
-              <Chips multi options={[['women', 'Women'], ['girls', 'Girls'], ['men', 'Men'], ['kids', 'Kids'], ['everyone', 'Everyone']]} value={shop.audience} onChange={set('audience')} /></div>
+            <div className="field"><span>{t('ob.whereSell')}</span>
+              <Chips options={[[false, t('ob.onlineOnly')], [true, t('ob.onlinePhysical')]]} value={shop.sellsOffline} onChange={set('sellsOffline')} /></div>
+            <div className="field"><span>{t('ob.whoSell')}</span>
+              <Chips multi options={['women', 'girls', 'men', 'kids', 'everyone'].map((a) => [a, t(`ob.aud.${a}`)])} value={shop.audience} onChange={set('audience')} /></div>
           </div>
           <div className="onb-card">
-            <b className="card-title">Delivery</b>
+            <b className="card-title">{t('ob.delivery')}</b>
             <div className="grid2">
-              <fieldset className="zone"><legend>Inside Dhaka</legend>
-                <label className="field">Charge (৳)<input type="number" min="0" step="1" required value={shop.deliveryInsideDhaka} onChange={set('deliveryInsideDhaka')} /></label>
-                <label className="field">Days<input value={shop.deliveryInsideDays} onChange={set('deliveryInsideDays')} maxLength={20} /></label>
+              <fieldset className="zone"><legend>{t('ob.inside')}</legend>
+                <label className="field">{t('ob.charge')}<input type="number" min="0" step="1" required value={shop.deliveryInsideDhaka} onChange={set('deliveryInsideDhaka')} /></label>
+                <label className="field">{t('ob.days')}<input value={shop.deliveryInsideDays} onChange={set('deliveryInsideDays')} maxLength={20} /></label>
               </fieldset>
-              <fieldset className="zone"><legend>Outside Dhaka</legend>
-                <label className="field">Charge (৳)<input type="number" min="0" step="1" required value={shop.deliveryOutsideDhaka} onChange={set('deliveryOutsideDhaka')} /></label>
-                <label className="field">Days<input value={shop.deliveryOutsideDays} onChange={set('deliveryOutsideDays')} maxLength={20} /></label>
+              <fieldset className="zone"><legend>{t('ob.outside')}</legend>
+                <label className="field">{t('ob.charge')}<input type="number" min="0" step="1" required value={shop.deliveryOutsideDhaka} onChange={set('deliveryOutsideDhaka')} /></label>
+                <label className="field">{t('ob.days')}<input value={shop.deliveryOutsideDays} onChange={set('deliveryOutsideDays')} maxLength={20} /></label>
               </fieldset>
             </div>
-            <Toggle label="Accept cash on delivery" checked={shop.cashOnDelivery} onChange={set('cashOnDelivery')} />
+            <Toggle label={t('ob.cod')} checked={shop.cashOnDelivery} onChange={set('cashOnDelivery')} />
             <div className="check-row">
-              <span>Free delivery on orders over ৳
-                <input className="inline-num" type="number" min="1" step="1" value={shop.freeDeliveryOver} disabled={!shop.freeDelivery} onChange={set('freeDeliveryOver')} aria-label="Free delivery amount" /></span>
-              <input type="checkbox" checked={shop.freeDelivery} onChange={(e) => set('freeDelivery')(e.target.checked)} aria-label="Offer free delivery" />
+              <span>{t('ob.freeOver')}
+                <input className="inline-num" type="number" min="1" step="1" value={shop.freeDeliveryOver} disabled={!shop.freeDelivery} onChange={set('freeDeliveryOver')} aria-label={t('ob.freeAmount')} />{t('ob.freeOverEnd')}</span>
+              <input type="checkbox" checked={shop.freeDelivery} onChange={(e) => set('freeDelivery')(e.target.checked)} aria-label={t('ob.freeOffer')} />
             </div>
           </div>
         </div>
@@ -507,14 +525,15 @@ function BusinessStep({ ws, save, go, back }) {
 // ---------- Step 3: AI assistant ----------
 
 const NAMES = ['Nusrat', 'Sadia', 'Tania', 'Karim', 'Rahim', 'Arif'];
-const STYLES = [['banglish', 'Banglish, warm'], ['bangla', 'Bangla, polite'], ['english', 'English'], ['casual', 'Friendly & casual']];
-const ADDRESS = [['auto', 'Auto'], ['apu', 'Apu'], ['bhaiya', 'Bhaiya'], ['sir_madam', 'Sir / Madam'], ['bondhu', 'Bondhu']];
-const SALES = [['consultative', 'Consultative, helps them choose'], ['direct', 'Direct, straight to the order']];
+const STYLES = ['banglish', 'bangla', 'english', 'casual'];
+const ADDRESS = ['auto', 'apu', 'bhaiya', 'sir_madam', 'bondhu'];
+const SALES = ['consultative', 'direct'];
 const TITLE = { auto: { lat: 'apu', bn: 'আপু', en: '' }, apu: { lat: 'apu', bn: 'আপু', en: '' }, bhaiya: { lat: 'bhaiya', bn: 'ভাইয়া', en: '' },
   sir_madam: { lat: 'madam', bn: 'ম্যাডাম', en: ' Madam' }, bondhu: { lat: 'bondhu', bn: 'বন্ধু', en: '' } };
 
-function previewText({ name, style, address, shop }) {
-  const who = name || 'Your assistant';
+// A sample of what the AI writes in the chosen style (the customer's words, not the app's language).
+function previewText({ name, style, address, shop, fallback }) {
+  const who = name || fallback;
   const t = TITLE[address];
   if (style === 'bangla') return `ওয়ালাইকুম আসসালাম ${t.bn}! আমি ${who}, ${shop}-এর মডারেটর। বলুন, কী খুঁজছেন?`;
   if (style === 'english') return `Walaikum assalam${t.en}! I'm ${who} from ${shop}. What are you looking for today?`;
@@ -523,43 +542,42 @@ function previewText({ name, style, address, shop }) {
 }
 
 function AssistantStep({ ws, save, go, back }) {
+  const t = useObT();
   const [name, setName] = useState(ws.aiName || 'Nusrat');
   const [style, setStyle] = useState(ws.aiStyle);
   const [address, setAddress] = useState(ws.aiAddress);
   const [sales, setSales] = useState(ws.aiSales);
   const { busy, error, run } = useSubmit();
   const custom = !NAMES.includes(name);
-  const styleLabel = STYLES.find(([v]) => v === style)?.[1];
-  const addressLabel = ADDRESS.find(([v]) => v === address)?.[1];
 
   return (
     <>
-      <StepHead title="Meet your AI assistant">Give it a name and a voice. It answers as a moderator of your page.</StepHead>
+      <StepHead title={t('ob.aiTitle')}>{t('ob.aiSub')}</StepHead>
       <div className="onb-split">
         <div className="onb-card">
-          <div className="field"><span>Name your assistant</span>
-            <Chips options={[...NAMES.map((n) => [n, n]), ['__custom', 'Other…']]} value={custom ? '__custom' : name}
+          <div className="field"><span>{t('ob.aiName')}</span>
+            <Chips options={[...NAMES.map((n) => [n, n]), ['__custom', t('ob.other')]]} value={custom ? '__custom' : name}
               onChange={(v) => setName(v === '__custom' ? '' : v)} />
-            {custom && <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Type a name" maxLength={30} autoFocus />}
+            {custom && <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('ob.typeName')} maxLength={30} autoFocus />}
           </div>
-          <div className="field"><span>How it writes</span><Chips options={STYLES} value={style} onChange={setStyle} />
-            <small className="muted">Used when the customer's language isn't clear. Otherwise it always replies in the customer's own language.</small></div>
-          <div className="field"><span>How it addresses customers</span><Chips options={ADDRESS} value={address} onChange={setAddress} />
-            <small className="muted">Auto reads the customer's name and writing to choose Apu or Bhaiya.</small></div>
-          <div className="field"><span>Sales style</span><Chips options={SALES} value={sales} onChange={setSales} /></div>
+          <div className="field"><span>{t('ob.howWrites')}</span><Chips options={STYLES.map((s) => [s, t(`ob.style.${s}`)])} value={style} onChange={setStyle} />
+            <small className="muted">{t('ob.howWritesHint')}</small></div>
+          <div className="field"><span>{t('ob.howAddress')}</span><Chips options={ADDRESS.map((a) => [a, t(`ob.addr.${a}`)])} value={address} onChange={setAddress} />
+            <small className="muted">{t('ob.howAddressHint')}</small></div>
+          <div className="field"><span>{t('ob.salesStyle')}</span><Chips options={SALES.map((s) => [s, t(`ob.sales.${s}`)])} value={sales} onChange={setSales} /></div>
         </div>
         <aside className="onb-dark preview">
-          <small className="eyebrow">Live preview</small>
+          <small className="eyebrow">{t('ob.preview')}</small>
           <div className="phone">
             <p className="b-out">Assalamu alaikum, ache?</p>
-            <p className="b-in">{previewText({ name: name.trim(), style, address, shop: ws.name })}</p>
+            <p className="b-in">{previewText({ name: name.trim(), style, address, shop: ws.name, fallback: t('ob.yourAssistant') })}</p>
           </div>
-          <small>{name.trim() || 'Unnamed'} · {styleLabel} · addresses customers: {addressLabel}</small>
-          <small className="muted-dark">If a customer sincerely asks whether they're talking to a bot, it tells the truth and offers a person.</small>
+          <small>{name.trim() || t('ob.unnamed')} · {style ? t(`ob.style.${style}`) : ''} · {t('ob.addresses', { a: address ? t(`ob.addr.${address}`) : '' })}</small>
+          <small className="muted-dark">{t('ob.botTruth')}</small>
         </aside>
       </div>
       <ErrorText>{error}</ErrorText>
-      <Actions onBack={back} onSkip={() => go('live')} busy={busy} next="Looks good" disabled={!name.trim()}
+      <Actions onBack={back} onSkip={() => go('live')} busy={busy} next={t('ob.looksGood')} disabled={!name.trim()}
         onNext={() => run(() => save({ aiName: name.trim(), aiStyle: style, aiAddress: address, aiSales: sales }, 'products'))} />
     </>
   );
@@ -567,9 +585,8 @@ function AssistantStep({ ws, save, go, back }) {
 
 // ---------- Step 4: go live ----------
 
-const STYLE_LABEL = Object.fromEntries(STYLES);
-
 function LiveStep({ ws, me, data, save, back, onFinish }) {
+  const t = useObT();
   const { busy, error, run } = useSubmit();
   const channels = data.channels ?? [];
   const aiChannels = channels.filter((c) => c.aiEnabled);
@@ -578,47 +595,44 @@ function LiveStep({ ws, me, data, save, back, onFinish }) {
     await save({ aiMode }, 'done');
     onFinish();
   });
+  const category = OLD_CATEGORY[ws.category] ?? ws.category;
   const summary = [
-    ['Channels', aiChannels.length ? aiChannels.map((c) => `${PLATFORM_LABEL[c.platform]} · ${c.name}`).join(', ') : 'None yet: connect in Settings'],
-    ['Assistant', `${ws.aiName || 'Unnamed'} · ${STYLE_LABEL[ws.aiStyle] ?? ''}`],
-    ['Business', CATEGORIES.find(([v]) => v === (OLD_CATEGORY[ws.category] ?? ws.category))?.[1] ?? 'Not set'],
-    ['Delivery', `৳${ws.deliveryInsideDhaka} / ৳${ws.deliveryOutsideDhaka}${ws.cashOnDelivery ? ' · COD' : ''}`],
+    ['channels', aiChannels.length ? aiChannels.map((c) => `${PLATFORM_LABEL[c.platform]} · ${c.name}`).join(', ') : t('ob.noneYet')],
+    ['assistant', `${ws.aiName || t('ob.unnamed')} · ${ws.aiStyle ? t(`ob.style.${ws.aiStyle}`) : ''}`],
+    ['business', FIELDS[category] ? t(`ob.cat.${category}`) : t('ob.notSet')],
+    ['delivery', `${t.money(ws.deliveryInsideDhaka ?? 0)} / ${t.money(ws.deliveryOutsideDhaka ?? 0)}${ws.cashOnDelivery ? ` · ${t('ob.codShort')}` : ''}`],
   ];
   return (
     <>
-      <StepHead title="You're ready to go live">One switch and the AI starts answering real customers.</StepHead>
+      <StepHead title={t('ob.liveTitle')}>{t('ob.liveSub')}</StepHead>
       <div className="onb-split">
         <div className="onb-card">
-          <b className="card-title">{ws.name} is ready</b>
+          <b className="card-title">{t('ob.isReady', { shop: ws.name })}</b>
           <div className="summary-grid">
-            {summary.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}
+            {summary.map(([k, v]) => <div key={k}><small>{t(`ob.sum.${k}`)}</small><b>{v}</b></div>)}
           </div>
-          {!products.length && (
-            <p className="notice rounded small">Next, add your products in <b>Settings → AI chat agent</b>. Until then the AI won't quote prices; it hands those questions to you.</p>
-          )}
-          <small className="muted">You can switch the AI off for any channel, or go back to drafts only, any time in Settings. Add your team, products and bKash/Nagad numbers there too.</small>
+          {!products.length && <p className="notice rounded small">{t('ob.addProducts')}</p>}
+          <small className="muted">{t('ob.liveNote')}</small>
         </div>
         <aside className="onb-dark">
-          <h3>Let Quicky answer tonight's messages.</h3>
-          <p>{me.ai.available
-            ? 'Live: the AI replies to customers itself and hands orders, payments and complaints to your team.'
-            : 'The AI starts replying as soon as AI is switched on for this server. Everything else works now.'}</p>
-          <button type="button" className="yellow" disabled={busy} onClick={() => finish('auto')}>Go live now</button>
+          <h3>{t('ob.tonight')}</h3>
+          <p>{me.ai.available ? t('ob.liveOn') : t('ob.liveNoAi')}</p>
+          <button type="button" className="yellow" disabled={busy} onClick={() => finish('auto')}>{t('ob.goLive')}</button>
           {me.features?.practice ? (
             <>
-              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('suggest')}>Stay in practice mode</button>
-              <small>Practice mode: the AI only drafts replies; your team checks and sends them.</small>
+              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('suggest')}>{t('ob.stayPractice')}</button>
+              <small>{t('ob.practiceNote')}</small>
             </>
           ) : (
             <>
-              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('off')}>Not yet, keep the AI off</button>
-              <small>You can switch the AI live any time from the top bar.</small>
+              <button type="button" className="dark-ghost" disabled={busy} onClick={() => finish('off')}>{t('ob.notYet')}</button>
+              <small>{t('ob.notYetNote')}</small>
             </>
           )}
         </aside>
       </div>
       <ErrorText>{error}</ErrorText>
-      <div className="onb-actions">{back && <button type="button" className="ghost" onClick={back}>Back</button>}</div>
+      <div className="onb-actions">{back && <button type="button" className="ghost" onClick={back}>{t('ob.back')}</button>}</div>
     </>
   );
 }

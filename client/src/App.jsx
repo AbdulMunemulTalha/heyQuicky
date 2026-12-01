@@ -5,10 +5,12 @@ import { describeConnectResult, takeFacebookRedirect } from './connect.js';
 import { ConnectContext, SocketContext } from './components/common.jsx';
 import { Login } from './dashboard/screens/Login.jsx';
 import { Onboarding, STEPS, stepIndex } from './components/Onboarding.jsx';
+import { useObT } from './components/onboarding/lang.js';
 import { Dashboard } from './dashboard/Dashboard.jsx';
 import { ConnectFlow } from './components/ConnectFlow.jsx';
 
 export function App() {
+  const obT = useObT(); // UX-01: the resume button in the onboarding language
   // undefined while checking a saved session, null when signed out.
   const [me, setMe] = useState(session.token ? undefined : null);
   const [socket, setSocket] = useState(null);
@@ -99,7 +101,7 @@ export function App() {
             <Dashboard onSignOut={signOut} />
             {setupOpen && (
               <button type="button" className="resume-setup" onClick={() => pauseSetup(false)}>
-                Finish setting up · step {stepIndex(me.workspace.onboardingStep) + 1} of {STEPS.length} →
+                {obT('ob.resume', { n: stepIndex(me.workspace.onboardingStep) + 1, total: STEPS.length })}
               </button>
             )}
           </>

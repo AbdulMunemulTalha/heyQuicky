@@ -14,6 +14,10 @@ const LANG_KEY = 'quicky:lang';
 function startsInSignup() {
   const params = new URLSearchParams(window.location.search);
   if (!params.has('signup')) return false;
+  // UX-01: sign-up opens in Bangla when the visitor came from the Bangla landing page (/bn), or with ?lang=bn.
+  let lang = params.get('lang');
+  try { if (!lang && new URL(document.referrer).origin === window.location.origin && ['/bn', '/bn/'].includes(new URL(document.referrer).pathname)) lang = 'bn'; } catch { /* no referrer */ }
+  if (lang === 'bn' || lang === 'en') localStorage.setItem(LANG_KEY, lang);
   window.history.replaceState(null, '', window.location.pathname);
   return true;
 }

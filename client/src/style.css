@@ -244,6 +244,7 @@ button:disabled { opacity: .6; cursor: progress; }
 .onb-saved { margin: 0; padding: 0 6px; font-size: 12px; color: var(--muted); }
 .onb-main { min-width: 0; display: flex; flex-direction: column; }
 .onb-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 32px; font-size: 13px; color: var(--muted); }
+.onb-top-actions { display: flex; align-items: center; gap: 8px; }
 .small-btn { padding: 6px 12px; font-size: 13px; }
 .onb-body { width: 100%; max-width: 980px; margin: 0 auto; padding: 8px 32px 48px; display: grid; gap: 16px; align-content: start; }
 .onb-body > form { display: grid; gap: 16px; }

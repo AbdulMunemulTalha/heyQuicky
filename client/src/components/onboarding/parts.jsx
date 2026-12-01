@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useObT } from './lang.js';
 
 // Small building blocks shared by the onboarding steps (and the parked ones in parkedSteps.jsx).
 
@@ -28,8 +29,9 @@ export function Toggle({ checked, onChange, label }) {
   );
 }
 
-export function Soon({ children = 'Coming soon' }) {
-  return <span className="soon">{children}</span>;
+export function Soon({ children }) {
+  const t = useObT();
+  return <span className="soon">{children ?? t('ob.soon')}</span>;
 }
 
 export function StepHead({ title, children }) {
@@ -41,13 +43,14 @@ export function StepHead({ title, children }) {
   );
 }
 
-export function Actions({ onBack, onSkip, next = 'Continue', busy, disabled, onNext, type = 'button' }) {
+export function Actions({ onBack, onSkip, next, busy, disabled, onNext, type = 'button' }) {
+  const t = useObT();
   return (
     <div className="onb-actions">
-      {onBack && <button type="button" className="ghost" onClick={onBack}>Back</button>}
+      {onBack && <button type="button" className="ghost" onClick={onBack}>{t('ob.back')}</button>}
       <span className="spacer" />
-      {onSkip && <button type="button" className="link" onClick={onSkip}>Skip for now</button>}
-      <button type={type} className="primary" disabled={busy || disabled} onClick={onNext}>{busy ? 'Saving…' : next}</button>
+      {onSkip && <button type="button" className="link" onClick={onSkip}>{t('ob.skip')}</button>}
+      <button type={type} className="primary" disabled={busy || disabled} onClick={onNext}>{busy ? t('ob.saving') : next ?? t('ob.continue')}</button>
     </div>
   );
 }
