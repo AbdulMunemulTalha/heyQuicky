@@ -131,7 +131,7 @@ test('the AI prompt uses the onboarding settings', () => {
   assert.match(prompt, /Be direct/);
   assert.match(prompt, /be honest that you are the shop's AI assistant/, 'never claims to be a person when sincerely asked');
   assert.match(prompt, /plus: Size \(S, M, L\), Colour\./);
-  assert.match(prompt, /৳70 inside Dhaka \(1–2 days\), ৳130 outside Dhaka \(2–3 days\)\. Free delivery on orders over ৳3,000\. Cash on delivery is NOT available/);
+  assert.match(prompt, /inside Dhaka: ৳70, delivered in 1–2 days; Dhaka suburbs[^;]+; outside Dhaka: ৳130, delivered in 2–3 days\. Free delivery on orders over ৳3,000\. Cash on delivery is NOT available/);
   assert.match(prompt, /bKash 01812345678/);
   assert.match(prompt, /Location \/ pickup point: Mirpur 10, Dhaka/);
   assert.match(prompt, /Sells to: women\./);

@@ -13,6 +13,11 @@ export function zonesFor(ws) {
   ];
 }
 
+// ORD-08: how long delivery takes to a zone ("1-2 days"), as the shop set it.
+export function daysFor(ws, zone) {
+  return zonesFor(ws).find((z) => z.key === zone)?.days ?? '';
+}
+
 // Who a coupon is for (ORD-05 "Who can use it"). "after_review" and "broadcast" are campaign codes:
 // whoever has the code may use it. The others are checked against the customer's history.
 export const AUDIENCES = ['everyone', 'new', 'returning', 'vip', 'after_review', 'broadcast', 'segment'];

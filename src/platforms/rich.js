@@ -68,7 +68,15 @@ export function sizeChartMessage(chart, { productName = '', publicUrl = '' } = {
 }
 
 // ORD-02 / ORD-11: the order summary the customer confirms in chat, with the bill link.
-export function orderSummary(order, { billUrl = '' } = {}) {
+// "1-2 days" -> "১–২ দিনে": the delivery time as the Bangla card writes it.
+export function bnDays(days) {
+  const s = String(days ?? '').trim();
+  if (!s) return '';
+  const digits = s.replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]).replace(/\s*-\s*/g, '–');
+  return /day/i.test(digits) ? digits.replace(/\s*days?\b/i, ' দিনে') : `${digits} দিনে`;
+}
+
+export function orderSummary(order, { billUrl = '', deliveryDays = '' } = {}) {
   const items = (order.product_items?.length ? order.product_items : order.items ?? []).map((i) => ({ name: i.name, variant: i.variant ?? '', qty: i.qty ?? 1, price: i.price ?? 0 }));
   const total = (order.subtotal ?? 0) + (order.delivery_charge ?? 0) - (order.discount ?? 0);
   const advance = order.advance_paid || (order.advance?.verified ? order.advance.amount : 0) || 0;
@@ -76,7 +84,7 @@ export function orderSummary(order, { billUrl = '' } = {}) {
   const confirmed = !['pending', 'confirmed', 'on_hold'].includes(order.status);
   const payload = {
     orderId: order._id, number: order.number ?? order._id, status: order.status, items, subtotal: order.subtotal ?? 0, delivery: order.delivery_charge ?? 0,
-    discount: order.discount ?? 0, total, cod, name: order.customer_name, phone: order.phone, address: order.address, billUrl,
+    discount: order.discount ?? 0, total, cod, name: order.customer_name, phone: order.phone, address: order.address, billUrl, deliveryDays,
     buttons: [
       ...(!confirmed ? [{ type: 'postback', title: 'হ্যাঁ, কনফার্ম', value: postback('CONFIRM', order._id) }] : []),
       ...(billUrl ? [{ type: 'url', title: confirmed ? 'বিল ও ট্র্যাকিং' : 'পরিবর্তন করুন', value: billUrl }] : []),
@@ -85,7 +93,7 @@ export function orderSummary(order, { billUrl = '' } = {}) {
   const text = [
     `${confirmed ? '✅ অর্ডার' : '🧾 অর্ডার'} #${payload.number}${confirmed ? ' কনফার্ম হয়েছে' : ''}`,
     ...items.map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}, ${taka(i.price * i.qty)}`),
-    `ডেলিভারি: ${taka(payload.delivery)}`,
+    `ডেলিভারি: ${taka(payload.delivery)}${deliveryDays ? ` · ${bnDays(deliveryDays)}` : ''}`,
     cod ? `ক্যাশ অন ডেলিভারি: ${taka(cod)}` : 'পেমেন্ট সম্পূর্ণ',
     ...(billUrl ? [`বিল ও ট্র্যাকিং: ${billUrl}`] : []),
   ].join('\n');

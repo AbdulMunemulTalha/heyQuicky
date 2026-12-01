@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { InboxError } from '../inbox.js';
 import { advanceFor } from './payments.js';
-import { priceOrder, cleanCustomer } from './orderBuild.js';
+import { priceOrder, cleanCustomer, daysFor } from './orderBuild.js';
 import { riskFor } from './risk.js';
 import { adjustStock, aiOrderPlaced, changeStatus } from './orderOps.js';
 import { orderSummary } from '../platforms/rich.js';
@@ -115,7 +115,7 @@ export async function changeAiOrder(db, { conversation, order, change, notify = 
     text: `Customer changed the ${said} in chat before confirming${before !== after ? ` (${before} → ${after})` : ''}${status !== order.status ? ` · now ${status.replace('_', ' ')}` : ''}` });
   await notify?.({ workspaceId: ws._id, event: 'order', title: `${who.name} changed order ${ref}`, body: `${said[0].toUpperCase()}${said.slice(1)} changed in chat · ${after}. Still waiting for them to confirm.`, link: `/orders/${order.number ?? order._id}`, ref: `edit:${order._id}:${Date.now()}`, amount: priced.total });
   const fresh = await db.orders.findById(order._id).lean();
-  return { kind: 'changed', order: fresh, changes, advance, rich: orderSummary(fresh, { billUrl: publicUrl && fresh.bill_token ? `${publicUrl}/b/${fresh.bill_token}` : '' }) };
+  return { kind: 'changed', order: fresh, changes, advance, rich: orderSummary(fresh, { billUrl: publicUrl && fresh.bill_token ? `${publicUrl}/b/${fresh.bill_token}` : '', deliveryDays: daysFor(ws, fresh.area) }) };
 }
 
 // ORD-01: the AI turns a chat into an order. It is saved as pending (or on hold when the customer is
@@ -128,7 +128,7 @@ export async function placeAiOrder(db, { conversation, input, notify = null, pub
   const items = await itemsFrom(db, ws, input.items);
   const { order, advance, billToken } = await saveOrder(db, ws, { who, items, zone, coupon: String(input.coupon ?? '').trim().slice(0, 30), conversation, note: input.note, source: 'ai', notify });
   aiOrderPlaced(db, order);
-  return { order, advance, rich: orderSummary(order, { billUrl: publicUrl ? `${publicUrl}/b/${billToken}` : '' }) };
+  return { order, advance, rich: orderSummary(order, { billUrl: publicUrl ? `${publicUrl}/b/${billToken}` : '', deliveryDays: daysFor(ws, order.area) }) };
 }
 
 // Prices and saves an order for a customer from the chat (AI) or the product page (ORD-04).

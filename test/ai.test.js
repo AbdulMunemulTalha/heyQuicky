@@ -56,7 +56,7 @@ test('the system prompt carries the shop facts and safety rules', () => {
   assert.match(prompt, /Rupa Fashion, an online shop in Bangladesh that sells fashion and clothing/);
   assert.match(prompt, /- Red kurti: ৳1,200; options: M, L; in stock/);
   assert.match(prompt, /- Blue saree: ৳2,500; OUT OF STOCK/);
-  assert.match(prompt, /৳60 inside Dhaka, ৳120 outside Dhaka/);
+  assert.match(prompt, /inside Dhaka: ৳60, delivered in [^;]+; Dhaka suburbs[^;]+; outside Dhaka: ৳120/);
   assert.match(prompt, /No returns on sale items\./);
   assert.match(prompt, /\/bkash: bKash 01700000000 e pathan/);
   assert.match(prompt, /Banglish/);

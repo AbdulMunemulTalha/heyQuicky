@@ -1,3 +1,4 @@
+import { zonesFor } from '../dashboard/orderBuild.js';
 import { hoursLine } from '../dashboard/team.js';
 import { offersContext } from '../dashboard/offers.js';
 // What the chat agent is told, and the shape of its answer.
@@ -215,11 +216,12 @@ function productLine(p) {
 
 // Everything here is the same for every customer of a shop, so the model
 // provider can cache it. Per-conversation details go in the messages instead.
+const ZONE_NAMES = { inside_dhaka: 'inside Dhaka', dhaka_suburbs: 'Dhaka suburbs (Savar, Gazipur, Narayanganj, Keraniganj, Tongi)', outside_dhaka: 'outside Dhaka' };
 function deliveryLine(ws) {
-  const days = (d) => (d ? ` (${d} days)` : '');
-  const parts = [`${taka(ws.delivery_inside_dhaka)} inside Dhaka${days(ws.delivery_inside_days)}`,
-    `${taka(ws.delivery_outside_dhaka)} outside Dhaka${days(ws.delivery_outside_days)}`];
-  let line = `Delivery charge: ${parts.join(', ')}.`;
+  // ORD-08: every zone's charge and delivery time (the shop writes "1-2 days"; a bare "1-2" gets "days").
+  const days = (d) => { const s = String(d ?? '').trim(); return s ? `, delivered in ${/day/i.test(s) ? s : `${s} days`}` : ''; };
+  const parts = zonesFor(ws).map((z) => `${ZONE_NAMES[z.key]}: ${taka(z.charge)}${days(z.days)}`);
+  let line = `Delivery charge and time by zone: ${parts.join('; ')}.`;
   if (ws.free_delivery_over) line += ` Free delivery on orders over ${taka(ws.free_delivery_over)}.`;
   line += ws.cash_on_delivery === false
     ? ' Cash on delivery is NOT available: customers pay in advance.'
@@ -269,6 +271,7 @@ export function buildSystemPrompt({ workspace, products, savedReplies, coupons =
 - Write prices as "1,200 taka" in Banglish or English, and "১,২০০ টাকা" or "1,200 টাকা" in Bangla.
 - When the customer's message doesn't show a language (a greeting like "hi", an emoji), write in ${style}.
 - Never use the long dash (\u2014). Use a comma or a full stop instead.
+- When the customer asks about delivery, or you prepare an order summary, tell them the delivery charge and how many days delivery takes for their zone, exactly as listed under "Delivery charge and time by zone".
 - ${address}
 - ${sales}
 - If a customer sincerely asks whether they are talking to a bot or a real person, be honest that you are the shop's AI assistant and that a person from the team can take over any time.
@@ -450,6 +453,7 @@ export function buildCommentPrompt({ workspace, post, products, range = null }) 
 - Write in the commenter's own language and script (Bangla, Banglish or English); for emojis or one-word comments use ${style}.
 - Public reply: one short, warm sentence. Never put a phone number, address, payment number or anyone's personal details in public.
 - Never use the long dash (\u2014). Use a comma or a full stop instead.
+- When the customer asks about delivery, or you prepare an order summary, tell them the delivery charge and how many days delivery takes for their zone, exactly as listed under "Delivery charge and time by zone".
 - When they ask the price, sizes, colours, delivery or how to order ("price?", "dam koto", "details", "inbox"), send the full answer in "dm" (prices, available sizes, delivery charge, and ask which size and their address to order), and in "public_reply" say you've sent the details in their inbox. You may add the price publicly only if they asked it.
 - Praise or tags of friends: a short thank-you publicly, no DM.
 - Use only the information below; never invent prices, stock, discounts or offers. Never put a sold-out size forward.

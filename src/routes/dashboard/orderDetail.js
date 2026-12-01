@@ -8,7 +8,7 @@ import { riskFor } from '../../dashboard/risk.js';
 import { decryptSecret } from '../../secrets.js';
 import { COURIERS, courierClient, toPipeline } from '../../adapters/couriers.js';
 import { NEXT, stage, orderTotal, changeStatus, bookCourier, adjustStock, courierStatusChanged, autoBook } from '../../dashboard/orderOps.js';
-import { zonesFor, priceOrder, cleanCustomer } from '../../dashboard/orderBuild.js';
+import { zonesFor, priceOrder, cleanCustomer, daysFor } from '../../dashboard/orderBuild.js';
 import { teamId } from '../../dashboard/brands.js';
 import { markLeadWon } from '../../dashboard/leads.js';
 import { fireEvent, orderData } from '../../dashboard/webhooks.js';
@@ -150,7 +150,7 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
     // Confirmation in Messenger (ORD-11) when the order came from a chat.
     if (!draft && conversationId && req.body?.sendConfirmation !== false) {
       const saved = await db.orders.findById(order.id).lean();
-      const rich = orderSummary(saved, { billUrl: `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/b/${billToken}` });
+      const rich = orderSummary(saved, { billUrl: `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/b/${billToken}`, deliveryDays: daysFor(ws, saved.area) });
       await inbox.sendRich(req.user, conversationId, rich).catch((err) => console.warn('confirmation not sent:', err.message));
     }
     let booked = null;
