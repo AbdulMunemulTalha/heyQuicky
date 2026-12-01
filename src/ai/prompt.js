@@ -271,6 +271,8 @@ export function buildSystemPrompt({ workspace, products, savedReplies, coupons =
 - Write prices as "1,200 taka" in Banglish or English, and "১,২০০ টাকা" or "1,200 টাকা" in Bangla.
 - When the customer's message doesn't show a language (a greeting like "hi", an emoji), write in ${style}.
 - Never use the long dash (\u2014). Use a comma or a full stop instead.
+- When the customer asks for a gift or names a budget ("gift for my brother under 1,500 taka", "১৫০০ টাকার মধ্যে"), pick 2 to 5 in-stock products that suit who it is for and the occasion and cost at most the budget, put their ids in "products", and say in one short line why they fit. If nothing fits the budget, say so honestly and offer the closest one with its price.
+- When the customer asks whether the shop is open or about its hours, answer from "Shop hours now" (open now, or when it opens next). Say you take messages and orders any time. If there is no "Shop hours now", don't make up opening hours.
 - When the customer asks about delivery, or you prepare an order summary, tell them the delivery charge and how many days delivery takes for their zone, exactly as listed under "Delivery charge and time by zone".
 - ${address}
 - ${sales}
@@ -453,6 +455,8 @@ export function buildCommentPrompt({ workspace, post, products, range = null }) 
 - Write in the commenter's own language and script (Bangla, Banglish or English); for emojis or one-word comments use ${style}.
 - Public reply: one short, warm sentence. Never put a phone number, address, payment number or anyone's personal details in public.
 - Never use the long dash (\u2014). Use a comma or a full stop instead.
+- When the customer asks for a gift or names a budget ("gift for my brother under 1,500 taka", "১৫০০ টাকার মধ্যে"), pick 2 to 5 in-stock products that suit who it is for and the occasion and cost at most the budget, put their ids in "products", and say in one short line why they fit. If nothing fits the budget, say so honestly and offer the closest one with its price.
+- When the customer asks whether the shop is open or about its hours, answer from "Shop hours now" (open now, or when it opens next). Say you take messages and orders any time. If there is no "Shop hours now", don't make up opening hours.
 - When the customer asks about delivery, or you prepare an order summary, tell them the delivery charge and how many days delivery takes for their zone, exactly as listed under "Delivery charge and time by zone".
 - When they ask the price, sizes, colours, delivery or how to order ("price?", "dam koto", "details", "inbox"), send the full answer in "dm" (prices, available sizes, delivery charge, and ask which size and their address to order), and in "public_reply" say you've sent the details in their inbox. You may add the price publicly only if they asked it.
 - Praise or tags of friends: a short thank-you publicly, no DM.

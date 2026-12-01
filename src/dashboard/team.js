@@ -42,6 +42,36 @@ export function inHours(ws, now = new Date()) {
   return h.days.includes(day) && mins >= start && mins < end;
 }
 
+// AI-15: the shop's hours as of this moment, for the AI to answer "are you open?" and "when do you open?".
+// Empty when the shop set no hours (the AI then doesn't make any up).
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const clock = (mins) => { const h = Math.floor(mins / 60) % 24; const m = mins % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+export function shopHoursNow(ws, now = new Date()) {
+  const h = teamSettings(ws).hours;
+  if (!h.on || !h.days.length) return '';
+  const toMin = (s) => { const [a, b] = String(s).split(':').map(Number); return a * 60 + (b || 0); };
+  const start = toMin(h.start);
+  const end = toMin(h.end);
+  const local = new Date(now.getTime() + TZ_OFFSET_MIN * 60_000);
+  const day = local.getUTCDay();
+  const mins = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const today = `${DAY_NAMES[day]} ${clock(mins)}`;
+  const days = h.days.slice().sort((a, b) => a - b).map((d) => DAY_NAMES[d]).join(', ');
+  const schedule = `Shop hours: ${days}, ${clock(start)} to ${clock(end)} (Bangladesh time).`;
+  if (inHours(ws, now)) {
+    return `${schedule}\nNow it is ${today} in Bangladesh: the shop is open, until ${clock(end)}.`;
+  }
+  // The next opening: later today, or the next working day.
+  let next = '';
+  for (let i = 0; i < 8 && !next; i += 1) {
+    const d = (day + i) % 7;
+    if (!h.days.includes(d)) continue;
+    if (i === 0 && mins >= start) continue;
+    next = i === 0 ? `today at ${clock(start)}` : i === 1 ? `tomorrow (${DAY_NAMES[d]}) at ${clock(start)}` : `${DAY_NAMES[d]} at ${clock(start)}`;
+  }
+  return `${schedule}\nNow it is ${today} in Bangladesh: the shop is closed, it opens ${next}.`;
+}
+
 export function hoursLine(ws) {
   const h = teamSettings(ws).hours;
   if (!h.on) return '';

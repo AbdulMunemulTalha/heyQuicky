@@ -291,3 +291,44 @@ test('without an API key the AI is simply unavailable', async () => {
   assert.deepEqual(agent.status(), { available: false, provider: null, model: null, lastError: null });
   assert.equal(await agent.onInbound(1, 1), 'not_configured');
 });
+
+test('AI-15: the AI gets the shop hours as of now, and none when the shop set no hours', async () => {
+  const { shopHoursNow } = await import('../src/dashboard/team.js');
+  const ws = { settings: { team: { hours: { on: true, days: [0, 1, 2, 3, 4, 6], start: '10:00', end: '22:00' } } } };
+  assert.match(shopHoursNow(ws, new Date('2026-12-03T05:00:00Z')), /Thursday 11:00 AM in Bangladesh: the shop is open, until 10:00 PM/);
+  assert.match(shopHoursNow(ws, new Date('2026-12-03T17:00:00Z')), /Thursday 11:00 PM in Bangladesh: the shop is closed, it opens Saturday at 10:00 AM/, 'Friday is off');
+  assert.match(shopHoursNow(ws, new Date('2026-12-04T06:00:00Z')), /it opens tomorrow \(Saturday\) at 10:00 AM/);
+  assert.match(shopHoursNow(ws, new Date('2026-12-03T02:00:00Z')), /it opens today at 10:00 AM/, 'early morning');
+  assert.equal(shopHoursNow({ settings: {} }), '', 'no hours set: nothing to make up');
+  assert.match(buildSystemPrompt({ workspace: { name: 'X' }, products: [], savedReplies: [] }), /answer from "Shop hours now"/);
+
+  // It reaches the model with each reply.
+  const s = await shop({ mode: 'auto' });
+  await s.db.workspaces.updateOne({ _id: s.ws }, { $set: { 'settings.team.hours': { on: true, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '23:59' } } });
+  await s.inbox.ingestMessage(inbound({ contactExternalId: 'hours-1', text: 'apnara ki ekhon khola?' }));
+  await s.settle();
+  const sent = JSON.stringify(s.provider.calls.at(-1));
+  assert.match(sent, /Shop hours now/);
+  assert.match(sent, /the shop is open/);
+});
+
+test('AI-13: gift and budget picks never show a product above the customer\'s budget', async () => {
+  const { budgetFrom } = await import('../src/ai/budget.js');
+  assert.equal(budgetFrom('gift for my brother under ৳1,500'), 1500);
+  assert.equal(budgetFrom('১৫০০ টাকার মধ্যে উপহার'), 1500);
+  assert.equal(budgetFrom('budget 2k'), 2000);
+  assert.equal(budgetFrom('size 42 ache?'), null);
+  assert.equal(budgetFrom('order #1042'), null);
+  assert.match(buildSystemPrompt({ workspace: { name: 'X' }, products: [], savedReplies: [] }), /gift or names a budget[^\n]*cost at most the budget/);
+
+  let ids = [];
+  const s = await shop({ mode: 'auto', answer: () => ({ reply: 'এগুলো উপহারের জন্য ভালো হবে।', handoff: false, handoff_reason: '', intent: 'product_info', products: ids }) });
+  const cheap = (await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Cotton panjabi', price: 950, in_stock: true })).id;
+  const dear = (await s.db.insert(s.db.products, { workspace_id: s.ws, name: 'Silk panjabi', price: 3200, in_stock: true })).id;
+  ids = [cheap, dear];
+  await s.inbox.ingestMessage(inbound({ contactExternalId: 'gift-1', text: 'bhaiyer jonno gift, 1000 takar moddhe' }));
+  await s.settle();
+  const card = await s.db.messages.findOne({ kind: 'carousel' }).lean();
+  assert.ok(card, 'cards went out');
+  assert.deepEqual(card.payload.cards.map((c) => c.title), ['Cotton panjabi'], 'the ৳3,200 one is left out');
+});

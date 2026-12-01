@@ -1,3 +1,4 @@
+import { budgetFrom, withinBudget } from './budget.js';
 import { plainDashes, keepsFacts } from '../dashboard/util.js';
 import { tryAutoAnswer, hasAutoAnswers } from '../dashboard/autoAnswer.js';
 import { withTraining, recordUnanswered } from '../dashboard/training.js';
@@ -10,7 +11,7 @@ import { recordPayment, advanceMessage, TRX } from '../dashboard/payments.js';
 import { toPlatform } from '../platforms/rich.js';
 import { commentAction } from '../dashboard/comments.js';
 import { openTicket } from '../dashboard/tickets.js';
-import { teamSettings, matchRule, applyRule, anyoneOnDuty } from '../dashboard/team.js';
+import { teamSettings, matchRule, applyRule, anyoneOnDuty, shopHoursNow } from '../dashboard/team.js';
 import { productCards, quickReplies } from '../platforms/rich.js';
 import { placeAiOrder, openAiOrder, changeAiOrder } from '../dashboard/aiOrder.js';
 import { offersFor } from '../dashboard/offers.js';
@@ -134,7 +135,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     ]);
     // The knowledge book, taught answers and rules ride along with the shop information.
     return { conversation, workspace: workspace && await withTraining(db, workspace), channel, products, savedReplies, coupons: modulesFor(workspace).coupons === false ? [] : aiCoupons(coupons, now), messages, lastInbound,
-      pendingOrder, context: [buildCustomerContext({ customer, orders, notes, now, pendingOrder, offers }), await bookingContext(workspace, conversation.customer_id, now)].filter(Boolean).join('\n\n') };
+      pendingOrder, context: [buildCustomerContext({ customer, orders, notes, now, pendingOrder, offers }), await bookingContext(workspace, conversation.customer_id, now), shopHoursNow(workspace, now) && `## Shop hours now\n${shopHoursNow(workspace, now)}`].filter(Boolean).join('\n\n') };
   }
 
   // What the customer sent since the shop last replied: voice notes are transcribed once and the
@@ -446,7 +447,9 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     }
     // Cards after the text: products (CAT-03 / AI-05), a size chart (AI-14), the order summary (ORD-02).
     if (answer.products.length) {
-      const list = await db.products.find({ _id: { $in: answer.products }, workspace_id: ctx.conversation.workspace_id }).lean();
+      // AI-13: when the customer named a budget, a card above it never goes out.
+      const budget = budgetFrom(ctx.lastInbound?.text);
+      const list = withinBudget(await db.products.find({ _id: { $in: answer.products }, workspace_id: ctx.conversation.workspace_id }).lean(), budget);
       const byId = new Map(list.map((p) => [p._id, p]));
       const pageUrl = await pageLinker(db, ctx.conversation.workspace_id, config.publicUrl || '', conversationId).catch(() => null);
       const rich = productCards(answer.products.map((id) => byId.get(id)).filter(Boolean), { publicUrl: config.publicUrl || '', pageUrl });
@@ -563,14 +566,16 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     const linked = (post.product_ids ?? []).length ? products : [];
     const cards = dm && linked.length && channel.platform === 'messenger' && post.rules?.dm_cards !== false
       ? toPlatform('messenger', productCards(linked, { publicUrl: config.publicUrl || '' })) : null;
+    let dmResult = null;
     try {
       if (publicReply) await commentAction(config, channel, 'reply', { commentId: comment.external_id, text: publicReply }, fetchImpl);
-      if (dm && !comment.dm_sent) await commentAction(config, channel, 'dm', { commentId: comment.external_id, text: dm, ...(cards ? { message: cards } : {}) }, fetchImpl);
+      if (dm && !comment.dm_sent) dmResult = await commentAction(config, channel, 'dm', { commentId: comment.external_id, text: dm, ...(cards ? { message: cards } : {}) }, fetchImpl);
     } catch (err) {
       await leave(`Facebook didn't accept the AI's reply: ${err.message}`);
       return 'send_failed';
     }
-    await db.comments.updateOne({ _id: commentId }, { $set: { status: 'replied', replied_by: 'AI', public_reply: publicReply, ...(dm ? { dm_sent: true } : {}) } });
+    await db.comments.updateOne({ _id: commentId }, { $set: { status: 'replied', replied_by: 'AI', public_reply: publicReply,
+      ...(dm ? { dm_sent: true, dm_at: new Date(), dm_recipient_id: String(dmResult?.recipient_id ?? '') } : {}) } });
     emit(workspace._id, 'comment', { id: commentId, postId: post._id, status: 'replied' });
     return 'replied';
   }
