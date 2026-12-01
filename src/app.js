@@ -12,7 +12,7 @@ import { createImporter } from './importer.js';
 import { createAiProvider } from './ai/provider.js';
 import { createAgent } from './ai/agent.js';
 import { createTranscriber } from './ai/transcribe.js';
-import { onStatusChange, onCourierStatus, onAiOrder } from './dashboard/orderOps.js';
+import { onStatusChange, onCourierStatus, onAiOrder, autoBook } from './dashboard/orderOps.js';
 import { createCapi } from './dashboard/capi.js';
 import { createDeliveryUpdater } from './dashboard/deliveryUpdates.js';
 import { recordReturn } from './dashboard/money.js';
@@ -95,6 +95,7 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   const webhooks = createWebhooks(db, config, { fetchImpl });
   onStatusChange(db, async (order, from, to) => {
     if (to === 'returned') await recordReturn(db, order).catch((err) => console.warn(`return record for order ${order._id}: ${err.message}`));
+    if (to === 'approved') autoBook(db, config, order, { emit, fetchImpl, notify }).catch((err) => console.warn(`auto-booking order ${order._id}: ${err.message}`));
     capi.onStatus(order, from, to).catch((err) => console.warn(`Conversions API for order ${order._id}: ${err.message}`));
     fireEvent(db, order.workspace_id, 'order.status_changed', { ...orderData(order, { publicUrl: config.publicUrl }), previous_status: from }).catch(() => {});
     return deliveryUpdates.onStatus(order, from, to);

@@ -7,7 +7,7 @@ import { audit, bdPhone, escapeRegex } from '../../dashboard/util.js';
 import { riskFor } from '../../dashboard/risk.js';
 import { decryptSecret } from '../../secrets.js';
 import { COURIERS, courierClient, toPipeline } from '../../adapters/couriers.js';
-import { NEXT, stage, orderTotal, changeStatus, bookCourier, adjustStock, courierStatusChanged } from '../../dashboard/orderOps.js';
+import { NEXT, stage, orderTotal, changeStatus, bookCourier, adjustStock, courierStatusChanged, autoBook } from '../../dashboard/orderOps.js';
 import { zonesFor, priceOrder, cleanCustomer } from '../../dashboard/orderBuild.js';
 import { teamId } from '../../dashboard/brands.js';
 import { markLeadWon } from '../../dashboard/leads.js';
@@ -156,6 +156,9 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
     let booked = null;
     if (!draft && req.body?.bookNow && can(req.user, 'book_couriers', ws)) {
       booked = await bookCourier(db, config, req.user, await db.orders.findById(order.id).lean(), String(req.body.courier || 'steadfast'), { emit, fetchImpl }).catch((err) => ({ error: err.message }));
+    } else if (!draft) {
+      const auto = await autoBook(db, config, await db.orders.findById(order.id).lean(), { emit, fetchImpl, notify });
+      if (auto.booked) booked = { courier: auto.booked, consignment_id: auto.consignmentId, auto: true };
     }
     emit(ws._id, 'order', { id: order.id, number });
     res.status(201).json({ id: order.id, number, booked });
@@ -186,6 +189,7 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
     } });
     await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'edit', by: 'user', user_id: req.user.id,
       text: `${req.user.name} edited the order${changed ? ' (address or phone changed)' : ''}` });
+    if (wasDraft && !draft) await autoBook(db, config, await db.orders.findById(order._id).lean(), { emit, fetchImpl, notify });
     emit(order.workspace_id, 'order', { id: order._id, number: order.number });
     res.json({ id: order._id, number: order.number });
   });

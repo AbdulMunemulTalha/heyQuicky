@@ -122,3 +122,38 @@ test('booking a courier moves orders to in transit; agents cannot book or cancel
     await s.close();
   }
 });
+
+test('approving an order books it with the auto-book courier; high-risk orders and refusals are left for the team', async () => {
+  const s = await start();
+  const until = async (check) => { for (let i = 0; i < 40; i += 1) { const v = await check(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } return null; };
+  try {
+    const owner = await s.login('talha@nokshithreads.com');
+    const pendings = await s.db.orders.find({ workspace_id: s.workspaceId, status: { $in: ['pending', 'on_hold'] }, consignment_id: { $in: [null, ''] }, draft: { $ne: true } }).limit(2).lean();
+    assert.equal(pendings.length, 2, 'the demo shop has a pending and an on-hold order');
+    const [a, b] = pendings;
+    await s.db.orders.updateOne({ _id: a._id }, { $set: { risk: { level: 'low' } } });
+
+    assert.equal((await s.call(`/orders/${a._id}/status`, { method: 'POST', token: owner, body: { status: 'approved' } })).status, 200);
+    const booked = await until(() => s.db.orders.findOne({ _id: a._id, consignment_id: { $nin: [null, ''] }, status: 'in_transit' }).lean());
+    assert.ok(booked, 'booked as soon as it was approved');
+    assert.deepEqual([booked.courier, booked.status], ['Steadfast', 'in_transit']);
+    assert.ok(await s.db.orderEvents.findOne({ order_id: a._id, type: 'courier', by: 'system', text: /^Auto-booked Steadfast/ }).lean());
+
+    // High return risk: approved, not booked, with the reason on the order.
+    await s.db.orders.updateOne({ _id: b._id }, { $set: { risk: { level: 'high' } } });
+    assert.equal((await s.call(`/orders/${b._id}/status`, { method: 'POST', token: owner, body: { status: 'approved' } })).status, 200);
+    assert.ok(await until(() => s.db.orderEvents.findOne({ order_id: b._id, text: /^Not auto-booked/ }).lean()), 'the team is told why');
+    assert.equal((await s.db.orders.findById(b._id).lean()).consignment_id || null, null);
+
+    // No courier on auto-book: nothing happens.
+    await s.db.courierAccounts.updateMany({ workspace_id: s.workspaceId }, { $set: { auto_book: false } });
+    const c = await s.db.orders.findOne({ workspace_id: s.workspaceId, status: { $in: ['pending', 'on_hold'] }, consignment_id: { $in: [null, ''] }, draft: { $ne: true } }).lean();
+    if (c) {
+      await s.call(`/orders/${c._id}/status`, { method: 'POST', token: owner, body: { status: 'approved' } });
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal((await s.db.orders.findById(c._id).lean()).consignment_id || null, null, 'left to book by hand');
+    }
+  } finally {
+    await s.close();
+  }
+});

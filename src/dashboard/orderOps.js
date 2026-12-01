@@ -92,6 +92,29 @@ export async function changeStatus(db, user, order, to, { reason = '', restock =
   return { ...order, ...set };
 }
 
+// CRR-01: books the parcel as soon as an order is approved, with the courier the shop marked "Auto-book" in
+// Settings → Delivery & courier. Drafts, orders already booked and high-risk orders are left for the team; a
+// courier that refuses is written on the order and the team is told. Returns what happened, never throws.
+export async function autoBook(db, config, order, { emit = () => {}, fetchImpl, notify } = {}) {
+  if (!order || order.draft || order.consignment_id) return { skipped: 'not_needed' };
+  const account = await db.courierAccounts.findOne({ workspace_id: order.workspace_id, auto_book: true, connected: true }).lean();
+  if (!account) return { skipped: 'no_auto_courier' };
+  const note = (text) => db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'courier', by: 'system', text });
+  if (order.risk?.level === 'high') {
+    await note(`Not auto-booked with ${COURIERS[account.courier]?.name ?? account.courier}: high return risk, check it first`);
+    return { skipped: 'high_risk' };
+  }
+  try {
+    const booked = await bookCourier(db, config, null, order, account.courier, { emit, fetchImpl });
+    return { booked: account.courier, consignmentId: booked.consignment_id };
+  } catch (err) {
+    await note(`Auto-booking failed: ${err.message}`);
+    await notify?.({ workspaceId: order.workspace_id, event: 'courier', title: `Order #${order.number ?? order._id} wasn't booked automatically`,
+      body: err.message, link: `/orders/${order.number ?? order._id}`, ref: `autobook:${order._id}` }).catch(() => {});
+    return { failed: err.message };
+  }
+}
+
 // Books a parcel with a courier (CRR-01). The shop's keys come from Settings → Couriers.
 export async function bookCourier(db, config, user, order, courier, { emit = () => {}, fetchImpl } = {}) {
   if (!COURIERS[courier]) throw new InboxError(400, 'Unknown courier');
@@ -116,8 +139,8 @@ export async function bookCourier(db, config, user, order, courier, { emit = () 
     status: result.status, fee: result.fee ?? 0, events: [{ status: 'booked', at: new Date(), text: `Booked with ${COURIERS[courier].name}` }],
   });
   await db.orders.updateOne({ _id: order._id }, { $set: { courier: COURIERS[courier].name, consignment_id: result.consignmentId } });
-  await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'courier', by: 'user', user_id: user.id,
-    text: `Booked ${COURIERS[courier].name} · ${result.consignmentId}${client.mode === 'fake' ? ' (test mode)' : ''}` });
+  await db.insert(db.orderEvents, { workspace_id: order.workspace_id, order_id: order._id, type: 'courier', by: user ? 'user' : 'system', user_id: user?.id ?? null,
+    text: `${user ? 'Booked' : 'Auto-booked'} ${COURIERS[courier].name} · ${result.consignmentId}${client.mode === 'fake' ? ' (test mode)' : ''}` });
   const moved = await changeStatus(db, user, { ...order, status: 'ready_to_ship' }, 'in_transit', { emit, text: `Handed to ${COURIERS[courier].name}` })
     .catch(() => order);
   return { ...moved, courier: COURIERS[courier].name, consignment_id: result.consignmentId, testMode: client.mode === 'fake' };

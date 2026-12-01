@@ -97,7 +97,8 @@ test('new orders are priced from the catalog, validate the phone, reserve stock 
     const edited = await s.call(`/orders/${draft.body.id}`, { method: 'PATCH', token: s.token, body: { ...base, items: [{ productId: product._id, sku, qty: 1 }], zone: 'dhaka_suburbs' } });
     assert.equal(edited.status, 200);
     const e = await s.db.orders.findById(draft.body.id).lean();
-    assert.deepEqual([e.draft, e.status, e.delivery_charge], [false, 'approved', 100]);
+    // Finishing the draft approves it, and the demo shop's auto-book courier books it straight away (CRR-01).
+    assert.deepEqual([e.draft, e.status, e.delivery_charge, e.courier], [false, 'in_transit', 100, 'Steadfast']);
     assert.equal(await stockOf(s.db, sku), before - 3);
   } finally {
     await s.close();
