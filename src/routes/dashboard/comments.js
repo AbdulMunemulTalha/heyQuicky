@@ -62,15 +62,16 @@ export function commentRoutes(db, config, { auth, emit, fetchImpl }) {
     const text = String(req.body?.text ?? '').trim().slice(0, 1000);
     const dm = String(req.body?.dm ?? '').trim().slice(0, 1000);
     if (!text && !dm) throw new InboxError(400, 'Write a reply');
+    let dmResult = null;
     try {
       if (text) await commentAction(config, channel, 'reply', { commentId: c.external_id, text }, fetchImpl);
-      if (dm) await commentAction(config, channel, 'dm', { commentId: c.external_id, text: dm }, fetchImpl);
+      if (dm) dmResult = await commentAction(config, channel, 'dm', { commentId: c.external_id, text: dm }, fetchImpl);
     } catch (err) {
       throw new InboxError(502, `Facebook didn't accept the reply: ${err.message}`);
     }
     const set = { status: 'replied', replied_by: req.user.name };
     if (text) set.public_reply = text;
-    if (dm) set.dm_sent = true;
+    if (dm) Object.assign(set, { dm_sent: true, dm_at: new Date(), dm_recipient_id: String(dmResult?.recipient_id ?? '') });
     await db.comments.updateOne({ _id: c._id }, { $set: set });
     emit(req.user.workspace_id, 'comment', { id: c._id, postId: c.post_id, status: 'replied' });
     res.json({ ok: true });

@@ -85,7 +85,10 @@ test('posts screen: filters, suggest from caption, confirm, add/remove, rules an
 
     await s.call(`/posts/${post.id}/rules`, { method: 'PATCH', token: s.owner, body: { public_reply: 'Inbox e details dewa holo 💌', hide_phones: false, dm_cards: false, nonsense: true } });
     d = await s.call(`/posts/${post.id}`, { token: s.owner });
-    assert.deepEqual(d.body.rules, { ai_reply: true, hide_spam: true, hide_phones: false, dm_cards: false, public_reply: 'Inbox e details dewa holo 💌' });
+    assert.deepEqual(d.body.rules, { ai_reply: true, hide_spam: true, hide_phones: false, dm_cards: false, remind_once: false, public_reply: 'Inbox e details dewa holo 💌' });
+    // CMT-03: the comment reminder is a real switch now.
+    await s.call(`/posts/${post.id}/rules`, { method: 'PATCH', token: s.owner, body: { remind_once: true } });
+    assert.equal((await s.call(`/posts/${post.id}`, { token: s.owner })).body.rules.remind_once, true);
     assert.deepEqual([d.body.preview.public, d.body.preview.dm.kind], ['Inbox e details dewa holo 💌', 'text']);
     // The switch is honoured when comments arrive: phone numbers are no longer hidden on this post.
     const c = await ingestComment(s.db, s.config, { platform: 'messenger', accountId: 'PAGE1', verb: 'add', postId: 'PAGE1_9', commentId: 'C77', authorId: 'U1', authorName: 'Rafi', text: 'call 01712345678', at: new Date() });

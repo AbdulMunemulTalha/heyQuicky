@@ -9,8 +9,8 @@ import '../ui/rich.css';
 import './posts.css';
 
 const FILTERS = ['all', 'linked', 'suggested', 'none'];
-const SWITCHES = ['ai_reply', 'hide_spam', 'hide_phones', 'dm_cards'];
-const LATER = ['remind', 'reactions']; // P2 automations shown in the frame, not built yet
+const SWITCHES = ['ai_reply', 'hide_spam', 'hide_phones', 'dm_cards', 'remind_once'];
+const LATER = ['reactions']; // shown in the frame; Meta doesn't let a business message people who only react
 const PLATFORM = { facebook: 'Facebook', instagram: 'Instagram' };
 
 // The post's picture; without one (not synced yet), the first product's photo or colour.

@@ -11,7 +11,7 @@ const HAS_PRODUCTS = { 'product_ids.0': { $exists: true } };
 const NO_PRODUCTS = { 'product_ids.0': { $exists: false } };
 const SUGGESTED = { ...NO_PRODUCTS, 'suggested_ids.0': { $exists: true } };
 const NOTHING = { ...NO_PRODUCTS, 'suggested_ids.0': { $exists: false } };
-const SWITCHES = ['ai_reply', 'hide_spam', 'hide_phones', 'dm_cards'];
+const SWITCHES = ['ai_reply', 'hide_spam', 'hide_phones', 'dm_cards', 'remind_once'];
 
 // Phase 2 · Posts (CAT-06 / CMT-02 / CMT-05): which products each post shows, what the AI
 // sends under it (public reply + private message), and the comment automation switches.
@@ -22,7 +22,7 @@ export function postRoutes(db, config, { auth, agent, emit, fetchImpl }) {
   const productMap = async (ids) => new Map((await db.products.find({ _id: { $in: ids } }).lean()).map((p) => [p._id, p]));
   const brief = (p) => ({ id: p._id, name: p.name, price: p.price, image: p.photos?.[0] ?? '', colour: p.colour || '', inStock: p.in_stock !== false });
   const rulesOf = (p) => ({ ai_reply: p.rules?.ai_reply !== false, hide_spam: p.rules?.hide_spam !== false, hide_phones: p.rules?.hide_phones !== false,
-    dm_cards: p.rules?.dm_cards !== false, public_reply: p.rules?.public_reply ?? '' });
+    dm_cards: p.rules?.dm_cards !== false, remind_once: p.rules?.remind_once === true, public_reply: p.rules?.public_reply ?? '' });
 
   async function load(req) {
     const post = await db.posts.findOne({ _id: Number(req.params.id), channel_id: { $in: await channelIds(req.user.workspace_id) } }).lean();

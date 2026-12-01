@@ -60,6 +60,40 @@ export async function ingestComment(db, config, evt, { emit = () => {}, fetchImp
   return { stored: true, comment };
 }
 
+// CMT-03: "Remind once in the comment". When a post has it on and someone got a private reply but hasn't written
+// in the inbox within 2 hours, one short public reply under their comment points them to it. Once per comment;
+// never after 2 days; never when they did reply.
+export const REMIND_AFTER_MS = 2 * 3_600_000;
+export const REMIND_TEXT = 'ইনবক্সে বিস্তারিত পাঠিয়েছি, একবার দেখে নেবেন।';
+export async function remindComments(db, config, { now = new Date(), fetchImpl = globalThis.fetch } = {}) {
+  const due = await db.comments.find({
+    status: 'replied', dm_sent: true, reminded_at: null,
+    dm_at: { $lte: new Date(now.getTime() - REMIND_AFTER_MS), $gte: new Date(now.getTime() - 48 * 3_600_000) },
+  }).limit(200).lean();
+  let sent = 0;
+  for (const c of due) {
+    const post = await db.posts.findById(c.post_id, { rules: 1 }).lean();
+    if (post?.rules?.remind_once !== true) continue;
+    // Did they write in the inbox after the private reply?
+    const who = c.dm_recipient_id || c.author_external_id;
+    const contact = who ? await db.contacts.findOne({ channel_id: c.channel_id, external_id: who }, { _id: 1 }).lean() : null;
+    const conv = contact ? await db.conversations.findOne({ contact_id: contact._id }, { last_inbound_at: 1 }).lean() : null;
+    const replied = conv?.last_inbound_at && new Date(conv.last_inbound_at) > new Date(c.dm_at);
+    // Claim it, so two runs never remind twice; a reply means no reminder is needed either.
+    const claimed = await db.comments.updateOne({ _id: c._id, reminded_at: null }, { $set: { reminded_at: now, ...(replied ? { remind_skipped: 'replied' } : {}) } });
+    if (!claimed.modifiedCount || replied) continue;
+    const channel = await db.channels.findById(c.channel_id).lean();
+    if (!channel) continue;
+    try {
+      await commentAction(config, channel, 'reply', { commentId: c.external_id, text: REMIND_TEXT }, fetchImpl);
+      sent += 1;
+    } catch (err) {
+      console.warn(`comment reminder ${c._id}: ${err.message}`);
+    }
+  }
+  return sent;
+}
+
 // reply: public answer under the comment · dm: Messenger private reply · hide / unhide.
 export async function commentAction(config, channel, action, { commentId, text, hidden, message }, fetchImpl = globalThis.fetch) {
   if (config.dryRun || !channel.access_token) return { dryRun: true };

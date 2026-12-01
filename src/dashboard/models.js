@@ -491,6 +491,11 @@ export function defineDashboardModels(conn) {
     hidden_reason: { type: String, default: '' },
     public_reply: { type: String, default: '' },
     dm_sent: { type: Boolean, default: false },
+    // CMT-03: the private reply's recipient (Messenger PSID / Instagram ID) and time, and the one reminder.
+    dm_recipient_id: { type: String, default: '' },
+    dm_at: { type: Date, default: null },
+    reminded_at: { type: Date, default: null },
+    remind_skipped: { type: String, default: '' }, // 'replied' when no reminder was needed
     replied_by: { type: String, default: '' },
     ai_tried_at: { type: Date, default: null }, // the AI looked at it once (CMT-01), so it never answers twice
     ai_reason: { type: String, default: '' }, // why the AI left it for the team

@@ -3335,4 +3335,6 @@ export default {
   'cf.pin': "Two-step verification PIN:",
   'cf.pinNote': "Write it down; Meta asks for it if the number is ever moved.",
   'ag.rolePlaceholder': "Page moderator",
+  'po.sw.remind_once': "Remind once in the comment",
+  'po.swHint.remind_once': "If they don't reply to the private message within 2 hours, one short reply under their comment points them to it",
 };
