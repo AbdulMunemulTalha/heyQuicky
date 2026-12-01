@@ -605,6 +605,40 @@ function SidePanel({ t, data, id, reload, act }) {
           </ul>
         ) : <p className="small muted">{t('inbox.noOrders')}</p>}
       </section>
+      {data.lead && (
+        <section>
+          <div className="row"><h3 className="grow">{t('inbox.lead')}</h3><button type="button" className="btn btn-link small" onClick={() => navigate('/growth/leads')}>{t('inbox.openLeads')}</button></div>
+          <div className="chips">
+            <Pill tone={data.lead.stage === 'won' ? 'green' : data.lead.stage === 'lost' ? 'red' : 'blue'}>{t(`ld.c.${data.lead.stage}`)}</Pill>
+            <Pill tone={data.lead.temp === 'hot' ? 'red' : data.lead.temp === 'warm' ? 'yellow' : 'gray'}>{t(`gr.p.${data.lead.temp}`)}</Pill>
+          </div>
+          {data.lead.product && <p className="small">{data.lead.product}{data.lead.amount ? ` · ${t.money(data.lead.amount)}` : ''}</p>}
+          {data.lead.callbackAt && <p className="small muted">{t('inbox.callbackAt', { when: t.dateTime(data.lead.callbackAt) })}</p>}
+        </section>
+      )}
+      {data.followups?.length > 0 && (
+        <section>
+          <h3>{t('inbox.followups')}</h3>
+          <ul className="mini-list">
+            {data.followups.map((f) => (
+              <li key={f.id} className="small">
+                <span>{t(f.withOffer ? 'gr.st.reminderOffer' : 'gr.st.reminder', { n: f.step, when: t.dateTime(f.sentAt || f.dueAt) })}</span>
+                <span className="muted"> · {f.status === 'skipped' ? (f.skipReason || t('gr.p.skip')) : f.status === 'watching' ? t('gr.st.waiting') : t(`gr.p.${f.status}`)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {data.bookings?.length > 0 && (
+        <section>
+          <div className="row"><h3 className="grow">{t('inbox.bookings')}</h3><button type="button" className="btn btn-link small" onClick={() => navigate('/bookings')}>{t('inbox.openBookings')}</button></div>
+          <ul className="mini-list">
+            {data.bookings.map((b) => (
+              <li key={b.id} className="small"><span>{b.service} · {t.dateTime(b.startsAt)}</span> <Pill tone={b.status === 'confirmed' || b.status === 'arrived' ? 'green' : b.status === 'no_show' ? 'red' : 'yellow'}>{t(`bk.st.${b.status}`)}</Pill></li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <div className="row"><h3 className="grow">{t('inbox.teamNote')}</h3><button type="button" className="tn-all" onClick={() => setNotesOpen(true)} aria-haspopup="dialog">{data.noteCount ? t('tn.all', { n: t.num(data.noteCount) }) : t('tn.open')}</button></div>
         {data.notes.slice(0, 3).map((n) => <p key={n.id} className="team-note bn-ok"><NoteText text={n.text} mentions={n.mentions} />{n.by && <>, {n.by}</>}</p>)}

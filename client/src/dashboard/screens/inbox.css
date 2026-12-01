@@ -145,3 +145,7 @@
 #dash .ib-ch-arrow:hover .icon { background: var(--hover); }
 #dash .ib-ch-arrow:focus-visible { outline: none; }
 #dash .ib-ch-arrow:focus-visible .icon { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* INB-08: lead, follow-ups and bookings beside the chat */
+#dash .mini-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#dash .mini-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

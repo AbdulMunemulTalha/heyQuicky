@@ -3183,4 +3183,10 @@ export default {
   'inbox.pickSub': "Chats that need a person are under Waiting.",
   'inbox.noWaiting': "Nobody is waiting for a person",
   'inbox.noWaitingSub': "The AI is handling every chat right now.",
+  'inbox.lead': "Lead",
+  'inbox.openLeads': "Open leads",
+  'inbox.callbackAt': "Call back {when}",
+  'inbox.followups': "Follow-ups",
+  'inbox.bookings': "Bookings",
+  'inbox.openBookings': "Open bookings",
 };

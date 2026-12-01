@@ -187,6 +187,13 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
       .map(({ r }) => ({ id: r._id, shortcut: r.shortcut, text: r.text }));
     const delivered = customer?.stats?.delivered ?? 0;
     const returned = customer?.stats?.returned ?? 0;
+    // INB-08: what Growth and Bookings know about this person, so the team sees it beside the chat.
+    const forThis = { workspace_id: conv.workspace_id, $or: [{ conversation_id: conv._id }, ...(customer ? [{ customer_id: customer._id }] : [])] };
+    const [lead, followups, bookings] = await Promise.all([
+      db.prospects.findOne(forThis).sort({ last_seen_at: -1 }).lean(),
+      db.followups.find({ conversation_id: conv._id }).sort({ due_at: -1 }).limit(3).lean(),
+      db.bookings.find({ ...forThis, status: { $ne: 'cancelled' } }).sort({ starts_at: -1 }).limit(3).lean(),
+    ]);
 
     res.json({
       conversation: row,
@@ -203,6 +210,9 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
         offers: await (async () => { const o = await offersFor(db, customer._id); return [...o.active, ...o.ended].map((x) => ({ id: x._id, text: offerText(x), code: x.code, source: x.source, endsAt: x.ends_at, used: Boolean(x.used_at), live: !x.used_at && x.ends_at > new Date() })); })(),
         record: { orders: customer.stats?.orders ?? 0, delivered, returned, rate: delivered + returned ? Math.round((delivered / (delivered + returned)) * 100) : null },
       },
+      lead: lead && { id: lead._id, stage: lead.stage, temp: lead.temp, product: lead.product, amount: lead.amount, callbackAt: lead.callback_at, followUpAt: lead.follow_up_at },
+      followups: followups.map((f) => ({ id: f._id, step: f.step, temp: f.temp, status: f.status, dueAt: f.due_at, sentAt: f.sent_at, withOffer: Boolean(f.with_offer), skipReason: f.skip_reason || '' })),
+      bookings: bookings.map((b) => ({ id: b._id, service: b.service, startsAt: b.starts_at, status: b.status })),
       orders: orders.map((o) => ({ id: o._id, number: o.number ?? o._id, item: o.product_items?.[0]?.name ?? o.items?.[0]?.name ?? '', status: stageOf(o.status), total: o.subtotal + o.delivery_charge - (o.discount ?? 0) })),
       notes: notes.map((n) => ({ id: n._id, text: n.text, by: noteAuthors.get(n.author_user_id) ?? '', at: n.created_at, mentions: (n.mentions ?? []).filter((id) => noteAuthors.has(id)).map((id) => ({ id, name: noteAuthors.get(id) })) })),
       noteCount,

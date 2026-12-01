@@ -3177,4 +3177,10 @@ export default {
   'inbox.pickSub': "যেসব চ্যাটে মানুষ দরকার সেগুলো অপেক্ষায় আছে।",
   'inbox.noWaiting': "কেউ মানুষের জন্য অপেক্ষা করছে না",
   'inbox.noWaitingSub': "এখন সব চ্যাট AI সামলাচ্ছে।",
+  'inbox.lead': "লিড",
+  'inbox.openLeads': "লিড দেখুন",
+  'inbox.callbackAt': "{when} কল ব্যাক",
+  'inbox.followups': "ফলো-আপ",
+  'inbox.bookings': "বুকিং",
+  'inbox.openBookings': "বুকিং দেখুন",
 };

@@ -145,3 +145,28 @@ test('teammates see who is typing in the same chat', async () => {
     await s.close();
   }
 });
+
+test('the side panel shows the chat\'s lead, follow-ups and bookings', async () => {
+  const s = await start();
+  try {
+    const token = await s.login('owner@shop.test');
+    await s.app.inbox.ingestMessage(inbound({ contactExternalId: 'cust-panel', contactName: 'Nusrat', text: 'jamdani ta koto?' }));
+    const id = (await s.call('/inbox', { token })).body.items.find((c) => c.name === 'Nusrat').id;
+    let d = (await s.call(`/inbox/${id}`, { token })).body;
+    assert.deepEqual([d.lead, d.followups, d.bookings], [null, [], []], 'nothing yet');
+
+    const conv = await s.db.conversations.findById(id).lean();
+    const callback = new Date(Date.now() + 3_600_000);
+    await s.db.insert(s.db.prospects, { workspace_id: conv.workspace_id, conversation_id: id, customer_id: conv.customer_id, name: 'Nusrat', product: 'Jamdani Kurti', amount: 1450, stage: 'call_scheduled', temp: 'hot', callback_at: callback });
+    await s.db.insert(s.db.followups, { workspace_id: conv.workspace_id, conversation_id: id, step: 1, due_at: new Date(Date.now() - 600_000), status: 'sent', sent_at: new Date(), with_offer: true });
+    await s.db.insert(s.db.bookings, { workspace_id: conv.workspace_id, customer_id: conv.customer_id, service_id: 'fit', service: 'Fitting', starts_at: new Date(Date.now() + 86_400_000), ends_at: new Date(Date.now() + 88_200_000), status: 'confirmed' });
+    await s.db.insert(s.db.bookings, { workspace_id: conv.workspace_id, customer_id: conv.customer_id, service_id: 'fit', service: 'Old one', starts_at: new Date(), ends_at: new Date(Date.now() + 1_800_000), status: 'cancelled' });
+
+    d = (await s.call(`/inbox/${id}`, { token })).body;
+    assert.deepEqual([d.lead.stage, d.lead.temp, d.lead.product, d.lead.amount, new Date(d.lead.callbackAt).getTime()], ['call_scheduled', 'hot', 'Jamdani Kurti', 1450, callback.getTime()]);
+    assert.deepEqual(d.followups.map((f) => [f.step, f.status, f.withOffer]), [[1, 'sent', true]]);
+    assert.deepEqual(d.bookings.map((b) => [b.service, b.status]), [['Fitting', 'confirmed']], 'cancelled bookings are left out');
+  } finally {
+    await s.close();
+  }
+});
