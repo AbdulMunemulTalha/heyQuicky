@@ -1,10 +1,14 @@
 import { teamId } from './brands.js';
 // AI credit ledger. Every change goes through here so workspace.credit_balance and the ledger agree.
 
-export async function addCredit(db, brandId, amount, { type = 'top_up', method = '', ref = '', status = 'done' } = {}) {
+// The balance change and its ledger row happen together (DATA-04: the balance always equals the sum of rows).
+export async function addCredit(db, brandId, amount, { type = 'top_up', method = '', ref = '', status = 'done', reason, referenceType = null, referenceId = null, staffId = null, note = '' } = {}) {
   const workspaceId = await teamId(db, brandId);
-  const ws = await db.workspaces.findOneAndUpdate({ _id: workspaceId }, { $inc: { credit_balance: amount } }, { new: true, lean: true });
-  return db.insert(db.credit, { workspace_id: workspaceId, type, amount, balance_after: ws.credit_balance, method, ref, status });
+  return db.transaction(async () => {
+    const ws = await db.workspaces.findOneAndUpdate({ _id: workspaceId }, { $inc: { credit_balance: amount } }, { new: true, lean: true });
+    return db.insert(db.credit, { workspace_id: workspaceId, type, amount, balance_after: ws.credit_balance, method, ref, status,
+      ...(reason ? { reason } : {}), reference_type: referenceType, reference_id: referenceId, staff_id: staffId, note });
+  });
 }
 
 // Charges one AI reply. Returns false (and charges nothing) when there's no credit left,
@@ -12,11 +16,13 @@ export async function addCredit(db, brandId, amount, { type = 'top_up', method =
 export async function chargeReply(db, brandId, cost, ref = '') {
   if (cost <= 0) return true;
   const workspaceId = await teamId(db, brandId);
-  const ws = await db.workspaces.findOneAndUpdate(
-    { _id: workspaceId, credit_balance: { $gte: cost } }, { $inc: { credit_balance: -cost } }, { new: true, lean: true });
-  if (!ws) return false;
-  await db.insert(db.credit, { workspace_id: workspaceId, type: 'ai_reply', amount: -cost, balance_after: ws.credit_balance, ref });
-  return true;
+  return db.transaction(async () => {
+    const ws = await db.workspaces.findOneAndUpdate(
+      { _id: workspaceId, credit_balance: { $gte: cost } }, { $inc: { credit_balance: -cost } }, { new: true, lean: true });
+    if (!ws) return false;
+    await db.insert(db.credit, { workspace_id: workspaceId, type: 'ai_reply', amount: -cost, balance_after: ws.credit_balance, ref });
+    return true;
+  });
 }
 
 // Average cost of an AI reply over the last 7 days, for "≈ 3,100 AI replies left".
@@ -41,14 +47,16 @@ export async function requestTopup(db, brandId, { amount, method, trxId }) {
   return db.insert(db.credit, { workspace_id: workspaceId, type: 'top_up', amount, balance_after: ws?.credit_balance ?? 0, method, ref: trxId, status: 'pending' });
 }
 
-export async function approveTopup(db, entryId) {
-  const entry = await db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'approving' } }, { new: true, lean: true });
-  if (!entry) return null;
-  const ws = await db.workspaces.findOneAndUpdate({ _id: entry.workspace_id }, { $inc: { credit_balance: entry.amount } }, { new: true, lean: true });
-  await db.credit.updateOne({ _id: entry._id }, { $set: { status: 'done', balance_after: ws.credit_balance } });
-  return { ...entry, status: 'done', balance_after: ws.credit_balance };
+export async function approveTopup(db, entryId, { staffId = null } = {}) {
+  return db.transaction(async () => {
+    const entry = await db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'approving' } }, { new: true, lean: true });
+    if (!entry) return null;
+    const ws = await db.workspaces.findOneAndUpdate({ _id: entry.workspace_id }, { $inc: { credit_balance: entry.amount } }, { new: true, lean: true });
+    await db.credit.updateOne({ _id: entry._id }, { $set: { status: 'done', balance_after: ws.credit_balance, staff_id: staffId } });
+    return { ...entry, status: 'done', balance_after: ws.credit_balance, staff_id: staffId };
+  });
 }
 
-export async function rejectTopup(db, entryId) {
-  return db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'rejected' } }, { new: true, lean: true });
+export async function rejectTopup(db, entryId, { staffId = null } = {}) {
+  return db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'rejected', staff_id: staffId } }, { new: true, lean: true });
 }

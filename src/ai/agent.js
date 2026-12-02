@@ -28,6 +28,8 @@ import { JUDGE_SCHEMA, judgePrompt } from '../dashboard/selftest.js';
 import { WRITE_SCHEMA, writePrompt } from '../dashboard/content.js';
 import { onlineFor, openCheckout, payUrl, payLinkMessage } from '../dashboard/gateway.js';
 import { aiModeOf, practiceOn } from '../dashboard/aiMode.js';
+import { fire, languageOf, messageTypeOf } from '../telemetry.js';
+import { teamId } from '../dashboard/brands.js';
 
 // After a person replies (or the AI hands off), the AI stays out of that
 // conversation in auto mode for this long, then may answer again.
@@ -99,14 +101,32 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
   async function callModel(workspaceId, request, meta = {}) {
     const spend = await canSpend(db, workspaceId, new Date(), { enforced: Boolean(config.ai?.creditEnforced) });
     if (!spend.ok) {
+      attempt(workspaceId, meta, { outcome: 'blocked', guardrail_hit: true, guardrail_type: spend.reason });
       const err = new InboxError(402, PAUSED[spend.reason]);
       err.paused = spend.reason;
       throw err;
     }
     const started = Date.now();
-    const out = await provider.generateJson(request);
-    const metered = await meter(db, config, { workspaceId, model: provider.model, usage: out.usage, notify, ...meta }).catch((e) => { log.warn(`metering failed: ${e.message}`); return null; });
+    let out;
+    try {
+      out = await provider.generateJson(request);
+    } catch (err) {
+      attempt(workspaceId, meta, { outcome: 'failed', error: String(err.message ?? err).slice(0, 300), took_ms: Date.now() - started });
+      throw err;
+    }
+    const metered = await meter(db, config, { workspaceId, model: provider.model, usage: out.usage, notify, provider: provider.name ?? '', ...meta }).catch((e) => { log.warn(`metering failed: ${e.message}`); return null; });
     return { ...out, meterId: metered?.id ?? null, tookMs: Date.now() - started };
+  }
+  // DATA-01: an AI attempt that cost nothing (blocked by credit or the cap, or the model failed) still gets a row.
+  function attempt(workspaceId, meta, facts) {
+    fire(async () => db.insert(db.aiReplies, { workspace_id: workspaceId, shop_id: await teamId(db, workspaceId), conversation_id: meta.conversationId ?? null,
+      kind: meta.kind ?? 'reply', model: provider?.model ?? '', provider: provider?.name ?? '', summary: String(meta.summary ?? '').slice(0, 120), ...facts }), 'ai attempt');
+  }
+  // DATA-01: what the admin console needs to know about a reply, once the outcome is known.
+  function replyFacts(ctx, meterId, outcome, extra = {}) {
+    if (!meterId) return;
+    fire(async () => db.aiReplies.updateOne({ _id: meterId }, { $set: { outcome, shop_id: await teamId(db, ctx.conversation.workspace_id), channel: ctx.channel?.platform ?? null, language: languageOf(ctx.lastInbound?.text),
+      message_type: messageTypeOf(ctx.lastInbound), ...extra } }), 'ai reply facts');
   }
   // conversationId -> { timer, resolve } for the reply waiting to be written.
   const pending = new Map();
@@ -117,7 +137,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (!conversation) return null;
     const [workspace, channel, products, savedReplies, recent] = await Promise.all([
       db.workspaces.findById(conversation.workspace_id).lean(),
-      db.channels.findById(conversation.channel_id, { ai_enabled: 1 }).lean(),
+      db.channels.findById(conversation.channel_id, { ai_enabled: 1, platform: 1 }).lean(),
       db.products.find({ workspace_id: conversation.workspace_id, archived: { $ne: true }, visibility: { $ne: 'hidden' } }).sort({ name: 1 }).limit(300).lean(),
       db.savedReplies.find({ workspace_id: conversation.workspace_id }).sort({ shortcut: 1 }).lean(),
       db.messages.find({ conversation_id: conversationId }).sort({ _id: -1 }).limit(30).lean(),
@@ -319,6 +339,8 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
 
     const spend = await canSpend(db, ctx.conversation.workspace_id, new Date(), { enforced: Boolean(config.ai?.creditEnforced) });
     if (!spend.ok) {
+      attempt(ctx.conversation.workspace_id, { conversationId, kind: auto ? 'reply' : 'draft' }, { outcome: 'blocked', guardrail_hit: true, guardrail_type: spend.reason,
+        channel: ctx.channel?.platform ?? null, language: languageOf(ctx.lastInbound?.text), message_type: messageTypeOf(ctx.lastInbound) });
       if (auto && !ctx.conversation.ai_handoff) await setHandoff(conversationId, PAUSED[spend.reason]);
       return spend.reason === 'cap' ? 'cap_reached' : 'no_credit';
     }
@@ -334,6 +356,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (!auto) {
       await saveDraft(conversationId, answer, messageId);
       await inbox.refresh(conversationId);
+      replyFacts(ctx, answer.meterId, 'drafted');
       return 'drafted';
     }
 
@@ -442,6 +465,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
         await setHandoff(conversationId, "Meta's reply window has closed, so the AI couldn't answer. Please follow up.");
         await saveDraft(conversationId, answer, messageId);
         await inbox.refresh(conversationId);
+        replyFacts(ctx, answer.meterId, 'handed_off', { guardrail_hit: true, guardrail_type: 'window_closed' });
         return 'handed_off';
       }
     }
@@ -474,6 +498,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     await inbox.refresh(conversationId);
     // TEAM-04: nobody on duty → the customer hears when the team will reply (once per handoff).
     if (answer.handoff && !placed) await tellIfNobodyOnDuty(conversationId);
+    replyFacts(ctx, answer.meterId, answer.handoff && !placed ? 'handed_off' : 'sent');
     return placed ? 'order_placed' : answer.handoff ? 'handed_off' : 'sent';
   }
 

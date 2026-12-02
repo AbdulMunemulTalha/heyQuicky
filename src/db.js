@@ -2,6 +2,9 @@ import mongoose from 'mongoose';
 import { defineDashboardModels } from './dashboard/models.js';
 import { definePlatformModels } from './platformModels.js';
 
+// Every query inside db.transaction() joins its session without passing it around.
+mongoose.set('transactionAsyncLocalStorage', true);
+
 const { Schema } = mongoose;
 
 // Records keep short numeric IDs (shown to shops as "Order #12" and used in
@@ -447,10 +450,20 @@ export async function openDb(uri, { dbName } = {}) {
     return seq;
   }
 
+  // Multi-document transactions need a replica set (production runs a one-node set, rs0).
+  // On a plain server, as in some local setups, the steps run in order without one.
+  const hello = await conn.db.admin().command({ hello: 1 });
+  const canTransact = Boolean(hello.setName);
+
   const db = {
     ...models,
     conn,
     nextId,
+    canTransact,
+    async transaction(fn) {
+      if (!canTransact) return fn();
+      return conn.transaction(() => fn());
+    },
     // Inserts a document with the next numeric ID and returns it as a plain row.
     async insert(model, fields) {
       const doc = await model.create({ _id: await nextId(model.collection.collectionName), ...fields });

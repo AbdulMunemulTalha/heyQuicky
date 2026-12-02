@@ -26,7 +26,7 @@ export function portedRoutes(db, { notify = null } = {}) {
   // Marking a top-up paid credits the shop: Billing and Founder (the "Refund payments" row also covers payments).
   router.post('/billing/topups/:id/approve', need('refund'), async (req, res) => {
     const before = await db.credit.findOne({ _id: Number(req.params.id), type: 'top_up', status: 'pending' }).lean();
-    const entry = before && await approveTopup(db, before._id);
+    const entry = before && await approveTopup(db, before._id, { staffId: req.staff.id });
     if (!entry) return res.status(404).json({ error: 'No pending top-up with that id' });
     const shop = (await shopNames(db, [entry.workspace_id])).get(entry.workspace_id) ?? '';
     await notify?.({ workspaceId: entry.workspace_id, event: 'credit', title: `AI credit added: ${taka(entry.amount)}`, body: `Your ${entry.method} top-up (TrxID ${entry.ref}) was approved.`, link: '/settings', ref: `topup:${entry._id}` });
@@ -36,7 +36,7 @@ export function portedRoutes(db, { notify = null } = {}) {
   });
 
   router.post('/billing/topups/:id/reject', need('refund'), async (req, res) => {
-    const entry = await rejectTopup(db, Number(req.params.id));
+    const entry = await rejectTopup(db, Number(req.params.id), { staffId: req.staff.id });
     if (!entry) return res.status(404).json({ error: 'No pending top-up with that id' });
     const shop = (await shopNames(db, [entry.workspace_id])).get(entry.workspace_id) ?? '';
     await notify?.({ workspaceId: entry.workspace_id, event: 'credit', title: 'Top-up not approved', body: `We couldn't find the ${entry.method} payment with TrxID ${entry.ref}. Check it and send it again.`, link: '/settings', ref: `topup:${entry._id}` });

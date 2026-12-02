@@ -1,0 +1,33 @@
+// Data the admin console reads (DATA-01 to DATA-08). Every hook here is one call from code that
+// already does the thing. A hook never blocks or breaks the seller action: writes are fire-and-forget
+// and errors are only logged. TELEMETRY_ENABLED=false switches all of them off.
+
+export const telemetryOn = (env = process.env) => env.TELEMETRY_ENABLED !== 'false';
+
+let warned = 0;
+// Runs a write without waiting for it. Returns the promise (resolved to null on error) for tests.
+export function fire(work, label = 'telemetry') {
+  if (!telemetryOn()) return Promise.resolve(null);
+  return Promise.resolve().then(work).catch((err) => {
+    if (warned++ < 20) console.warn(`${label} write failed: ${err.message}`);
+    return null;
+  });
+}
+
+// bn = Bangla script, banglish = Bangla written in English letters, en = English.
+const BANGLISH = /\b(ami|apni|apnar|amar|tumi|ache|achhe|nai|nei|koto|dam|taka|kemon|ki|kivabe|keno|hobe|korbo|koren|chai|lagbe|dhonnobad|vai|bhai|apu|bhaiya|ji|jii|order|delivery|size|kalar|colour|pathan|pathabo|den|dibo|nibo|niben|ase|asen|bolen|bolun)\b/gi;
+export function languageOf(text = '') {
+  const t = String(text);
+  if (/[ঀ-৿]/.test(t)) return 'bn';
+  const words = t.split(/\s+/).filter(Boolean).length;
+  if (!words) return null;
+  const hits = (t.match(BANGLISH) ?? []).filter((w) => !['order', 'delivery', 'size', 'colour'].includes(w.toLowerCase())).length;
+  return hits >= 1 && hits / words >= 0.15 ? 'banglish' : 'en';
+}
+
+export function messageTypeOf(message) {
+  const types = (message?.attachments ?? []).map((a) => a.type);
+  if (types.includes('audio')) return 'voice';
+  if (types.includes('image')) return 'photo';
+  return 'text';
+}
