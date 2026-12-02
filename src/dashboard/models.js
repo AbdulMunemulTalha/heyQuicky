@@ -206,18 +206,44 @@ export function defineDashboardModels(conn) {
     rating: { type: String, default: null },
     took_ms: { type: Number, default: null },
     rated_by: { type: Number, default: null },
+    // DATA-01 (admin console): one row per AI attempt, including failed and blocked ones.
+    shop_id: { type: Number, default: null }, // the team (root workspace) that pays; workspace_id is the brand
+    provider: { type: String, default: '' },
+    channel: { type: String, default: null }, // messenger | instagram | whatsapp | comment | ...
+    cost_bdt: { type: Number, default: 0 }, // what the call cost HeyQuicky in taka (cost_usd x rate, no markup)
+    credit_charged: { type: Number, default: 0 }, // taka actually taken from the shop's credit
+    outcome: { type: String, default: null }, // sent | handed_off | failed | blocked | drafted
+    language: { type: String, default: null }, // bn | banglish | en
+    message_type: { type: String, default: null }, // text | voice | photo
+    guardrail_hit: { type: Boolean, default: false },
+    guardrail_type: { type: String, default: null }, // credit | cap | daily_limit | window_closed | ...
+    error: { type: String, default: null },
   });
   aiReply.index({ workspace_id: 1, created_at: -1 });
+  aiReply.index({ shop_id: 1, created_at: -1 });
+  aiReply.index({ created_at: -1, outcome: 1 });
 
   // AI credit: top-ups add, replies subtract. balance_after keeps a running total.
   const creditEntry = S({
-    type: { type: String, enum: ['top_up', 'ai_reply', 'refund', 'trial', 'adjust'], required: true },
+    type: { type: String, enum: ['top_up', 'ai_reply', 'refund', 'trial', 'adjust', 'grant', 'expiry'], required: true },
     amount: { type: Number, required: true },
     balance_after: { type: Number, required: true },
     method: { type: String, default: '' },
     ref: { type: String, default: '' },
     status: { type: String, default: 'done' }, // pending while a top-up payment is open
+    // DATA-04 (admin console): why the credit changed, what it points at, and who did it.
+    reason: { type: String, enum: ['topup', 'reply_usage', 'grant', 'refund', 'starter', 'expiry', 'correction'] },
+    reference_type: { type: String, default: null }, // ai_reply | platform_payment | admin_action | ...
+    reference_id: { type: Mixed, default: null },
+    staff_id: { type: Number, default: null },
+    note: { type: String, default: '' },
   });
+  const REASON_OF = { top_up: 'topup', ai_reply: 'reply_usage', refund: 'refund', trial: 'starter', adjust: 'correction', grant: 'grant', expiry: 'expiry' };
+  creditEntry.pre('validate', function setReason() {
+    if (!this.reason) this.reason = REASON_OF[this.type];
+  });
+  creditEntry.index({ workspace_id: 1, created_at: -1 });
+  creditEntry.index({ type: 1, status: 1, created_at: 1 });
 
   const notification = S({
     user_id: { type: Number, required: true, index: true },

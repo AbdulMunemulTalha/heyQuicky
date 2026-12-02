@@ -1,4 +1,5 @@
 import { practiceOn } from './aiMode.js';
+import { teachEvent } from '../telemetry.js';
 // TRN-06 · Self-test & weekly re-test (frame "Weekly self-test"). The AI is asked every taught question
 // again, exactly as in the test chat (nothing is sent to customers), and a short second call judges whether
 // the reply still gives the taught facts. Runs every Monday 3 AM Dhaka time, ~10 minutes after a published
@@ -71,6 +72,7 @@ export async function runSelfTest(db, agent, workspaceId, { trigger = 'manual', 
   }
   const broke = results.filter((r) => !r.pass);
   await db.selfTestRuns.updateOne({ _id: run.id }, { $set: { status: 'done', finished_at: new Date(), results, passed: results.length - broke.length, broke: broke.length } });
+  teachEvent(db, { workspaceId, kind: 'self_test', detail: { passed: results.length - broke.length, broke: broke.length } });
   const fresh = broke.filter((r) => r.newly_broken);
   if (fresh.length && notify) {
     await notify({ workspaceId, event: 'escalation', title: `${fresh.length} taught answer${fresh.length > 1 ? 's' : ''} broke${ws?.ai_version ? ` after v${ws.ai_version}` : ''}`,

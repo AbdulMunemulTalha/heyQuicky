@@ -111,7 +111,7 @@ docker exec bwg-portal-caddy-1 caddy reload --config /etc/caddy/Caddyfile
 **Transactions.** MongoDB is standalone, so multi-document transactions don't work. Two options; **your call**:
 - **A (recommended): single-node replica set.** Add `--replSet rs0` to the mongo command in `/docker/quicky/docker-compose.yml`, run `rs.initiate()` once, and add `?replicaSet=rs0` to `MONGODB_URI`. About a minute of MongoDB restart; data stays. Backup first. Only with your OK, at a quiet hour.
 - **B: no transactions.** Lead merges, grants with ledger rows and refunds use ordered, idempotent writes with guard fields (a `pending` marker, then the ledger row, then clear the marker; a repair job finishes half-done ones). Safe but more code.
-Phase 1a doesn't need it; Phase 1b (lead merges, grants) does.
+Phase 1a doesn't need it; Phase 1b (lead merges, grants) does. **Decided: A.** `db.transaction()` uses a transaction when the server is a replica set and runs the steps in order on a plain server (local dev); tests run on a one-node replica set.
 
 **Append-only `admin_actions`.** MongoDB runs without auth today, so a separate MongoDB user with an insert + find role only takes effect once auth is on, and turning auth on means credentials for every connection. Proposal now: enforce in code (the model has Mongoose pre-hooks that throw on every update, replace and delete; `admin/server/audit.js` exposes only `record()` and `find()`; a test proves updates and deletes are rejected). Later, with your OK: enable MongoDB auth with an app user that has no update/remove on `admin_actions`.
 
@@ -160,7 +160,7 @@ Landing: `public/index.html`, `public/bn.html`, `public/brand/`, favicons. Onboa
 
 ### Seller-side changes (complete list, per phase)
 - 1a: `src/app.js` (one `mountAdmin` call; remove `/admin/leads.csv` and the `adminRoutes` mount), delete `src/routes/admin.js`, `src/config.js` (drop `adminToken`), `.env.example`, `package.json` (build script), `Dockerfile`, `deploy/hostinger/docker-compose.yml` (branch → `main`), `src/db.js` (one line registering `platformModels`).
-- 1b: `src/telemetry.js`, `src/leadService.js` (new), the hook files above, onboarding step 1, profile/settings save handlers.
+- 1b: `src/telemetry.js`, `src/leads.js` and `src/routes/leads.js` (new), the hook files above, onboarding step 1, profile/settings save handlers. The full list for lead capture is in `LEAD_CAPTURE_PLAN.md`.
 - 1c: banners and server guards for pause / suspend / impersonation (`SystemBanners.jsx`, dashboard router guard, `src/auth.js` for the read-only impersonation session).
 - 2: plan cancel flow, delete/export rows on Profile, help/setup ticket hooks.
 - 3: `isFeatureEnabled()` checks, announcement audience/views, feature events.

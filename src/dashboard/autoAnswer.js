@@ -123,9 +123,9 @@ export async function tryAutoAnswer(db, inbox, conversationId, messageId, { publ
     cod: order?.cod_amount, delivery_charge: order?.delivery_charge, tracking: order?.consignment_id,
   });
   if (!text) return false;
-  const message = await inbox.sendAiReply(conversationId, text);
+  const message = await inbox.sendAiReply(conversationId, text, { sender: 'saved_reply' });
   if (!message) return false;
-  for (const rich of parts.rich) await inbox.sendAiRich(conversationId, rich).catch((err) => console.warn(`saved reply extra not sent: ${err.message}`));
+  for (const rich of parts.rich) await inbox.sendAiRich(conversationId, rich, { sender: 'saved_reply' }).catch((err) => console.warn(`saved reply extra not sent: ${err.message}`));
   await db.messages.updateOne({ _id: message.id }, { $set: { kind: 'saved', payload: { savedReplyId: hit.reply._id, phrase: hit.phrase } } });
   await db.savedReplies.updateOne({ _id: hit.reply._id }, { $inc: { uses: 1, answered_count: 1 } });
   await db.insert(db.aiReplies, { workspace_id: conv.workspace_id, conversation_id: conversationId, message_id: message.id, kind: 'saved', cost: 0,

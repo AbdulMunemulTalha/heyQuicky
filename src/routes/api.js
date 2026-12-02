@@ -7,6 +7,9 @@ import { InboxError } from '../inbox.js';
 import { ordersCsv, normalizeBdPhone } from '../orders.js';
 import { encryptSecret } from '../secrets.js';
 import { aiModeOf, aiModes, practiceOn } from '../dashboard/aiMode.js';
+import { onboardingEvent } from '../telemetry.js';
+import { lead } from '../leads.js';
+import { leadRoutes } from './leads.js';
 
 const PLATFORMS = ['messenger', 'instagram', 'whatsapp'];
 
@@ -160,6 +163,9 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     return new Map(counts.map((c) => [c._id, c.n]));
   }
 
+  // LD-01: field-by-field capture from onboarding step 1, and opt-out.
+  router.use(leadRoutes(db, config));
+
   // Saved while the sign-up form is being filled in (no account yet, so no login).
   const leadLimit = rateLimiter({ max: 60, windowMs: 10 * 60_000 });
   router.post('/leads', async (req, res) => {
@@ -201,10 +207,9 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
       throw err;
     }
     // Mark this visitor's lead as signed up (or record one, if the form never saved it).
-    const leadId = LEAD_ID.test(String(req.body.leadId ?? '')) ? String(req.body.leadId) : `signup-${ws.id}-${randomBytes(6).toString('hex')}`;
-    await db.leads.updateOne({ _id: leadId },
-      { $set: { ...leadFields(req.body), workspace_id: ws.id, converted_at: new Date(), updated_at: new Date() } }, { upsert: true })
-      .catch((err) => console.warn('could not record sign-up lead:', err.message));
+    const leadId = LEAD_ID.test(String(req.body.leadId ?? '')) ? String(req.body.leadId) : null;
+    await lead.signedUp(db, { leadKey: leadId, userId: user.id, workspaceId: ws.id, name, phone, email, shopName: businessName, survey });
+    onboardingEvent(db, { workspaceId: ws.id, userId: user.id, leadId, step: 'signed_up' });
     res.status(201).json({ token: await createSession(db, user.id), user: publicUser(user) });
   });
 
@@ -254,14 +259,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     }
     if (Object.keys(wsSet).length) await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: wsSet });
     // Keep the follow-up list in step with what the owner changed.
-    if (userSet.email || userSet.phone !== undefined || userSet.name || wsSet.name) {
-      const set = { updated_at: new Date() };
-      if (userSet.name) set.name = userSet.name;
-      if (userSet.email) set.email = userSet.email;
-      if (userSet.phone !== undefined) set.phone = userSet.phone;
-      if (wsSet.name) set.business_name = wsSet.name;
-      await db.leads.updateMany({ workspace_id: req.user.workspace_id }, { $set: set });
-    }
+    await lead.syncContact(db, req.user.id, { name: userSet.name, email: userSet.email, phone: userSet.phone, shop_name: wsSet.name }, { source: 'onboarding_step_1' });
     const ws = await getWorkspace(req.user.workspace_id);
     const user = await db.users.findById(req.user.id, { name: 1, email: 1, phone: 1 }).lean();
     res.json({ name: user.name, email: user.email, phone: user.phone ?? '', businessName: ws.name, survey: ws.signup_survey ?? {} });
@@ -369,6 +367,9 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     if (body.onboardingStep !== undefined) {
       if (!ONBOARDING_STEPS.includes(body.onboardingStep)) throw new InboxError(400, 'Unknown onboarding step');
       updates.onboarding_step = body.onboardingStep;
+      lead.onboardingStep(db, req.user.workspace_id, ONBOARDING_STEPS.indexOf(body.onboardingStep) + 1);
+      if (body.onboardingStep === 'done') lead.advance(db, { workspaceId: req.user.workspace_id }, 'onboarding_complete');
+      onboardingEvent(db, { workspaceId: req.user.workspace_id, userId: req.user.id, step: body.onboardingStep === 'done' ? 'went_live' : body.onboardingStep });
     }
     if (body.orderFields !== undefined) {
       if (!Array.isArray(body.orderFields) || body.orderFields.length > 12) throw new InboxError(400, 'Order fields must be a list of up to 12');
@@ -405,6 +406,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     if (body.aiSales !== undefined) updates.ai_sales = oneOf(body.aiSales, AI_SALES, 'Unknown sales style');
     // Field names come from the fixed lists above, never from the request.
     if (Object.keys(updates).length) await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: updates });
+    if (updates.name) lead.syncContact(db, req.user.id, { shop_name: updates.name }, { source: body.onboardingStep ? `onboarding_step_${ONBOARDING_STEPS.indexOf(body.onboardingStep) + 1}` : 'settings' });
     res.json(publicWorkspace(await getWorkspace(req.user.workspace_id)));
   });
 

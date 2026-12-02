@@ -26,22 +26,24 @@ export async function canSpend(db, workspaceId, now = new Date(), { enforced = t
 
 // Records and charges one call. kind: reply | draft | practice | followup | comment.
 // Charging may take the balance slightly below zero (one reply's worth); canSpend stops the next call.
-export async function meter(db, config, { workspaceId, model, usage, kind = 'reply', conversationId = null, messageId = null, summary = '', customerName = '', notify = null }) {
+export async function meter(db, config, { workspaceId, model, usage, kind = 'reply', conversationId = null, messageId = null, summary = '', customerName = '', notify = null, provider = '', facts = {} }) {
   const priced = usageCost(model, usage);
   if (!priced) return null;
   const rate = { usdToBdt: config.ai?.usdToBdt ?? 122, markupPct: config.ai?.markupPct ?? 0 };
   const cost = toTaka(priced.usd, rate);
   const saved = toTaka(priced.savedUsd, { ...rate, markupPct: 0 });
+  const root = await teamId(db, workspaceId);
+  const charging = cost > 0 && Boolean(config.ai?.creditEnforced);
   const entry = await db.insert(db.aiReplies, {
     workspace_id: workspaceId, conversation_id: conversationId, message_id: messageId, kind, model, cost, saved,
     cost_usd: priced.usd, input_tokens: priced.tokens.input, output_tokens: priced.tokens.output, cache_read_tokens: priced.tokens.cacheRead,
     cache_write_tokens: priced.tokens.cacheWrite, summary: summary.slice(0, 120), customer_name: customerName,
+    shop_id: root, provider, cost_bdt: toTaka(priced.usd, { ...rate, markupPct: 0 }), credit_charged: charging ? cost : 0, ...facts,
   });
-  if (cost > 0 && config.ai?.creditEnforced) {
-    const root = await teamId(db, workspaceId);
+  if (charging) {
     const before = await db.workspaces.findOneAndUpdate({ _id: root }, { $inc: { credit_balance: -cost } }, { lean: true });
     const after = (before?.credit_balance ?? 0) - cost;
-    await db.insert(db.credit, { workspace_id: root, type: 'ai_reply', amount: -cost, balance_after: after, ref: `ai_reply:${entry.id}` });
+    await db.insert(db.credit, { workspace_id: root, type: 'ai_reply', amount: -cost, balance_after: after, ref: `ai_reply:${entry.id}`, reference_type: 'ai_reply', reference_id: entry.id });
     // "Alert me below": tell the owner once when the balance crosses the line, and again at zero.
     const caps = { ...DEFAULT_CAPS, ...setting(before, 'caps', {}) };
     const was = before?.credit_balance ?? 0;

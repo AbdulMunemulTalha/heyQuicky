@@ -1,16 +1,17 @@
 import { after } from 'node:test';
 import { randomBytes } from 'node:crypto';
-import { MongoMemoryServer } from 'mongodb-memory-server-core';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { openDb, row } from '../src/db.js';
 import { hashPassword } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 
-// One in-memory MongoDB per test file; every setup() gets its own database in it.
+// One in-memory MongoDB per test file (a one-node replica set, like production, so transactions work);
+// every setup() gets its own database in it.
 let mongo;
 const open = [];
 
 export async function mongoUri() {
-  mongo ??= await MongoMemoryServer.create();
+  mongo ??= await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
   return mongo.getUri();
 }
 

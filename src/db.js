@@ -1,6 +1,12 @@
 import mongoose from 'mongoose';
 import { defineDashboardModels } from './dashboard/models.js';
-import { definePlatformModels } from './platformModels.js';
+import { definePlatformModels, ensurePlatformViews } from './platformModels.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const inTransaction = new AsyncLocalStorage();
+
+// Every query inside db.transaction() joins its session without passing it around.
+mongoose.set('transactionAsyncLocalStorage', true);
 
 const { Schema } = mongoose;
 
@@ -245,11 +251,18 @@ function defineModels(conn) {
     quoted_id: { type: Number, default: null },
     transcript: { type: String, default: '' },
     ai_reply_id: { type: Number, default: null },
+    // DATA-02 (admin console): who sent it and where, so messages can be counted per shop and channel.
+    workspace_id: { type: Number, default: null },
+    channel: { type: String, default: null }, // messenger | instagram | whatsapp
+    sender: { type: String, default: null }, // customer | ai | human | saved_reply | automation
+    meta_category: { type: String, default: null }, // WhatsApp templates: utility | marketing | authentication
+    meta_fee_bdt: { type: Number, default: null },
     created_at: createdAt,
   }, opts);
   // Meta retries webhooks; the unique ID is what makes storing them idempotent.
   message.index({ external_id: 1 }, { unique: true, partialFilterExpression: { external_id: { $type: 'string' } } });
   message.index({ conversation_id: 1, _id: 1 });
+  message.index({ workspace_id: 1, created_at: -1 }, { partialFilterExpression: { workspace_id: { $type: 'number' } } });
 
   // Amounts are whole taka.
   const order = new Schema({
@@ -378,9 +391,33 @@ function defineModels(conn) {
     // Set when the same visitor finishes signing up.
     workspace_id: { type: Number, default: null },
     converted_at: { type: Date, default: null },
+    // DATA-10 / LD-01/02 (src/leads.js): every browser key merged into this lead, stage and consent.
+    lead_keys: { type: [String], default: [], index: true },
+    stage: { type: String, default: 'captured' },
+    stage_changed_at: { type: Date, default: null },
+    last_onboarding_step: { type: Number, default: null },
+    last_activity_at: { type: Date, default: null },
+    user_id: { type: Number, default: null, index: true },
+    shop_id: { type: Number, default: null },
+    first_attribution: { type: Object, default: null },
+    last_attribution: { type: Object, default: null },
+    marketing_consent: { type: Boolean, default: true },
+    consent_text_version: { type: String, default: null },
+    consent_at: { type: Date, default: null },
+    do_not_contact: { type: Boolean, default: false },
+    opted_out_at: { type: Date, default: null },
+    owner_staff_id: { type: Number, default: null },
+    tags: { type: [String], default: [] },
+    lost_reason: { type: String, default: null },
+    paid_months: { type: [String], default: [] },
+    field_seq: { type: Object, default: {} },
     created_at: createdAt,
     updated_at: { type: Date, default: () => new Date() },
   }, opts);
+  lead.index({ stage: 1, stage_changed_at: -1 });
+  lead.index({ phone: 1 });
+  lead.index({ last_activity_at: -1 });
+  lead.index({ shop_id: 1 });
 
   const savedReply = new Schema({
     _id: numericId,
@@ -440,6 +477,7 @@ export async function openDb(uri, { dbName } = {}) {
   const models = defineModels(conn);
   // Unique indexes must exist before the first write: duplicate checks rely on them.
   await Promise.all(Object.values(models).map((m) => m.init()));
+  await ensurePlatformViews(conn);
 
   async function nextId(collection) {
     const { seq } = await models.counters.findOneAndUpdate(
@@ -447,10 +485,21 @@ export async function openDb(uri, { dbName } = {}) {
     return seq;
   }
 
+  // Multi-document transactions need a replica set (production runs a one-node set, rs0).
+  // On a plain server, as in some local setups, the steps run in order without one.
+  const hello = await conn.db.admin().command({ hello: 1 });
+  const canTransact = Boolean(hello.setName);
+
   const db = {
     ...models,
     conn,
     nextId,
+    canTransact,
+    // A transaction inside a transaction joins the outer one.
+    async transaction(fn) {
+      if (!canTransact || inTransaction.getStore()) return fn();
+      return inTransaction.run(true, () => conn.transaction(() => fn()));
+    },
     // Inserts a document with the next numeric ID and returns it as a plain row.
     async insert(model, fields) {
       const doc = await model.create({ _id: await nextId(model.collection.collectionName), ...fields });
