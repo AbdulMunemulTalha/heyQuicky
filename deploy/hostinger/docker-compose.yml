@@ -31,7 +31,7 @@ services:
       # The SQLite database from before the move to MongoDB. It is copied into
       # MongoDB once, on the first start with an empty MongoDB, and left as it is.
       SQLITE_IMPORT_PATH: /data/quicky.db
-      QUICKY_BRANCH: claude/bd-ecom-messaging-saas-73p1up
+      QUICKY_BRANCH: main
     volumes:
       - quicky_data:/data
     depends_on:

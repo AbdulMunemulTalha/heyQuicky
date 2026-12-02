@@ -6,3 +6,4 @@ test
 *.db*
 client/dist
 .claude
+admin/web/dist

@@ -12,7 +12,8 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "dev:client": "vite --config client/vite.config.js",
     "dev:mongo": "node scripts/dev-mongo.js",
-    "build": "vite build --config client/vite.config.js",
+    "build": "vite build --config client/vite.config.js && vite build --config admin/web/vite.config.js",
+    "dev:admin": "vite --config admin/web/vite.config.js",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
     "migrate:sqlite": "node --disable-warning=ExperimentalWarning scripts/migrate-from-sqlite.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
@@ -24,6 +25,7 @@
     "@anthropic-ai/sdk": "^1.6.0",
     "express": "^5.2.1",
     "mongoose": "^8.24.8",
+    "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
     "web-push": "^3.6.7"
   },

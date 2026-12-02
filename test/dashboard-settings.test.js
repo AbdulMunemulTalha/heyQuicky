@@ -4,21 +4,21 @@ import { setup } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { createAdapters } from '../src/adapters/index.js';
 import { decryptSecret } from '../src/secrets.js';
+import { ADMIN_ENV, signedInStaff } from './admin-helpers.js';
 
 async function start(env = {}) {
-  const ctx = await setup({ env: { DRY_RUN: '1', ADMIN_TOKEN: 'admin-secret', TOPUP_BKASH_NUMBER: '01711000000', TOKEN_ENCRYPTION_KEY: 'a'.repeat(64), ...env } });
+  const ctx = await setup({ env: { DRY_RUN: '1', TOPUP_BKASH_NUMBER: '01711000000', TOKEN_ENCRYPTION_KEY: 'a'.repeat(64), ...env } });
   const adapters = createAdapters({ ADAPTERS: 'fake' });
-  const app = createApp(ctx.db, ctx.config, { aiProvider: null, adapters, clientDir: '/nonexistent' });
-  await new Promise((r) => app.server.listen(0, r));
+  const app = createApp(ctx.db, ctx.config, { aiProvider: null, adapters, clientDir: '/nonexistent', env: ADMIN_ENV });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (path, { method = 'GET', body, token, headers = {} } = {}) => {
-    const res = await fetch(`${base}${path.startsWith('/admin') ? '' : '/api/dash'}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`${base}/api/dash${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: res.status === 204 ? null : await res.json().catch(() => null), headers: res.headers };
   };
   const login = async (email, password = 'password123') => (await call('/auth/login', { method: 'POST', body: { login: email, password } })).body?.token;
-  return { ...ctx, adapters, call, login, token: await login('owner@shop.test'), modToken: await login('nadia@shop.test'), close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
+  return { ...ctx, base, adapters, call, login, token: await login('owner@shop.test'), modToken: await login('nadia@shop.test'), close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
 }
-const admin = { authorization: `Basic ${Buffer.from('x:admin-secret').toString('base64')}` };
 
 test('top-ups wait for admin approval before any credit is added', async () => {
   const s = await start();
@@ -39,22 +39,32 @@ test('top-ups wait for admin approval before any credit is added', async () => {
     assert.equal(b.balance, 0, 'nothing is credited yet');
     assert.deepEqual(b.pending.map((p) => [p.amount, p.trxId]), [[500, 'BKH8X2K9QP']]);
 
-    assert.equal((await s.call('/admin/topups')).status, 401);
-    const list = (await s.call('/admin/topups', { headers: admin })).body;
+    const support = await signedInStaff(s.db, s.base, 'support');
+    const billing = await signedInStaff(s.db, s.base, 'billing');
+    const list = (await billing('/billing/failed')).body.topups;
     assert.equal(list.length, 1);
     assert.equal(list[0].shop, 'Shop');
-    const ok = await s.call(`/admin/topups/${list[0].id}/approve`, { method: 'POST', headers: admin });
+    assert.equal((await support(`/billing/topups/${list[0].id}/approve`, { method: 'POST' })).status, 403, 'Support cannot mark payments paid');
+    const ok = await billing(`/billing/topups/${list[0].id}/approve`, { method: 'POST' });
     assert.equal(ok.body.balance, 500);
-    assert.equal((await s.call(`/admin/topups/${list[0].id}/approve`, { method: 'POST', headers: admin })).status, 404, 'approving twice does nothing');
+    assert.equal((await billing(`/billing/topups/${list[0].id}/approve`, { method: 'POST' })).status, 404, 'approving twice does nothing');
+    const logged = await s.db.adminActions.findOne({ action: 'topup_approved' }).lean();
+    assert.equal(logged.shop_id, s.ws);
+    assert.match(logged.summary, /৳500 bkash · TrxID BKH8X2K9QP/);
     b = (await s.call('/settings/billing', { token: s.token })).body;
     assert.equal(b.balance, 500);
     assert.equal(b.pending.length, 0);
   } finally { await s.close(); }
 });
 
-test('admin endpoints are off without ADMIN_TOKEN', async () => {
-  const s = await start({ ADMIN_TOKEN: '' });
-  try { assert.equal((await s.call('/admin/topups', { headers: admin })).status, 404); } finally { await s.close(); }
+test('the old /admin token endpoints are gone from the seller site', async () => {
+  const s = await start();
+  try {
+    for (const path of ['/admin/topups', '/admin/plan-requests', '/admin/announcements', '/admin/requests', '/admin/leads.csv']) {
+      const res = await fetch(`${s.base}${path}`, { headers: { authorization: `Basic ${Buffer.from('x:admin-secret').toString('base64')}` } });
+      assert.equal(res.status, 404, path);
+    }
+  } finally { await s.close(); }
 });
 
 test('spend caps, delivery zones and payment settings save with checks', async () => {

@@ -21,8 +21,6 @@ export function loadConfig(env = process.env) {
     // Falls back to the address the request came in on.
     publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
     tokenKey: parseKey(env.TOKEN_ENCRYPTION_KEY),
-    // Password for /admin/leads.csv (sign-up leads for follow-up). Empty turns the page off.
-    adminToken: cleanSecret(env.ADMIN_TOKEN),
     // Manual AI-credit top-ups: HeyQuicky's own bKash / Nagad numbers shops send money to.
     // Empty hides that method; top-ups are credited only after an admin approves the TrxID.
     topup: {

@@ -7,3 +7,6 @@ data/
 
 # Built React dashboard (npm run build)
 client/dist/
+
+# Built admin console (npm run build)
+admin/web/dist/

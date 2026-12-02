@@ -4,21 +4,20 @@ import { setup } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { createAdapters } from '../src/adapters/index.js';
 import { plansFrom, PLAN_KEYS } from '../src/dashboard/plans.js';
-
-const admin = { authorization: `Basic ${Buffer.from('x:admin-secret').toString('base64')}` };
+import { ADMIN_ENV, signedInStaff } from './admin-helpers.js';
 
 async function start(env = {}) {
-  const ctx = await setup({ env: { DRY_RUN: '1', AI_REPLY_DELAY_MS: '0', ADMIN_TOKEN: 'admin-secret', TOPUP_BKASH_NUMBER: '01711000000', ...env } });
+  const ctx = await setup({ env: { DRY_RUN: '1', AI_REPLY_DELAY_MS: '0', TOPUP_BKASH_NUMBER: '01711000000', ...env } });
   const adapters = createAdapters({ ADAPTERS: 'fake' });
-  const app = createApp(ctx.db, ctx.config, { aiProvider: null, adapters, clientDir: '/nonexistent' });
-  await new Promise((r) => app.server.listen(0, r));
+  const app = createApp(ctx.db, ctx.config, { aiProvider: null, adapters, clientDir: '/nonexistent', env: ADMIN_ENV });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (path, { method = 'GET', body, token, headers = {} } = {}) => {
-    const res = await fetch(`${base}${path.startsWith('/admin') ? '' : '/api/dash'}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await fetch(`${base}/api/dash${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
   const login = async (email) => (await call('/auth/login', { method: 'POST', body: { login: email, password: 'password123' } })).body.token;
-  return { ...ctx, adapters, call, owner: await login('owner@shop.test'), mod: await login('nadia@shop.test'), close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
+  return { ...ctx, base, adapters, call, owner: await login('owner@shop.test'), mod: await login('nadia@shop.test'), close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
 }
 
 test('plans: prices and included replies come from env; unset means "coming soon"; yearly is 10 months', () => {
@@ -63,14 +62,18 @@ test('plan screen: owners see plan, usage and top-up; upgrade asks the team once
     d = await s.call('/settings/plan', { token: s.owner });
     assert.deepEqual([d.body.request.plan, d.body.request.period], ['growth', 'yearly']);
 
-    const list = await s.call('/admin/plan-requests', { headers: admin });
+    const billing = await signedInStaff(s.db, s.base, 'billing');
+    const support = await signedInStaff(s.db, s.base, 'support');
+    const list = await billing('/billing/plan-requests');
     assert.equal(list.status, 200);
-    assert.equal(list.body[0].request.plan, 'growth');
-    assert.equal((await s.call(`/admin/workspaces/${s.ws}/plan`, { method: 'POST', body: { plan: 'growth' } })).status, 401);
-    assert.equal((await s.call(`/admin/workspaces/${s.ws}/plan`, { method: 'POST', headers: admin, body: { plan: 'gold' } })).status, 400);
-    assert.equal((await s.call('/admin/workspaces/9999/plan', { method: 'POST', headers: admin, body: { plan: 'growth' } })).status, 404);
-    const set = await s.call(`/admin/workspaces/${s.ws}/plan`, { method: 'POST', headers: admin, body: { plan: 'growth', period: 'yearly' } });
+    assert.equal(list.body.requests[0].request.plan, 'growth');
+    assert.equal((await support(`/shops/${s.ws}/plan`, { method: 'POST', body: { plan: 'growth' } })).status, 403, 'Support cannot change plans');
+    assert.equal((await billing(`/shops/${s.ws}/plan`, { method: 'POST', body: { plan: 'gold' } })).status, 400);
+    assert.equal((await billing('/shops/9999/plan', { method: 'POST', body: { plan: 'growth' } })).status, 404);
+    const set = await billing(`/shops/${s.ws}/plan`, { method: 'POST', body: { plan: 'growth', period: 'yearly' } });
     assert.equal(set.status, 200);
+    const logged = await s.db.adminActions.findOne({ action: 'plan_changed' }).lean();
+    assert.deepEqual([logged.before.plan, logged.after.plan, logged.after.period], ['starter', 'growth', 'yearly']);
     d = await s.call('/settings/plan', { token: s.owner });
     assert.deepEqual([d.body.current, d.body.period, d.body.request, d.body.usage.included], ['growth', 'yearly', null, 4000]);
     assert.ok(new Date(d.body.renewsAt) > new Date(Date.now() + 300 * 86_400_000), 'yearly renews in a year');

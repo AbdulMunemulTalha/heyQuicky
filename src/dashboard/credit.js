@@ -31,7 +31,7 @@ export async function averageReplyCost(db, workspaceId) {
 
 // Manual top-ups (BIL-05) until a payment gateway is connected: the owner sends bKash / Nagad to
 // HeyQuicky's number and enters the TrxID; the entry stays pending (no credit yet) until an admin
-// approves it with ADMIN_TOKEN. Nothing is ever credited without that approval.
+// approves it in the admin console (Billing › Failed & pending). Nothing is ever credited without that approval.
 export const TOPUP_MIN = 100;
 export const TOPUP_MAX = 100_000;
 

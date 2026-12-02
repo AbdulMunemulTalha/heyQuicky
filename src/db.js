@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { defineDashboardModels } from './dashboard/models.js';
+import { definePlatformModels } from './platformModels.js';
 
 const { Schema } = mongoose;
 
@@ -417,6 +418,7 @@ function defineModels(conn) {
     products: conn.model('Product', product, 'products'),
     leads: conn.model('Lead', lead, 'leads'),
     ...defineDashboardModels(conn),
+    ...definePlatformModels(conn),
   };
 }
 
