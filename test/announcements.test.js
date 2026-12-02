@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
 import { createApp } from '../src/app.js';
 import { createAdapters } from '../src/adapters/index.js';
+import { ADMIN_ENV, signedInStaff } from './admin-helpers.js';
 import { RELEASES, announcementsFor, cleanAnnouncement } from '../src/dashboard/announcements.js';
 
 test('release notes are complete, newest first, in both languages', () => {
@@ -36,10 +37,10 @@ test('only things from a week before someone joined are unread; modules that are
 });
 
 test("What's new: unread dot, bar, dismiss, seen; HeyQuicky's team adds one with 'You asked for this'", async () => {
-  const ctx = await setup({ env: { ADMIN_TOKEN: 'admin-secret-1' } });
+  const ctx = await setup();
   await ctx.db.users.updateMany({}, { $set: { created_at: new Date(`${RELEASES[0].date}T08:00:00Z`) } });
-  const app = createApp(ctx.db, ctx.config, { adapters: createAdapters({ ADAPTERS: 'fake' }), clientDir: '/nonexistent' });
-  await new Promise((r) => app.server.listen(0, r));
+  const app = createApp(ctx.db, ctx.config, { adapters: createAdapters({ ADAPTERS: 'fake' }), clientDir: '/nonexistent', env: ADMIN_ENV });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (path, { method = 'GET', body, token, basic } = {}) => {
     const res = await fetch(`${site}${path}`, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(basic ? { authorization: `Basic ${Buffer.from(`x:${basic}`).toString('base64')}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -50,10 +51,12 @@ test("What's new: unread dot, bar, dismiss, seen; HeyQuicky's team adds one with
     const owner = await login('owner@shop.test');
     const mod = await login('nadia@shop.test');
 
-    // HeyQuicky's team adds an announcement this shop asked for.
-    assert.equal((await call('/admin/announcements', { method: 'POST', body: { titleEn: 'x' } })).status, 401);
-    assert.equal((await call('/admin/announcements', { method: 'POST', basic: 'admin-secret-1', body: { bodyEn: 'no title' } })).status, 400);
-    const added = await call('/admin/announcements', { method: 'POST', basic: 'admin-secret-1', body: {
+    // HeyQuicky's team adds an announcement this shop asked for (Founder only).
+    const founder = await signedInStaff(ctx.db, site, 'founder');
+    const support = await signedInStaff(ctx.db, site, 'support');
+    assert.equal((await support('/announcements', { method: 'POST', body: { titleEn: 'x' } })).status, 403);
+    assert.equal((await founder('/announcements', { method: 'POST', body: { bodyEn: 'no title' } })).status, 400);
+    const added = await founder('/announcements', { method: 'POST', body: {
       kind: 'improved', titleEn: 'Photo search is 2x better', titleBn: 'ছবি দিয়ে খোঁজা ২ গুণ ভালো', bodyEn: 'Blurry screenshots work now.', link: '/catalog', video: 'https://youtu.be/abcdefghijk', seconds: 40, bar: true, askedBy: [ctx.ws],
     } });
     assert.equal(added.status, 201);
@@ -81,10 +84,10 @@ test("What's new: unread dot, bar, dismiss, seen; HeyQuicky's team adds one with
     assert.equal((await call('/api/dash/whats-new', { token: mod })).body.unread, unread, 'a teammate still has theirs');
     assert.equal((await call('/api/dash/whats-new?lang=bn', { token: mod })).body.items[0].title, 'ছবি দিয়ে খোঁজা ২ গুণ ভালো');
 
-    const list = await call('/admin/announcements', { basic: 'admin-secret-1' });
+    const list = await support('/announcements');
     assert.equal(list.body.added.length, 1);
     assert.equal(list.body.releases.length, RELEASES.length);
-    assert.equal((await call(`/admin/announcements/${list.body.added[0]._id}`, { method: 'DELETE', basic: 'admin-secret-1' })).status, 200);
+    assert.equal((await founder(`/announcements/${list.body.added[0]._id}`, { method: 'DELETE' })).status, 200);
     assert.equal((await call('/api/dash/whats-new', { token: owner })).body.items.length, total - 1, 'removed');
   } finally {
     await new Promise((r) => { app.io.close(); app.server.close(r); });

@@ -1,0 +1,61 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import { go, usePath } from './router.jsx';
+import Shell from './Shell.jsx';
+import { Skeleton, Toasts } from './ui.jsx';
+import Login from './pages/Login.jsx';
+import Invite from './pages/Invite.jsx';
+import Staff from './pages/Staff.jsx';
+import Audit from './pages/Audit.jsx';
+import Billing from './pages/Billing.jsx';
+import Flags from './pages/Flags.jsx';
+import Leads from './pages/Leads.jsx';
+
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads };
+
+export default function App() {
+  const path = usePath();
+  const [me, setMe] = useState(undefined);
+  const [counts, setCounts] = useState({});
+
+  const loadMe = useCallback(() => api('/auth/me').then((r) => setMe(r.staff)).catch(() => setMe(null)), []);
+  useEffect(() => { loadMe(); }, [loadMe]);
+  useEffect(() => {
+    const out = () => setMe(null);
+    window.addEventListener('admin:signed-out', out);
+    return () => window.removeEventListener('admin:signed-out', out);
+  }, []);
+
+  // Live badge counts for the screens that exist so far.
+  const loadCounts = useCallback(async () => {
+    try {
+      const [failed, plans] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests')]);
+      setCounts({ billing: failed.topups.length + plans.requests.length });
+    } catch { /* badges are a nicety */ }
+  }, []);
+  useEffect(() => {
+    if (!me) return undefined;
+    loadCounts();
+    window.addEventListener('admin:changed', loadCounts);
+    return () => window.removeEventListener('admin:changed', loadCounts);
+  }, [me, loadCounts]);
+
+  useEffect(() => {
+    if (me && (path === '/' || path === '/login')) go('/billing', { replace: true });
+  }, [me, path]);
+
+  let page;
+  if (path.startsWith('/invite')) page = <Invite onDone={(staff) => { setMe(staff); go('/billing', { replace: true }); }} />;
+  else if (me === undefined) page = <div className="hq-login"><Skeleton rows={3} /></div>;
+  else if (!me) page = <Login onDone={(staff) => setMe(staff)} />;
+  else {
+    const Page = PAGES[`/${path.split('/')[1]}`];
+    const logout = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setMe(null); go('/login', { replace: true }); };
+    page = (
+      <Shell me={me} path={path} counts={counts} onLogout={logout}>
+        {Page ? <Page me={me} /> : <div className="hq-state"><h3>Not built yet</h3><p>This screen arrives in a later phase.</p></div>}
+      </Shell>
+    );
+  }
+  return <div className="hq-admin">{page}<Toasts /></div>;
+}

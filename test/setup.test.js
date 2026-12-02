@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
+import { ADMIN_ENV, signedInStaff } from './admin-helpers.js';
 import { createInbox } from '../src/inbox.js';
 import { createAgent } from '../src/ai/agent.js';
 import { buildSystemPrompt } from '../src/ai/prompt.js';
@@ -19,10 +20,10 @@ function fakeProvider(answer = () => ({ reply: 'Ji ache, dam 1,200 taka.', hando
 }
 
 // An app on a random port with helpers to call it as the shop owner.
-async function server({ aiProvider = null, fetchImpl, env = {} } = {}) {
+async function server({ aiProvider = null, fetchImpl, env = {}, adminEnv } = {}) {
   const ctx = await setup({ env: { DRY_RUN: '1', ...env } });
-  const { server: srv } = createApp(ctx.db, ctx.config, { aiProvider, fetchImpl });
-  await new Promise((resolve) => srv.listen(0, resolve));
+  const { server: srv } = createApp(ctx.db, ctx.config, { aiProvider, fetchImpl, ...(adminEnv ? { env: adminEnv } : {}) });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const call = async (path, { method = 'GET', body, token } = {}) => {
     const res = await fetch(`${base}/api${path}`, {
@@ -241,7 +242,7 @@ test('practice chat answers as the shop without storing or sending anything', as
 });
 
 test('sign-up details are saved as a lead while typing, and linked when the account is created', async () => {
-  const s = await server({ env: { ADMIN_TOKEN: 'secret-admin' } });
+  const s = await server({ adminEnv: ADMIN_ENV });
   try {
     const id = 'lead_abcdefghijklmnop';
     const save = (body) => s.call('/leads', { method: 'POST', body: { id, ...body } });
@@ -266,14 +267,15 @@ test('sign-up details are saved as a lead while typing, and linked when the acco
     await save({ name: 'Someone else', email: 'x@y.test' });
     assert.equal((await s.db.leads.findById(id).lean()).name, 'Talha Ahmed', 'a signed-up lead is not overwritten by the form');
 
-    // The follow-up list: password-protected spreadsheet.
+    // The follow-up list: a spreadsheet in the admin console, Founder only, and logged.
     await s.call('/leads', { method: 'POST', body: { id: 'lead_qrstuvwxyz123456', name: '=HYPERLINK("x")', phone: '01811111111' } });
-    const csv = (auth) => fetch(`${s.base}/admin/leads.csv`, { headers: auth ? { authorization: `Basic ${Buffer.from(auth).toString('base64')}` } : {} });
-    assert.equal((await csv()).status, 401);
-    assert.equal((await csv('admin:wrong')).status, 401);
-    const ok = await csv('admin:secret-admin');
+    const analyst = await signedInStaff(s.db, s.base, 'analyst');
+    assert.equal((await analyst('/leads.csv')).status, 403, 'Analyst is read-only for exports');
+    const founder = await signedInStaff(s.db, s.base, 'founder');
+    const ok = await founder('/leads.csv');
     assert.equal(ok.status, 200);
-    const text = await ok.text();
+    const text = ok.text;
+    assert.equal(await s.db.adminActions.countDocuments({ action: 'export', target_type: 'leads' }), 1);
     assert.match(text.split('\n')[0], /^signed_up,name,shop,email,mobile/);
     assert.match(text, /yes,Talha Ahmed,Nokshi Threads,talha@nokshi\.test,01712345678/);
     assert.match(text, /no,"'=HYPERLINK\(""x""\)",,,01811111111/, 'formulas are neutralised');
@@ -282,7 +284,7 @@ test('sign-up details are saved as a lead while typing, and linked when the acco
   }
   const off = await server();
   try {
-    assert.equal((await fetch(`${off.base}/admin/leads.csv`)).status, 404, 'no admin token, no page');
+    assert.equal((await fetch(`${off.base}/admin/leads.csv`)).status, 404, 'the old token page is gone');
   } finally {
     await off.close();
   }

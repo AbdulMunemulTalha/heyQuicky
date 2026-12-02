@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { createAdapters } from '../src/adapters/index.js';
 import { titleFrom, words } from '../src/dashboard/requests.js';
 import { hashPassword } from '../src/auth.js';
+import { ADMIN_ENV, signedInStaff } from './admin-helpers.js';
 
 test('titles and words for matching similar requests', () => {
   assert.equal(titleFrom('Print 4 labels on one A4 page. It would save paper.'), 'Print 4 labels on one A4 page.');
@@ -13,12 +14,12 @@ test('titles and words for matching similar requests', () => {
 });
 
 test('Help → Requests: ask, vote instead of asking twice, voice, and HeyQuicky answers', async () => {
-  const ctx = await setup({ env: { ADMIN_TOKEN: 'admin-secret-2' } });
+  const ctx = await setup();
   // A second shop.
   const other = (await ctx.db.insert(ctx.db.workspaces, { name: 'Other shop' })).id;
   await ctx.db.insert(ctx.db.users, { workspace_id: other, name: 'Rumi', email: 'rumi@other.test', password_hash: hashPassword('password123'), role: 'owner', is_online: true });
-  const app = createApp(ctx.db, ctx.config, { adapters: createAdapters({ ADAPTERS: 'fake' }), clientDir: '/nonexistent' });
-  await new Promise((r) => app.server.listen(0, r));
+  const app = createApp(ctx.db, ctx.config, { adapters: createAdapters({ ADAPTERS: 'fake' }), clientDir: '/nonexistent', env: ADMIN_ENV });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const site = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (path, { method = 'GET', body, token, basic, raw, type } = {}) => {
     const headers = { 'content-type': type ?? 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(basic ? { authorization: `Basic ${Buffer.from(`x:${basic}`).toString('base64')}` } : {}) };
@@ -63,8 +64,9 @@ test('Help → Requests: ask, vote instead of asking twice, voice, and HeyQuicky
 
     // HeyQuicky's team plans it, then merges a duplicate, then releases it with an announcement.
     const notes = await ctx.db.notifications.countDocuments();
-    assert.equal((await call(`/admin/requests/${pathao.body.id}`, { method: 'PATCH', basic: 'admin-secret-2', body: { status: 'shipped' } })).status, 400);
-    await call(`/admin/requests/${pathao.body.id}`, { method: 'PATCH', basic: 'admin-secret-2', body: { status: 'planned', noteEn: 'Planned for December', noteBn: 'ডিসেম্বরে আসছে' } });
+    const staff = await signedInStaff(ctx.db, site, 'founder');
+    assert.equal((await staff(`/requests/${pathao.body.id}`, { method: 'PATCH', body: { status: 'shipped' } })).status, 400);
+    await staff(`/requests/${pathao.body.id}`, { method: 'PATCH', body: { status: 'planned', noteEn: 'Planned for December', noteBn: 'ডিসেম্বরে আসছে' } });
     assert.ok(await ctx.db.notifications.countDocuments() > notes, 'the shops that asked are told');
     const n = await ctx.db.notifications.findOne({ workspace_id: ctx.ws }).sort({ _id: -1 }).lean();
     assert.match(n.title, /Your request "Pathao auto-booking.*" is planned/);
@@ -74,11 +76,11 @@ test('Help → Requests: ask, vote instead of asking twice, voice, and HeyQuicky
     const dup = await call('/api/dash/requests', { method: 'POST', token: rumi, body: { text: 'Automatic Pathao parcel booking' } });
     const third = (await ctx.db.insert(ctx.db.workspaces, { name: 'Third' })).id;
     await ctx.db.featureRequests.updateOne({ _id: dup.body.id }, { $addToSet: { voters: third } });
-    const merged = await call(`/admin/requests/${dup.body.id}/merge`, { method: 'POST', basic: 'admin-secret-2', body: { into: pathao.body.id } });
+    const merged = await staff(`/requests/${dup.body.id}/merge`, { method: 'POST', body: { into: pathao.body.id } });
     assert.equal(merged.body.voters.length, 3, 'the duplicate’s votes move over');
 
-    const ann = await call('/admin/announcements', { method: 'POST', basic: 'admin-secret-2', body: { titleEn: 'Pathao books itself', link: '/orders' } });
-    await call(`/admin/requests/${pathao.body.id}`, { method: 'PATCH', basic: 'admin-secret-2', body: { status: 'done', link: '/settings/courier', announcementId: ann.body._id } });
+    const ann = await staff('/announcements', { method: 'POST', body: { titleEn: 'Pathao books itself', link: '/orders' } });
+    await staff(`/requests/${pathao.body.id}`, { method: 'PATCH', body: { status: 'done', link: '/settings/courier', announcementId: ann.body._id } });
     mine = (await call('/api/dash/requests', { token: owner })).body.requests;
     assert.equal(mine.find((r) => r.id === pathao.body.id).status, 'done');
     assert.match(mine.find((r) => r.id === pathao.body.id).note, /^Released \w+ \d+, Planned for December$/);
@@ -86,7 +88,7 @@ test('Help → Requests: ask, vote instead of asking twice, voice, and HeyQuicky
     const news = (await call('/api/dash/whats-new', { token: owner })).body.items.find((i) => i.title === 'Pathao books itself');
     assert.equal(news.asked, true, '"You asked for this" in What\'s new');
 
-    const list = await call('/admin/requests', { basic: 'admin-secret-2' });
+    const list = await staff('/requests');
     assert.deepEqual(list.body.requests.map((r) => [r.votes, r.shops.includes('Other shop')]), [[3, true], [1, false]], 'merged ones are left out; most wanted first');
     // The other shop sees its merged duplicate as the request it became.
     const rumiList = (await call('/api/dash/requests', { token: rumi })).body.requests;
