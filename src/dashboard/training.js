@@ -1,5 +1,6 @@
 import { normalize } from './autoAnswer.js';
 import { selfTestAfterPublish } from './selftest.js';
+import { teachEvent } from '../telemetry.js';
 
 // What the shop taught the AI (TRN-01/02/05/10), as text added to the shop information in the prompt.
 export async function trainedNotes(db, workspaceId) {
@@ -52,6 +53,8 @@ export async function snapshot(db, workspaceId) {
 export async function publish(db, user, summary, source = '') {
   const ws = await db.workspaces.findOneAndUpdate({ _id: user.workspace_id }, { $inc: { ai_version: 1 } }, { new: true, lean: true });
   await selfTestAfterPublish(db, ws._id).catch(() => {});
+  const kind = ['teach', 'rule', 'rollback'].includes(source) ? source : 'publish';
+  teachEvent(db, { workspaceId: ws._id, kind, aiVersion: ws.ai_version, detail: { summary: String(summary ?? '').slice(0, 120) }, userId: user.id ?? null });
   return db.insert(db.aiVersions, { workspace_id: ws._id, number: ws.ai_version, summary, by_name: user.name, source, snapshot: await snapshot(db, ws._id) });
 }
 

@@ -36,6 +36,9 @@ export function connectionEvent(db, { workspaceId, channelId = null, platform, e
     kind: KIND_OF[platform] ?? platform, external_id: externalId == null ? null : String(externalId), status, event,
     error_code: errorCode == null ? null : String(errorCode), error_message: errorMessage ? String(errorMessage).slice(0, 300) : null,
     token_type: tokenType ?? (platform === 'whatsapp' ? 'system_user' : KIND_OF[platform] ? 'user' : null),
+  }).then((row) => {
+    if (event === 'connected' && workspaceId) onboardingEvent(db, { workspaceId, step: 'page_connected' });
+    return row;
   }), 'connection event');
 }
 
@@ -44,4 +47,34 @@ export function messageTypeOf(message) {
   if (types.includes('audio')) return 'voice';
   if (types.includes('image')) return 'photo';
   return 'text';
+}
+
+// DATA-06: onboarding progress. `step` is an onboarding step name, or a milestone
+// (signed_up | page_connected | went_live). Each step is recorded once per shop.
+export function onboardingEvent(db, { workspaceId, userId = null, leadId = null, step }) {
+  return fire(async () => {
+    const shop = workspaceId ? await teamId(db, workspaceId) : null;
+    if (shop && await db.onboardingEvents.exists({ shop_id: shop, step })) return null;
+    return db.insert(db.onboardingEvents, { shop_id: shop, user_id: userId, lead_id: leadId, step });
+  }, 'onboarding event');
+}
+
+// DATA-08a: a chat went from the AI to the team (handoff or take over).
+export function handoffEvent(db, { workspaceId, conversationId, reason = '', from = 'ai', to = 'team', escalation = false }) {
+  return fire(async () => db.insert(db.handoffEvents, {
+    shop_id: await teamId(db, workspaceId), conversation_id: conversationId, reason: String(reason ?? '').slice(0, 300), from_actor: from, to_actor: to, escalation,
+  }), 'handoff event');
+}
+
+// DATA-08a: the chat went back to the AI; closes its latest open handoff.
+export function backToAi(db, conversationId) {
+  return fire(() => db.handoffEvents.findOneAndUpdate({ conversation_id: conversationId, back_to_ai_at: null },
+    { $set: { back_to_ai_at: new Date() } }, { sort: { created_at: -1, _id: -1 } }), 'handoff event');
+}
+
+// DATA-08b: the shop changed what the AI knows (teach | rule | publish | rollback | self_test).
+export function teachEvent(db, { workspaceId, kind, aiVersion = null, detail = null, userId = null, staffId = null }) {
+  return fire(async () => db.insert(db.teachEvents, {
+    shop_id: await teamId(db, workspaceId), kind, ai_version: aiVersion, detail, user_id: userId, staff_id: staffId,
+  }), 'teach event');
 }

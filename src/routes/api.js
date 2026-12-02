@@ -7,6 +7,7 @@ import { InboxError } from '../inbox.js';
 import { ordersCsv, normalizeBdPhone } from '../orders.js';
 import { encryptSecret } from '../secrets.js';
 import { aiModeOf, aiModes, practiceOn } from '../dashboard/aiMode.js';
+import { onboardingEvent } from '../telemetry.js';
 
 const PLATFORMS = ['messenger', 'instagram', 'whatsapp'];
 
@@ -205,6 +206,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     await db.leads.updateOne({ _id: leadId },
       { $set: { ...leadFields(req.body), workspace_id: ws.id, converted_at: new Date(), updated_at: new Date() } }, { upsert: true })
       .catch((err) => console.warn('could not record sign-up lead:', err.message));
+    onboardingEvent(db, { workspaceId: ws.id, userId: user.id, leadId, step: 'signed_up' });
     res.status(201).json({ token: await createSession(db, user.id), user: publicUser(user) });
   });
 
@@ -369,6 +371,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     if (body.onboardingStep !== undefined) {
       if (!ONBOARDING_STEPS.includes(body.onboardingStep)) throw new InboxError(400, 'Unknown onboarding step');
       updates.onboarding_step = body.onboardingStep;
+      onboardingEvent(db, { workspaceId: req.user.workspace_id, userId: req.user.id, step: body.onboardingStep === 'done' ? 'went_live' : body.onboardingStep });
     }
     if (body.orderFields !== undefined) {
       if (!Array.isArray(body.orderFields) || body.orderFields.length > 12) throw new InboxError(400, 'Order fields must be a list of up to 12');

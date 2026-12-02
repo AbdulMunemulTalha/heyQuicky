@@ -9,6 +9,7 @@ import { stageOf } from './overview.js';
 import { teamId } from '../../dashboard/brands.js';
 import { pageLinker } from '../../dashboard/productPage.js';
 import { replyParts, replyProducts } from '../../dashboard/autoAnswer.js';
+import { handoffEvent, backToAi } from '../../telemetry.js';
 
 const TABS = ['waiting', 'unread', 'open', 'done', 'spam', 'snoozed'];
 const CHANNELS = ['messenger', 'instagram', 'whatsapp', 'web'];
@@ -237,12 +238,14 @@ export function inboxRoutes(db, config, { auth, inbox, agent, emit, notify }) {
       ai_handoff: true, ai_handoff_reason: conv.ai_handoff_reason || `${req.user.name} took over`, ai_handoff_at: conv.ai_handoff_at ?? new Date(),
       human_until: minutes ? new Date(Date.now() + minutes * 60_000) : null, taken_over_by: req.user.id, assigned_user_id: req.user.id, ai_draft: null, act_now: false,
     } });
+    if (!conv.ai_handoff) handoffEvent(db, { workspaceId: conv.workspace_id, conversationId: conv._id, reason: 'Taken over' });
     res.json(await publish(conv._id));
   });
 
   router.post('/inbox/:id/release', auth, need(db, 'reply'), async (req, res) => {
     const conv = await load(req, idOf(req));
     await db.conversations.updateOne({ _id: conv._id }, { $set: { ai_handoff: false, ai_handoff_reason: '', ai_handoff_at: null, human_until: null, taken_over_by: null, act_now: false } });
+    backToAi(db, conv._id);
     res.json(await publish(conv._id));
   });
 

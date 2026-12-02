@@ -95,6 +95,44 @@ test('DATA-03: connection events record connects, failures and token errors', as
   assert.equal(latest.status, 'broken');
 });
 
+test('DATA-06: onboarding steps are recorded once each, and a connected page is a milestone', async () => {
+  const { db, ws } = await setup();
+  const { onboardingEvent, connectionEvent } = await import('../src/telemetry.js');
+  await onboardingEvent(db, { workspaceId: ws, userId: 1, step: 'signed_up' });
+  await onboardingEvent(db, { workspaceId: ws, step: 'business' });
+  await onboardingEvent(db, { workspaceId: ws, step: 'business' });
+  await connectionEvent(db, { workspaceId: ws, channelId: 1, platform: 'messenger', externalId: 'P', status: 'ok', event: 'connected' });
+  await until(() => db.onboardingEvents.exists({ step: 'page_connected' }));
+  const steps = (await db.onboardingEvents.find({ shop_id: ws }).sort({ _id: 1 }).lean()).map((r) => r.step);
+  assert.deepEqual(steps, ['signed_up', 'business', 'page_connected']);
+});
+
+test('DATA-08a: a handoff is recorded, and going back to the AI closes it', async () => {
+  const s = await shop(() => ({ reply: 'Ek minute, team ke dichhi.', handoff: true, handoff_reason: 'Wants a refund', intent: 'other' }));
+  await s.inbox.ingestMessage(inbound({ text: 'refund chai', contactExternalId: 'h1' }));
+  await s.settle();
+  const row = await until(() => s.db.handoffEvents.findOne().lean());
+  assert.deepEqual([row.shop_id, row.reason, row.from_actor, row.to_actor, row.back_to_ai_at], [s.ws, 'Wants a refund', 'ai', 'team', null]);
+  const { backToAi } = await import('../src/telemetry.js');
+  await backToAi(s.db, row.conversation_id);
+  assert.ok((await s.db.handoffEvents.findById(row._id).lean()).back_to_ai_at instanceof Date);
+});
+
+test('DATA-08b: teaching, rules, publishing and rollback each leave a teach event', async () => {
+  const { db, ws } = await setup();
+  const { publish, rollback } = await import('../src/dashboard/training.js');
+  const user = await db.users.findOne({ workspace_id: ws }).lean();
+  const me = { ...user, id: user._id };
+  await publish(db, me, 'Taught: price', 'teach');
+  await publish(db, me, 'New rule: be polite', 'rule');
+  await publish(db, me, 'Persona changed');
+  await rollback(db, me, 1);
+  await until(async () => (await db.teachEvents.countDocuments()) >= 4);
+  const rows = await db.teachEvents.find({ shop_id: ws }).sort({ ai_version: 1 }).lean();
+  assert.deepEqual(rows.map((r) => [r.kind, r.ai_version]), [['teach', 1], ['rule', 2], ['publish', 3], ['rollback', 4]]);
+  assert.equal(rows[0].user_id, user._id);
+});
+
 test('DATA-04: every credit change has a reason, and the balance equals the sum of the rows', async () => {
   const { db, ws } = await setup();
   await addCredit(db, ws, 100, { type: 'trial', ref: 'Free starter credit' });

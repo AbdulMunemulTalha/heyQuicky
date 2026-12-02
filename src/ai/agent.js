@@ -28,7 +28,7 @@ import { JUDGE_SCHEMA, judgePrompt } from '../dashboard/selftest.js';
 import { WRITE_SCHEMA, writePrompt } from '../dashboard/content.js';
 import { onlineFor, openCheckout, payUrl, payLinkMessage } from '../dashboard/gateway.js';
 import { aiModeOf, practiceOn } from '../dashboard/aiMode.js';
-import { fire, languageOf, messageTypeOf } from '../telemetry.js';
+import { fire, languageOf, messageTypeOf, handoffEvent } from '../telemetry.js';
 import { teamId } from '../dashboard/brands.js';
 
 // After a person replies (or the AI hands off), the AI stays out of that
@@ -271,6 +271,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     let conv = await db.conversations.findOneAndUpdate({ _id: conversationId },
       { $set: { ai_handoff: true, ai_handoff_reason: reason, ai_handoff_at: new Date() } }, { new: true, lean: true });
     if (!conv) return;
+    handoffEvent(db, { workspaceId: conv.workspace_id, conversationId: conv._id, reason, escalation: Boolean(conv.act_now) });
     // TEAM-07: rules on the topic or the order's value (assign, assign + ticket, or notify someone).
     const ws = await db.workspaces.findById(conv.workspace_id, { settings: 1 }).lean();
     const rule = await matchRule(db, ws, 'handoff', { conversation: conv, intent }).catch(() => null);
