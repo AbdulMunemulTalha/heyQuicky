@@ -13,8 +13,11 @@ import Leads from './pages/Leads.jsx';
 import Shops from './pages/Shops.jsx';
 import Home from './pages/Home.jsx';
 import AiCost from './pages/AiCost.jsx';
+import Health from './pages/Health.jsx';
+import Alerts from './pages/Alerts.jsx';
+import AiQuality from './pages/AiQuality.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality };
 
 export default function App() {
   const path = usePath();
@@ -32,15 +35,16 @@ export default function App() {
   // Live badge counts for the screens that exist so far.
   const loadCounts = useCallback(async () => {
     try {
-      const [failed, plans] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests')]);
-      setCounts({ billing: failed.topups.length + plans.requests.length });
+      const [failed, plans, alerts] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests'), api('/alerts/count')]);
+      setCounts({ billing: failed.topups.length + plans.requests.length, alerts: alerts.open });
     } catch { /* badges are a nicety */ }
   }, []);
   useEffect(() => {
     if (!me) return undefined;
     loadCounts();
     window.addEventListener('admin:changed', loadCounts);
-    return () => window.removeEventListener('admin:changed', loadCounts);
+    const t = setInterval(loadCounts, 60_000);
+    return () => { window.removeEventListener('admin:changed', loadCounts); clearInterval(t); };
   }, [me, loadCounts]);
 
   useEffect(() => {

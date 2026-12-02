@@ -173,6 +173,26 @@ export function definePlatformModels(conn) {
     decided_by: { type: Number, default: null }, decided_at: { type: Date, default: null }, credit_entry_id: { type: Number, default: null },
   }, [{ status: 1, created_at: -1 }, { shop_id: 1, created_at: -1 }]);
 
+  // AL-01 to AL-13: one row per alert. open_key is set while it isn't resolved, so a rule fires once per target.
+  const alert = ev({
+    rule: { type: String, required: true }, // AL-01 | AL-02 | ...
+    target: { type: String, required: true }, // platform | shop:12 | gateway:bkash | broadcast:5 | digest:2026-12-02
+    open_key: { type: String, default: null },
+    title: { type: String, required: true }, summary: { type: String, default: '' }, detail: { type: String, default: '' },
+    severity: { type: String, enum: ['high', 'medium', 'low'], default: 'medium' },
+    kind: { type: String, enum: ['now', 'same_day', 'digest'], default: 'now' },
+    shop_id: { type: Number, default: null },
+    status: { type: String, enum: ['open', 'handling', 'resolved'], default: 'open' },
+    handler_id: { type: Number, default: null }, handler_name: { type: String, default: '' },
+    snoozed_until: { type: Date, default: null },
+    message: { type: String, default: '' }, sent_to: { type: [String], default: [] },
+    payload: { type: Mixed, default: null },
+    timeline: { type: [Mixed], default: [] },
+    last_seen_at: { type: Date, default: () => new Date() },
+    resolved_at: { type: Date, default: null }, resolved_by: { type: String, default: '' },
+  }, [{ status: 1, created_at: -1 }, { rule: 1, created_at: -1 }]);
+  alert.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -188,6 +208,7 @@ export function definePlatformModels(conn) {
     leadFieldHistory: conn.model('LeadFieldHistory', leadFieldHistory, 'lead_field_history'),
     adminNotes: conn.model('AdminNote', adminNote, 'admin_notes'),
     grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
+    alerts: conn.model('Alert', alert, 'alerts'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

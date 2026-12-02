@@ -10,6 +10,9 @@ import { shopRoutes } from './routes/shops.js';
 import { billingRoutes } from './routes/billing.js';
 import { aiCostRoutes } from './routes/aiCost.js';
 import { homeData } from './home.js';
+import { alertRoutes } from './routes/alerts.js';
+import { healthRoutes } from './routes/health.js';
+import { runAlerts, teamChannel } from './alerts.js';
 import { need } from './permissions.js';
 
 const DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
@@ -51,6 +54,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(shopRoutes(db, { notify }));
   api.use(billingRoutes(db));
   api.use(aiCostRoutes(db));
+  api.use(alertRoutes(db, { notify }));
+  api.use(healthRoutes(db, { notify, graphVersion: env.META_GRAPH_VERSION || 'v23.0' }));
   // HOME-01 to HOME-09.
   api.get('/home', need('view', 'see'), async (req, res) => { res.json(await homeData(db, { range: req.query.range })); });
   api.use((_req, res) => res.status(404).json({ error: 'Not found' }));
@@ -84,6 +89,17 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
     if (req.path === '/healthz') return next();
     site(req, res, () => res.status(404).type('text/plain').send('Not Found'));
   });
+
+  // P0 alerts (AL-01 to AL-12) are checked every minute. Off in tests and when ADMIN_JOBS_ENABLED=0.
+  if (cfg.enabled && !env.NODE_TEST_CONTEXT && env.ADMIN_JOBS_ENABLED !== '0') {
+    const team = teamChannel(env);
+    let running = false;
+    setInterval(async () => {
+      if (running) return;
+      running = true;
+      try { await runAlerts(db, { team, host: cfg.host, notify }); } catch (err) { console.warn('admin alerts:', err.message); } finally { running = false; }
+    }, 60_000).unref();
+  }
 
   const ready = cfg.enabled ? bootstrapFounder(db, cfg, { log }).catch((err) => console.warn('admin bootstrap:', err.message)) : Promise.resolve(null);
   return { cfg, ready };
