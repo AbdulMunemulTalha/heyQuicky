@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { api } from '../api.js';
+import { api, download } from '../api.js';
+import { go } from '../router.jsx';
 import { taka, when } from '../format.js';
-import { Link } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
+import { Ledger, Liability, Payments, RefundsGrants, Summary, months } from './BillingTabs.jsx';
 
 const TABS = [
-  ['payments', 'Payments', false],
+  ['payments', 'Payments', true],
   ['failed', 'Failed & pending', true],
   ['plans', 'Plan requests', true],
-  ['ledger', 'Credit ledger', false],
-  ['liability', 'Credit liability', false],
+  ['ledger', 'Credit ledger', true],
+  ['liability', 'Credit liability', true],
   ['refunds', 'Refunds & grants', true],
   ['invoices', 'Invoices', false],
   ['caps', 'Spend caps hit', false],
@@ -17,25 +18,38 @@ const TABS = [
 const PLAN = (p) => (p ? `${p[0].toUpperCase()}${p.slice(1)}` : 'Starter');
 const changed = () => window.dispatchEvent(new Event('admin:changed'));
 
-// BC-02 (manual top-ups) and BC-07 (plan changes). The other tabs arrive in Phase 1c.
+// Billing & credits: BC-01 to BC-07 and BC-10. Invoices and spend caps come in a later phase.
 export default function Billing({ me }) {
-  const [tab, setTab] = useState('failed');
+  const [tab, setTab] = useState('payments');
+  const list = months();
+  const [month, setMonth] = useState(list[0][0]);
+  const label = list.find(([k]) => k === month)?.[1];
   return (
     <>
       <div className="hq-head">
         <div className="t">
           <h1>Billing & credits</h1>
-          <p>Payments waiting for a check, and plan changes shops asked for.</p>
+          <p>Every taka in and out. {label}.</p>
+        </div>
+        <div className="actions">
+          <select className="hq-select sm" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
+            {list.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <button type="button" className="hq-btn" onClick={() => download(`/billing/payments.csv?month=${month}`)}>Export for accounting</button>
         </div>
       </div>
+      <Summary month={month} onWaiting={() => setTab('failed')} />
       <div className="hq-tabs" role="tablist">
         {TABS.map(([key, text, on]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={!on} title={on ? undefined : 'Coming in a later phase'} onClick={() => setTab(key)}>{text}</button>
         ))}
       </div>
+      {tab === 'payments' && <Payments month={month} canRefund={me.permissions.refund === true} />}
       {tab === 'failed' && <Topups canAct={me.permissions.refund === true} />}
       {tab === 'plans' && <PlanRequests canAct={me.permissions.plan === true} />}
-      {tab === 'refunds' && <Grants me={me} />}
+      {tab === 'ledger' && <Ledger month={month} />}
+      {tab === 'liability' && <Liability />}
+      {tab === 'refunds' && <RefundsGrants month={month} me={me} />}
     </>
   );
 }
@@ -85,6 +99,29 @@ function Topups({ canAct }) {
         ))}
       </Loaded>
       <div className="hq-foot">Card top-ups through the payment gateway are credited automatically and don't appear here.</div>
+      {q.data?.failed?.length > 0 && (
+        <>
+          <div className="hq-card-head" style={{ borderTop: '1px solid var(--border)' }}><div className="t">
+            <h2>Gateway payments that failed · last 7 days</h2>
+            <p>No credit was added. Call the shop if they haven't tried again.</p>
+          </div></div>
+          <div className="hq-scroll">
+            <div className="hq-table" style={{ '--cols': 'minmax(160px, 1.6fr) 100px 120px minmax(150px, 1.4fr) 130px 110px', '--min': '860px' }}>
+              <div className="hq-tr th" role="row"><span>Shop</span><span>Amount</span><span>Method</span><span>Problem</span><span>When</span><span /></div>
+              {q.data.failed.map((f) => (
+                <div className="hq-tr" role="row" key={f.id}>
+                  <span><strong>{f.shop || 'Unnamed shop'}</strong><span className="sub">{f.purpose === 'plan' ? 'Plan payment' : 'Top-up'}</span></span>
+                  <span className="num">{taka(f.amount)}</span>
+                  <span style={{ textTransform: 'capitalize' }}>{f.gateway}</span>
+                  <span><Pill tone="red">{f.problem}</Pill></span>
+                  <span className="muted">{when(f.at)}</span>
+                  <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => go(`/shops/${f.shopId}`)}>Open shop</button></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
       {dialog && <RejectDialog topup={dialog} onClose={() => setDialog(null)} onDone={() => { setDialog(null); q.reload(); changed(); }} />}
     </section>
   );
@@ -182,54 +219,5 @@ function PlanDialog({ req, onClose, onDone }) {
         </div>
       </form>
     </Dialog>
-  );
-}
-
-// BC-06: credit grants over the ৳1,000 limit wait here for a second staff member.
-function Grants({ me }) {
-  const q = useApi('/billing/grants');
-  const act = useAction();
-  const canAct = me.permissions.credit === true || me.permissions.credit === 'limit';
-  const decide = (g, decision) => act.run(async () => {
-    await api(`/billing/grants/${g.id}/${decision}`, { method: 'POST', body: {} });
-    toast(decision === 'approve' ? `${taka(g.amount)} added to ${g.shop}` : 'Grant not approved');
-    q.reload();
-    changed();
-  });
-  return (
-    <section className="hq-card">
-      <div className="hq-card-head"><div className="t">
-        <h2>Credit grants waiting for approval</h2>
-        <p>Grants over ৳1,000 by Billing or Support need a second staff member. You can't approve your own.</p>
-      </div></div>
-      {act.error && <div className="hq-error" role="alert" style={{ margin: '0 20px 14px' }}>{act.error}</div>}
-      <Loaded q={q}>
-        {(data) => (data.grants.length === 0 ? <Empty title="Nothing waiting">Large grants show up here until someone approves them.</Empty> : (
-          <div className="hq-scroll">
-            <div className="hq-table" style={{ '--cols': 'minmax(160px, 1.5fr) 100px minmax(160px, 1.5fr) 130px 130px 200px', '--min': '960px' }}>
-              <div className="hq-tr th" role="row"><span>Shop</span><span>Amount</span><span>Reason</span><span>Asked by</span><span>When</span><span /></div>
-              {data.grants.map((g) => (
-                <div className="hq-tr" role="row" key={g.id}>
-                  <span><Link to={`/shops/${g.shopId}`}><strong>{g.shop || `Shop ${g.shopId}`}</strong></Link><span className="sub">Balance {taka(g.balance)}</span></span>
-                  <span className="num">{taka(g.amount)}</span>
-                  <span>{g.reason}{g.note && <span className="sub">{g.note}</span>}</span>
-                  <span>{g.requestedBy}</span>
-                  <span className="muted">{when(g.at)}</span>
-                  <span className="cell-actions">
-                    {!canAct ? <span className="muted" style={{ fontSize: 12 }}>Billing, Support or Founder</span>
-                      : g.requestedById === me.id ? <span className="muted" style={{ fontSize: 12 }}>Needs someone else</span> : (
-                        <>
-                          <button type="button" className="hq-btn sm dark" disabled={act.busy} onClick={() => decide(g, 'approve')}>Approve</button>
-                          <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => decide(g, 'reject')}>Reject</button>
-                        </>
-                      )}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </Loaded>
-    </section>
   );
 }

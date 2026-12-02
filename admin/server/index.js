@@ -7,6 +7,10 @@ import { staffRoutes } from './routes/staff.js';
 import { auditRoutes } from './routes/audit.js';
 import { portedRoutes } from './routes/ported.js';
 import { shopRoutes } from './routes/shops.js';
+import { billingRoutes } from './routes/billing.js';
+import { aiCostRoutes } from './routes/aiCost.js';
+import { homeData } from './home.js';
+import { need } from './permissions.js';
 
 const DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const API = '/admin-api';
@@ -45,6 +49,10 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(auditRoutes(db));
   api.use(portedRoutes(db, { notify }));
   api.use(shopRoutes(db, { notify }));
+  api.use(billingRoutes(db));
+  api.use(aiCostRoutes(db));
+  // HOME-01 to HOME-09.
+  api.get('/home', need('view', 'see'), async (req, res) => { res.json(await homeData(db, { range: req.query.range })); });
   api.use((_req, res) => res.status(404).json({ error: 'Not found' }));
   // An admin error answers with an error and is logged; it never takes the seller app down.
   // eslint-disable-next-line no-unused-vars

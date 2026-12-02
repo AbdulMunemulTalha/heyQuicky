@@ -11,8 +11,10 @@ import Billing from './pages/Billing.jsx';
 import Flags from './pages/Flags.jsx';
 import Leads from './pages/Leads.jsx';
 import Shops from './pages/Shops.jsx';
+import Home from './pages/Home.jsx';
+import AiCost from './pages/AiCost.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost };
 
 export default function App() {
   const path = usePath();
@@ -42,11 +44,11 @@ export default function App() {
   }, [me, loadCounts]);
 
   useEffect(() => {
-    if (me && (path === '/' || path === '/login')) go('/billing', { replace: true });
+    if (me && path === '/login') go('/', { replace: true });
   }, [me, path]);
 
   let page;
-  if (path.startsWith('/invite')) page = <Invite onDone={(staff) => { setMe(staff); go('/billing', { replace: true }); }} />;
+  if (path.startsWith('/invite')) page = <Invite onDone={(staff) => { setMe(staff); go('/', { replace: true }); }} />;
   else if (me === undefined) page = <div className="hq-login"><Skeleton rows={3} /></div>;
   else if (!me) page = <Login onDone={(staff) => setMe(staff)} />;
   else {

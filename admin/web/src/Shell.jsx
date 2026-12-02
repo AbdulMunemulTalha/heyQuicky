@@ -5,10 +5,10 @@ import { initials } from './format.js';
 
 // The AdminSidebar frame's navigation. Items whose screen isn't built yet are shown but not clickable.
 export const NAV = [
-  ['Overview', [['home', 'Home', '/', null]]],
+  ['Overview', [['home', 'Home', '/', 'home']]],
   ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', null]]],
   ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', null]]],
-  ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', null], ['spark', 'AI quality', '/ai-quality', null], ['pulse', 'Connection health', '/health', null]]],
+  ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', 'ai-cost'], ['spark', 'AI quality', '/ai-quality', null], ['pulse', 'Connection health', '/health', null]]],
   ['Insights', [['cart', 'Commerce & messaging', '/commerce', null], ['layers', 'Feature adoption', '/adoption', null]]],
   ['Trust', [['shield', 'Abuse & compliance', '/abuse', null], ['help', 'Support', '/support', null]]],
   ['System', [['flag', 'Announcements & flags', '/flags', 'flags'], ['gear', 'Platform settings', '/settings', null], ['users', 'Staff & roles', '/staff', 'staff'], ['file', 'Admin audit log', '/audit', 'audit']]],

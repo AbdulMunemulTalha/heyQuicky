@@ -189,6 +189,19 @@ const IN_TAB = {
   churned: (r) => r.status === 'churned',
 };
 
+// Every main shop as a directory row, plus its weakest health part (for Home and AI cost).
+export async function shopRows(db, now = new Date()) {
+  const g = await groups(db);
+  const f = await facts(db, g, now);
+  const broken = await brokenSince(db, g.roots.map((r) => r._id));
+  return g.roots.map((r) => {
+    const row = shopRow(r, f, broken, now, g.brands.get(r._id).length);
+    const parts = healthOf(r, f, broken, now).parts;
+    const weak = [...parts].sort((a, b) => a.points / a.max - b.points / b.max)[0];
+    return { ...row, weakest: weak && weak.points < weak.max ? weak.detail : '', charged30: f.charged30.get(r._id) ?? 0, cost30: f.cost30.get(r._id) ?? 0, lastInbound: f.lastInbound.get(r._id) ?? null };
+  });
+}
+
 // SHP-01: the directory with tab counts, filters and paging.
 export async function listShops(db, { tab = 'all', q = '', plan = '', type = '', city = '', channel = '', page = 1, perPage = 25, now = new Date() } = {}) {
   const g = await groups(db);

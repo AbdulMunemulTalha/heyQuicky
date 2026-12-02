@@ -296,7 +296,7 @@ function AiTab({ id }) {
             <div className="hq-tiles">
               <Tile label="AI mode" value={d.mode === 'auto' ? 'On' : d.mode === 'practice' ? 'Practice' : 'Off'} sub={`Version ${d.version}`} />
               <Tile label="Replies · 30d" value={d.total.toLocaleString('en-IN')} />
-              <Tile label="Handed to a person" value={o.handoff ?? 0} />
+              <Tile label="Handed to a person" value={o.handed_off ?? 0} />
               <Tile label="Failed or blocked" value={(o.failed ?? 0) + (o.blocked ?? 0)} tone={(o.failed ?? 0) + (o.blocked ?? 0) > 0 ? 'down' : ''} sub={(o.failed ?? 0) + (o.blocked ?? 0) > 0 ? 'See below' : null} />
               <Tile label="AI cost · 30d" value={taka(d.cost)} sub={`${taka(d.charged)} charged`} />
               <Tile label="AI margin" value={margin == null ? '-' : `${margin}%`} tone={margin != null && margin < 50 ? 'down' : ''} sub={margin != null && margin < 50 ? 'below 50% target' : null} />
