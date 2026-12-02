@@ -73,10 +73,106 @@ export function definePlatformModels(conn) {
   adminAction.pre('save', function onlyNew() { if (!this.isNew) throw new Error('admin_actions is append-only'); });
   adminAction.pre('bulkWrite', appendOnly);
 
+  // ---- Phase 1b: what the seller app records for the admin console (DATA-02 to DATA-10). ----
+  const ev = (fields, indexes = []) => {
+    const schema = new Schema({ _id: numericId, ...fields, created_at: createdAt }, opts);
+    for (const i of indexes) schema.index(i);
+    return schema;
+  };
+
+  // DATA-03: one row per connection state change or check. The latest row per connection is its status.
+  const connectionEvent = ev({
+    shop_id: { type: Number, default: null }, brand_id: { type: Number, default: null }, channel_id: { type: Number, default: null },
+    kind: { type: String, required: true }, // facebook_page | instagram | whatsapp | courier | payment | integration | webhook
+    external_id: { type: String, default: null },
+    status: { type: String, enum: ['ok', 'warning', 'broken'], required: true },
+    event: { type: String, default: '' }, // connected | disconnected | token_error | send_failed | connect_failed | check
+    error_code: { type: String, default: null }, error_message: { type: String, default: null },
+    token_type: { type: String, default: null }, // user | system_user | api_key
+  }, [{ shop_id: 1, created_at: -1 }, { kind: 1, external_id: 1, created_at: -1 }, { status: 1, created_at: -1 }]);
+
+  // DATA-05a: HeyQuicky's own payments from shops (plan and top-ups). `payments` is the shops' customer payments.
+  const platformPayment = new Schema({
+    _id: numericId,
+    shop_id: { type: Number, required: true },
+    gateway: { type: String, required: true }, // bkash | nagad | card | sslcommerz | manual
+    purpose: { type: String, enum: ['plan', 'topup'], required: true },
+    amount_bdt: { type: Number, required: true },
+    status: { type: String, enum: ['pending', 'paid', 'failed', 'refunded', 'rejected'], default: 'pending' },
+    trx_id: { type: String, default: null },
+    failure_reason: { type: String, default: null },
+    raw_callback: { type: Mixed, default: null }, // never card numbers
+    credit_entry_id: { type: Number, default: null },
+    staff_id: { type: Number, default: null },
+    created_at: createdAt,
+    updated_at: { type: Date, default: () => new Date() },
+  }, opts);
+  platformPayment.index({ shop_id: 1, created_at: -1 });
+  platformPayment.index({ status: 1, created_at: -1 });
+  platformPayment.index({ credit_entry_id: 1 }, { unique: true, partialFilterExpression: { credit_entry_id: { $type: 'number' } } });
+
+  // DATA-05b: one row per plan change.
+  const subscription = ev({
+    shop_id: { type: Number, required: true },
+    old_plan: { type: String, default: null }, new_plan: { type: String, required: true },
+    old_period: { type: String, default: null }, new_period: { type: String, default: null },
+    mrr_change_bdt: { type: Number, default: null }, // null until plan prices are set
+    reason: { type: String, default: '' }, cancel_reason: { type: String, default: null },
+    staff_id: { type: Number, default: null }, renews_at: { type: Date, default: null },
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+
+  // DATA-06: one row per onboarding step reached (once per step per shop or lead).
+  const onboardingEvent = ev({
+    shop_id: { type: Number, default: null }, lead_id: { type: String, default: null }, user_id: { type: Number, default: null },
+    step: { type: String, required: true }, // '1' to '10', or a milestone: signed_up | page_connected | went_live
+  }, [{ shop_id: 1, step: 1 }, { created_at: -1 }]);
+
+  // DATA-08a / b.
+  const handoffEvent = ev({
+    shop_id: { type: Number, required: true }, conversation_id: { type: Number, required: true },
+    reason: { type: String, default: '' }, from_actor: { type: String, default: 'ai' }, to_actor: { type: String, default: 'team' },
+    escalation: { type: Boolean, default: false }, back_to_ai_at: { type: Date, default: null },
+  }, [{ shop_id: 1, created_at: -1 }, { conversation_id: 1, created_at: -1 }]);
+  const teachEvent = ev({
+    shop_id: { type: Number, required: true }, ai_version: { type: Number, default: null },
+    kind: { type: String, required: true }, // teach | rule | publish | rollback | self_test
+    detail: { type: Mixed, default: null }, user_id: { type: Number, default: null }, staff_id: { type: Number, default: null },
+  }, [{ shop_id: 1, created_at: -1 }]);
+
+  // DATA-10: lead history (the leads themselves live in `leads`, keyed by a string id).
+  const leadStageEvent = new Schema({
+    _id: numericId, lead_id: { type: String, required: true }, from_stage: { type: String, default: null }, to_stage: { type: String, required: true },
+    meta: { type: Mixed, default: null }, at: { type: Date, default: () => new Date() },
+  }, opts);
+  leadStageEvent.index({ lead_id: 1, at: 1 });
+  leadStageEvent.index({ to_stage: 1, at: -1 });
+  const leadActivity = new Schema({
+    _id: numericId, lead_id: { type: String, required: true },
+    type: { type: String, required: true }, // field_captured | connect_failed | payment_abandoned | note | call | nudge_sent | merged | opted_out
+    meta: { type: Mixed, default: null }, staff_id: { type: Number, default: null }, at: { type: Date, default: () => new Date() },
+  }, opts);
+  leadActivity.index({ lead_id: 1, at: -1 });
+  const leadFieldHistory = new Schema({
+    _id: numericId, lead_id: { type: String, required: true }, field: { type: String, required: true },
+    old_value: { type: String, default: null }, new_value: { type: String, default: null },
+    source: { type: String, default: 'capture' }, // capture | profile | settings | onboarding_step_N | staff | signup
+    at: { type: Date, default: () => new Date() },
+  }, opts);
+  leadFieldHistory.index({ lead_id: 1, at: -1 });
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
     adminActions: conn.model('AdminAction', adminAction, 'admin_actions'),
+    connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
+    platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
+    subscriptions: conn.model('Subscription', subscription, 'subscriptions'),
+    onboardingEvents: conn.model('OnboardingEvent', onboardingEvent, 'onboarding_events'),
+    handoffEvents: conn.model('HandoffEvent', handoffEvent, 'handoff_events'),
+    teachEvents: conn.model('TeachEvent', teachEvent, 'teach_events'),
+    leadStageEvents: conn.model('LeadStageEvent', leadStageEvent, 'lead_stage_events'),
+    leadActivities: conn.model('LeadActivity', leadActivity, 'lead_activities'),
+    leadFieldHistory: conn.model('LeadFieldHistory', leadFieldHistory, 'lead_field_history'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;
@@ -85,4 +181,28 @@ export function definePlatformModels(conn) {
     Object.defineProperty(coll, op, { value: () => Promise.reject(new Error('admin_actions is append-only')), configurable: false });
   }
   return models;
+}
+
+// DATA-02: `channel_messages` is a read-only view over the seller's `messages` (no copy of the data).
+const hasAttachment = (type) => ({ $in: [type, { $ifNull: ['$attachments.type', []] }] });
+const CHANNEL_MESSAGES = [
+  { $match: { workspace_id: { $type: 'number' } } },
+  { $project: {
+    shop_id: '$workspace_id', channel: 1, direction: 1, sender: 1, conversation_id: 1, created_at: 1, meta_category: 1, meta_fee_bdt: 1,
+    type: { $switch: { branches: [
+      { case: { $eq: ['$kind', 'template'] }, then: 'template' },
+      { case: hasAttachment('audio'), then: 'voice' },
+      { case: hasAttachment('image'), then: 'photo' },
+    ], default: 'text' } },
+  } },
+];
+
+export async function ensurePlatformViews(conn) {
+  const existing = await conn.db.listCollections({ name: 'channel_messages' }, { nameOnly: true }).toArray();
+  if (existing.length) return;
+  try {
+    await conn.db.createCollection('channel_messages', { viewOn: 'messages', pipeline: CHANNEL_MESSAGES });
+  } catch (err) {
+    if (err.codeName !== 'NamespaceExists') throw err;
+  }
 }

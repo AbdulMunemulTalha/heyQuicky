@@ -6,6 +6,7 @@ import { toPlatform, parsePostback } from './platforms/rich.js';
 import { decryptSecret } from './secrets.js';
 import { looksLikeSpam } from './dashboard/spam.js';
 import { teamId } from './dashboard/brands.js';
+import { connectionEvent } from './telemetry.js';
 
 export class InboxError extends Error {
   constructor(status, message) {
@@ -136,7 +137,7 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
   }
 
   // Stores an outgoing message, sends it to Meta and records the outcome.
-  async function deliver(conversation, { text, tag, sender_user_id = null, sent_by_ai = false, rich = null }) {
+  async function deliver(conversation, { text, tag, sender_user_id = null, sent_by_ai = false, rich = null, sender = null }) {
     if (rich) text = rich.text;
     await db.conversations.updateOne({ _id: conversation.id }, { $set: { last_replier: sent_by_ai ? 'ai' : 'team' } });
     await db.conversations.updateOne({ _id: conversation.id, first_reply_at: null }, { $set: { first_reply_at: new Date() } });
@@ -146,6 +147,7 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
     const message = await db.insert(db.messages, {
       conversation_id: conversation.id, direction: 'out', sender_user_id, sent_by_ai, text, status: 'pending', created_at: now,
       ...(rich ? { kind: rich.kind, payload: rich.payload } : {}),
+      workspace_id: conversation.workspace_id, channel: channel?.platform ?? null, sender: sender ?? (sender_user_id ? 'human' : sent_by_ai ? 'ai' : 'automation'),
     });
     await db.conversations.updateOne({ _id: conversation.id },
       { $set: { last_message_at: now, last_message_preview: preview(text, []), unread_count: 0 } });
@@ -162,6 +164,7 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
       await db.messages.updateOne({ _id: message.id }, { $set: { status: 'failed', error: err.message } });
       if (err.code === INVALID_TOKEN) {
         await db.channels.updateOne({ _id: channel._id }, { $set: { needs_reconnect: true } });
+        connectionEvent(db, { workspaceId: channel.workspace_id, channelId: channel._id, platform: channel.platform, externalId: channel.external_id, status: 'broken', event: 'token_error', errorCode: err.code, errorMessage: err.message });
         emit(conversation.workspace_id, 'channels', null);
       }
     }
@@ -197,6 +200,7 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
         const stored = await insertMessage({
           conversation_id: conversation.id, direction: m.direction, text: m.text ?? '', attachments: m.attachments ?? [],
           external_id: m.messageId, status: m.direction === 'in' ? 'received' : 'sent', created_at: m.timestamp,
+          workspace_id: channel.workspace_id, channel: channel.platform, sender: m.direction === 'in' ? 'customer' : 'human',
         });
         if (stored) messageCount += 1;
       }
@@ -279,6 +283,7 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
       const message = await insertMessage({
         conversation_id: conversation.id, direction: evt.direction, text: evt.text, attachments: evt.attachments,
         external_id: evt.messageId, status: inbound ? 'received' : 'sent', created_at: evt.timestamp,
+        workspace_id: conversation.workspace_id, channel: evt.platform ?? null, sender: inbound ? 'customer' : 'human',
         ...(evt.postback ? { kind: 'postback', payload: { postback: evt.postback } } : {}),
         ...(quoted ? { quoted_id: quoted._id } : {}),
         ...(evt.replyToStory ? { payload: { ...(evt.postback ? { postback: evt.postback } : {}), story_reply: true } } : {}),
@@ -381,13 +386,13 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
     // Sends a message written by the AI or the system. Returns null when Meta wouldn't allow it: outside
     // 24 hours only Messenger order updates (purpose "purchase") and booking updates ("event") may go,
     // with their own tag, never the human-agent tag (the AI then hands the customer to a person).
-    async sendAiReply(conversationId, text, { purpose = null } = {}) {
+    async sendAiReply(conversationId, text, { purpose = null, sender = null } = {}) {
       text = plainDashes(String(text ?? '').trim());
       const conversation = await getConversation(conversationId);
       if (!text || !conversation) return null;
       const window = automatedWindow(conversation.platform, conversation.last_inbound_at, purpose);
       if (!window.ok) return null;
-      return deliver(conversation, { text, tag: window.tag, sent_by_ai: true });
+      return deliver(conversation, { text, tag: window.tag, sent_by_ai: true, sender: sender ?? (purpose ? 'automation' : 'ai') });
     },
 
     // Marks the customer's message seen and shows "typing…" while the AI writes (AI-02).
@@ -420,19 +425,19 @@ export function createInbox(db, config, { emit = () => {}, fetchImpl } = {}) {
     },
 
     // A rich message sent by the system or the AI (e.g. the answer to a button tap). Null when Meta wouldn't allow it.
-    async sendAiRich(conversationId, rich, { purpose = null } = {}) {
+    async sendAiRich(conversationId, rich, { purpose = null, sender = null } = {}) {
       const conversation = await getConversation(conversationId);
       if (!conversation) return null;
       const window = automatedWindow(conversation.platform, conversation.last_inbound_at, purpose);
       if (!window.ok) return null;
-      return deliver(conversation, { rich, tag: window.tag, sent_by_ai: true });
+      return deliver(conversation, { rich, tag: window.tag, sent_by_ai: true, sender: sender ?? (purpose ? 'automation' : 'ai') });
     },
 
     // FUP-06: an approved WhatsApp template. Meta allows these outside the 24-hour window; WhatsApp chats only.
     async sendTemplate(conversationId, rich) {
       const conversation = await getConversation(conversationId);
       if (!conversation || conversation.platform !== 'whatsapp') return null;
-      return deliver(conversation, { rich, tag: null, sent_by_ai: true });
+      return deliver(conversation, { rich, tag: null, sent_by_ai: true, sender: 'automation' });
     },
 
     // Messenger may carry these past 24 hours with their own tag (see automatedWindow).

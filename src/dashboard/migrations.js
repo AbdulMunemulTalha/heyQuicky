@@ -51,6 +51,22 @@ MIGRATIONS.push({
   },
 });
 
+// DATA-02 (admin console): messages from before this got their shop, channel and sender, so history counts.
+MIGRATIONS.push({
+  id: '005-message-shop-channel',
+  async up(db) {
+    const convs = await db.conversations.find({}, { workspace_id: 1, channel_id: 1 }).lean();
+    const platforms = new Map((await db.channels.find({}, { platform: 1 }).lean()).map((c) => [c._id, c.platform]));
+    for (const c of convs) {
+      const base = { conversation_id: c._id, workspace_id: null };
+      const channel = platforms.get(c.channel_id) ?? null;
+      await db.messages.updateMany({ ...base, direction: 'in' }, { $set: { workspace_id: c.workspace_id, channel, sender: 'customer' } });
+      await db.messages.updateMany({ ...base, direction: 'out', sent_by_ai: true }, { $set: { workspace_id: c.workspace_id, channel, sender: 'ai' } });
+      await db.messages.updateMany({ ...base, direction: 'out' }, { $set: { workspace_id: c.workspace_id, channel, sender: 'human' } });
+    }
+  },
+});
+
 export async function runMigrations(db, { log = () => {} } = {}) {
   const done = new Set((await db.migrations.find({}, { _id: 1 }).lean()).map((m) => m._id));
   for (const m of MIGRATIONS) {

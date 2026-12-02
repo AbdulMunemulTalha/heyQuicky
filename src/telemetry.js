@@ -1,3 +1,5 @@
+import { teamId } from './dashboard/brands.js';
+
 // Data the admin console reads (DATA-01 to DATA-08). Every hook here is one call from code that
 // already does the thing. A hook never blocks or breaks the seller action: writes are fire-and-forget
 // and errors are only logged. TELEMETRY_ENABLED=false switches all of them off.
@@ -23,6 +25,18 @@ export function languageOf(text = '') {
   if (!words) return null;
   const hits = (t.match(BANGLISH) ?? []).filter((w) => !['order', 'delivery', 'size', 'colour'].includes(w.toLowerCase())).length;
   return hits >= 1 && hits / words >= 0.15 ? 'banglish' : 'en';
+}
+
+const KIND_OF = { messenger: 'facebook_page', instagram: 'instagram', whatsapp: 'whatsapp' };
+
+// DATA-03: a connection changed state or was checked. `platform` is a channel platform or a kind.
+export function connectionEvent(db, { workspaceId, channelId = null, platform, externalId = null, status, event, errorCode = null, errorMessage = null, tokenType = null }) {
+  return fire(async () => db.insert(db.connectionEvents, {
+    shop_id: workspaceId ? await teamId(db, workspaceId) : null, brand_id: workspaceId ?? null, channel_id: channelId,
+    kind: KIND_OF[platform] ?? platform, external_id: externalId == null ? null : String(externalId), status, event,
+    error_code: errorCode == null ? null : String(errorCode), error_message: errorMessage ? String(errorMessage).slice(0, 300) : null,
+    token_type: tokenType ?? (platform === 'whatsapp' ? 'system_user' : KIND_OF[platform] ? 'user' : null),
+  }), 'connection event');
 }
 
 export function messageTypeOf(message) {

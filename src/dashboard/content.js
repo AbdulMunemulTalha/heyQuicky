@@ -1,6 +1,7 @@
 import { InboxError } from '../inbox.js';
 import { graphRequest, INVALID_TOKEN } from '../platforms/meta.js';
 import { decryptSecret } from '../secrets.js';
+import { connectionEvent } from '../telemetry.js';
 
 // CMT-06 · Content studio (frame "AI post generator & content studio"): the AI writes Bangla posts from a
 // product, the shop schedules them on a calendar, and at the time they go to the Facebook Page and
@@ -93,7 +94,10 @@ export async function publishPost(db, config, post, { fetchImpl = fetch } = {}) 
       }
     } catch (err) {
       if (PERMISSION_CODES.has(err.code) || (err.code >= 200 && err.code <= 299)) permission = true;
-      if (err.code === INVALID_TOKEN) await db.channels.updateOne({ _id: ch._id }, { $set: { needs_reconnect: true } });
+      if (err.code === INVALID_TOKEN) {
+        await db.channels.updateOne({ _id: ch._id }, { $set: { needs_reconnect: true } });
+        connectionEvent(db, { workspaceId: ch.workspace_id, channelId: ch._id, platform: ch.platform, externalId: ch.external_id, status: 'broken', event: 'token_error', errorCode: err.code, errorMessage: err.message });
+      }
       errors.push(`${platform}: ${err.message}`);
     }
   }

@@ -6,6 +6,7 @@ import { InboxError } from '../inbox.js';
 import { removeStaleWhatsapp } from '../dashboard/channels.js';
 import { createMetaClient } from '../platforms/metaConnect.js';
 import { encryptSecret, decryptSecret } from '../secrets.js';
+import { connectionEvent } from '../telemetry.js';
 
 const STATE_MINUTES = 15;
 const PENDING_MINUTES = 30;
@@ -52,12 +53,15 @@ async function upsertChannel(db, workspaceId, { platform, externalId, name, toke
     if (wabaId) set.waba_id = wabaId;
     if (pageId) set.page_id = pageId;
     await db.channels.updateOne({ _id: existing._id }, { $set: set });
+    connectionEvent(db, { workspaceId, channelId: existing._id, platform, externalId, status: 'ok', event: 'reconnected' });
     return existing._id;
   }
   try {
-    return (await db.insert(db.channels, {
+    const id = (await db.insert(db.channels, {
       workspace_id: workspaceId, platform, external_id: externalId, name, access_token: token, waba_id: wabaId, page_id: pageId,
     })).id;
+    connectionEvent(db, { workspaceId, channelId: id, platform, externalId, status: 'ok', event: 'connected' });
+    return id;
   } catch (err) {
     // Connected by someone else at the same moment.
     if (isDuplicateKey(err)) throw taken();
@@ -107,7 +111,10 @@ export function connectRoutes(db, config, { fetchImpl, emit = () => {}, importer
     const finish = (result) => (state?.popup
       ? res.type('html').send(popupPage(origin, result))
       : res.redirect(result.id ? `/app?connect=${encodeURIComponent(result.id)}` : `/app?connect_error=${encodeURIComponent(result.error)}`));
-    const fail = (error) => finish({ error });
+    const fail = (error) => {
+      if (state) connectionEvent(db, { workspaceId: state.workspace_id, platform: 'messenger', status: 'warning', event: 'connect_failed', errorCode: req.query.error_reason ?? req.query.error ?? null, errorMessage: error });
+      return finish({ error });
+    };
     if (!state) return fail('This Facebook login link has expired. Please try again.');
     if (req.query.error || !req.query.code) {
       return fail(req.query.error_reason === 'user_denied'

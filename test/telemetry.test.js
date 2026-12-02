@@ -66,6 +66,35 @@ test('DATA-01: an AI reply blocked because credit ran out is still recorded', as
   assert.equal(await s.db.aiReplies.countDocuments({ outcome: 'sent' }), 0);
 });
 
+test('DATA-02: messages carry shop, channel and sender, and channel_messages reads them', async () => {
+  const s = await shop(() => ({ reply: 'Ji ache.', handoff: false, handoff_reason: '', intent: 'price' }));
+  await s.inbox.ingestMessage(inbound({ text: 'dam koto?', contactExternalId: 'c9' }));
+  await s.settle();
+  await s.inbox.ingestMessage(inbound({ text: '', attachments: [{ type: 'audio', url: 'https://x.test/a.mp4' }], contactExternalId: 'c9' }));
+  const msgs = await s.db.messages.find().sort({ _id: 1 }).lean();
+  assert.deepEqual(msgs.map((m) => [m.direction, m.sender, m.channel, m.workspace_id]).slice(0, 2), [['in', 'customer', 'messenger', s.ws], ['out', 'ai', 'messenger', s.ws]]);
+  const view = await s.db.conn.db.collection('channel_messages').find().sort({ _id: 1 }).toArray();
+  assert.deepEqual(view.map((v) => v.type), ['text', 'text', 'voice'].slice(0, view.length));
+  assert.equal(view[0].shop_id, s.ws);
+  assert.ok(!('text' in view[0]), 'the view never exposes message text');
+});
+
+test('DATA-03: connection events record connects, failures and token errors', async () => {
+  const { db, ws } = await setup();
+  const { connectionEvent } = await import('../src/telemetry.js');
+  await connectionEvent(db, { workspaceId: ws, channelId: 1, platform: 'messenger', externalId: 'PAGE1', status: 'ok', event: 'connected' });
+  await connectionEvent(db, { workspaceId: ws, channelId: 1, platform: 'messenger', externalId: 'PAGE1', status: 'broken', event: 'token_error', errorCode: 190, errorMessage: 'Session has expired' });
+  await connectionEvent(db, { workspaceId: ws, platform: 'whatsapp', externalId: 'WA1', status: 'ok', event: 'connected' });
+  const rows = await db.connectionEvents.find().sort({ _id: 1 }).lean();
+  assert.deepEqual(rows.map((r) => [r.kind, r.status, r.event, r.token_type]), [
+    ['facebook_page', 'ok', 'connected', 'user'], ['facebook_page', 'broken', 'token_error', 'user'], ['whatsapp', 'ok', 'connected', 'system_user']]);
+  assert.equal(rows[1].error_code, '190');
+  assert.equal(rows[0].shop_id, ws);
+  // The latest row per connection is its status.
+  const [latest] = await db.connectionEvents.find({ kind: 'facebook_page', external_id: 'PAGE1' }).sort({ created_at: -1, _id: -1 }).limit(1).lean();
+  assert.equal(latest.status, 'broken');
+});
+
 test('DATA-04: every credit change has a reason, and the balance equals the sum of the rows', async () => {
   const { db, ws } = await setup();
   await addCredit(db, ws, 100, { type: 'trial', ref: 'Free starter credit' });

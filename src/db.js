@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { defineDashboardModels } from './dashboard/models.js';
-import { definePlatformModels } from './platformModels.js';
+import { definePlatformModels, ensurePlatformViews } from './platformModels.js';
 
 // Every query inside db.transaction() joins its session without passing it around.
 mongoose.set('transactionAsyncLocalStorage', true);
@@ -248,11 +248,18 @@ function defineModels(conn) {
     quoted_id: { type: Number, default: null },
     transcript: { type: String, default: '' },
     ai_reply_id: { type: Number, default: null },
+    // DATA-02 (admin console): who sent it and where, so messages can be counted per shop and channel.
+    workspace_id: { type: Number, default: null },
+    channel: { type: String, default: null }, // messenger | instagram | whatsapp
+    sender: { type: String, default: null }, // customer | ai | human | saved_reply | automation
+    meta_category: { type: String, default: null }, // WhatsApp templates: utility | marketing | authentication
+    meta_fee_bdt: { type: Number, default: null },
     created_at: createdAt,
   }, opts);
   // Meta retries webhooks; the unique ID is what makes storing them idempotent.
   message.index({ external_id: 1 }, { unique: true, partialFilterExpression: { external_id: { $type: 'string' } } });
   message.index({ conversation_id: 1, _id: 1 });
+  message.index({ workspace_id: 1, created_at: -1 }, { partialFilterExpression: { workspace_id: { $type: 'number' } } });
 
   // Amounts are whole taka.
   const order = new Schema({
@@ -443,6 +450,7 @@ export async function openDb(uri, { dbName } = {}) {
   const models = defineModels(conn);
   // Unique indexes must exist before the first write: duplicate checks rely on them.
   await Promise.all(Object.values(models).map((m) => m.init()));
+  await ensurePlatformViews(conn);
 
   async function nextId(collection) {
     const { seq } = await models.counters.findOneAndUpdate(
