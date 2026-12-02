@@ -84,6 +84,9 @@ function defineModels(conn) {
     order_seq: { type: Number, default: 1000 },
     ticket_seq: { type: Number, default: 100 },
     ai_version: { type: Number, default: 0 },
+    // AC-02 / SHP-14 (admin console): AI or broadcasts paused by HeyQuicky staff until a time, or the shop suspended.
+    // { ai_paused_until, broadcasts_paused_until, pause_reason, suspended_at, suspend_reason, by_staff_id }
+    admin_state: { type: Schema.Types.Mixed, default: null },
     created_at: createdAt,
   }, opts);
 

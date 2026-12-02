@@ -10,6 +10,7 @@ import { WINDOW_MS, runFollowups } from '../../dashboard/followups.js';
 
 import { segmentMembers } from '../../dashboard/segments.js';
 import { callbackFromMessages } from '../../dashboard/callbacks.js';
+import { adminHold } from '../../dashboard/adminHold.js';
 
 const AUDIENCES = ['hot', 'warm', 'last_24h', 'customers_24h'];
 const okAudience = (a) => AUDIENCES.includes(a) || /^segment:\d+$/.test(String(a ?? ''));
@@ -284,6 +285,8 @@ export function growthRoutes(db, config, { auth, inbox, emit }) {
 
   router.post('/growth/broadcasts', auth, need(db, 'reply'), async (req, res) => {
     const ws = req.user.workspace_id;
+    const hold = await adminHold(db, ws, 'broadcasts');
+    if (hold) throw new InboxError(423, hold.type === 'suspended' ? 'Your shop is suspended, so broadcasts are off. Contact HeyQuicky support.' : `HeyQuicky paused broadcasts for your shop: ${hold.reason}`);
     const aud = okAudience(req.body?.audience) ? req.body.audience : null;
     const format = FORMATS.includes(req.body?.format) ? req.body.format : null;
     if (!aud) throw new InboxError(400, 'Pick who gets it');
@@ -358,6 +361,7 @@ export function growthRoutes(db, config, { auth, inbox, emit }) {
   router.sendDue = async () => {
     const due = await db.broadcasts.find({ status: 'scheduled', scheduled_at: { $lte: new Date() } }).lean();
     for (const b of due) {
+      if (await adminHold(db, b.workspace_id, 'broadcasts')) continue; // stays scheduled until the pause ends
       await db.broadcasts.updateOne({ _id: b._id }, { $set: { status: 'sending' } });
       const products = await db.products.find({ _id: { $in: b.content?.productIds ?? [] }, archived: { $ne: true }, visibility: { $ne: 'hidden' } }).lean();
       await sendBroadcast(db, inbox, b._id, products);

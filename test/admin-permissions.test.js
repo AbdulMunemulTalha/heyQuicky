@@ -43,6 +43,20 @@ test('every admin route checks the role', async () => {
       ['DELETE', '/announcements/999999', undefined, ['founder']],
       ['PATCH', '/requests/999999', { status: 'planned' }, ['founder']],
       ['GET', '/leads.csv', undefined, ['founder']],
+      ['GET', '/shops', undefined, ROLES],
+      ['GET', `/shops/${ws}`, undefined, ROLES],
+      ['GET', `/shops/${ws}/team`, undefined, ROLES],
+      ['GET', `/shops/${ws}/channels`, undefined, ROLES],
+      ['GET', `/shops/${ws}/billing`, undefined, ROLES],
+      ['GET', `/shops/${ws}/ai`, undefined, ROLES],
+      ['GET', `/shops/${ws}/log`, undefined, ROLES],
+      ['POST', `/shops/${ws}/notes`, { text: '' }, ['founder', 'billing', 'support']],
+      ['POST', `/shops/${ws}/credit`, { amount: 0 }, ['founder', 'billing', 'support']],
+      ['GET', '/billing/grants', undefined, ROLES],
+      ['POST', '/billing/grants/999999/approve', {}, ['founder', 'billing', 'support']],
+      ['POST', `/shops/${ws}/pause`, { reason: '' }, ['founder', 'support']],
+      ['POST', `/shops/${ws}/resume`, {}, ['founder', 'support']],
+      ['POST', `/shops/${ws}/status`, { status: 'nope' }, ['founder']],
     ];
     for (const [method, path, body, allowed] of cases) {
       for (const r of ROLES) {

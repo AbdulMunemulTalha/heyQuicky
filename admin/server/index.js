@@ -6,6 +6,7 @@ import { authRoutes, bootstrapFounder, loadStaff, requireStaff } from './auth.js
 import { staffRoutes } from './routes/staff.js';
 import { auditRoutes } from './routes/audit.js';
 import { portedRoutes } from './routes/ported.js';
+import { shopRoutes } from './routes/shops.js';
 
 const DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const API = '/admin-api';
@@ -43,6 +44,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(staffRoutes(db, cfg, { adapters }));
   api.use(auditRoutes(db));
   api.use(portedRoutes(db, { notify }));
+  api.use(shopRoutes(db, { notify }));
   api.use((_req, res) => res.status(404).json({ error: 'Not found' }));
   // An admin error answers with an error and is logged; it never takes the seller app down.
   // eslint-disable-next-line no-unused-vars

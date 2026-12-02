@@ -94,6 +94,12 @@ export default {
   'state.reconnect.body': "{name}-এর অ্যাক্সেস হারিয়ে গেছে (সাধারণত পাসওয়ার্ড বদলালে বা অনুমতি সরালে)। নতুন মেসেজ আসছে না।",
   'state.reconnect.cta': '১ ক্লিকে আবার কানেক্ট',
   'state.credit.title': 'AI ক্রেডিট শেষ, AI উত্তর বন্ধ আছে',
+  'state.suspended.title': 'আপনার শপ সাসপেন্ড করা হয়েছে: AI ও ব্রডকাস্ট বন্ধ',
+  'state.paused.title.ai': 'HeyQuicky আপনার AI উত্তর বন্ধ রেখেছে',
+  'state.paused.title.broadcasts': 'HeyQuicky আপনার ব্রডকাস্ট বন্ধ রেখেছে',
+  'state.paused.title.both': 'HeyQuicky আপনার AI উত্তর ও ব্রডকাস্ট বন্ধ রেখেছে',
+  'state.paused.until': '{at} থেকে আবার চালু হবে।',
+  'state.hold.help': 'কোনো প্রশ্ন থাকলে HeyQuicky সাপোর্টে যোগাযোগ করুন।',
   'state.credit.body': 'আপনার টিম এখনও উত্তর দিতে পারবে। বিকাশে টপ আপ করলে কয়েক সেকেন্ডে AI আবার চালু হবে।',
   'state.comingSoon': 'এই স্ক্রিনটি তৈরি হচ্ছে।',
 

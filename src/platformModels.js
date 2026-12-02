@@ -160,6 +160,19 @@ export function definePlatformModels(conn) {
   }, opts);
   leadFieldHistory.index({ lead_id: 1, at: -1 });
 
+  // SHP-11: staff-only notes on a shop. Never shown to the shop.
+  const adminNote = ev({
+    shop_id: { type: Number, required: true }, staff_id: { type: Number, required: true }, text: { type: String, required: true },
+    pinned: { type: Boolean, default: false },
+  }, [{ shop_id: 1, created_at: -1 }]);
+  // BC-06: a credit grant over the staff member's limit waits for a second person (never the one who asked).
+  const grantApproval = ev({
+    shop_id: { type: Number, required: true }, amount: { type: Number, required: true }, reason: { type: String, required: true },
+    note: { type: String, default: '' }, requested_by: { type: Number, required: true },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    decided_by: { type: Number, default: null }, decided_at: { type: Date, default: null }, credit_entry_id: { type: Number, default: null },
+  }, [{ status: 1, created_at: -1 }, { shop_id: 1, created_at: -1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -173,6 +186,8 @@ export function definePlatformModels(conn) {
     leadStageEvents: conn.model('LeadStageEvent', leadStageEvent, 'lead_stage_events'),
     leadActivities: conn.model('LeadActivity', leadActivity, 'lead_activities'),
     leadFieldHistory: conn.model('LeadFieldHistory', leadFieldHistory, 'lead_field_history'),
+    adminNotes: conn.model('AdminNote', adminNote, 'admin_notes'),
+    grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

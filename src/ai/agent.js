@@ -31,6 +31,7 @@ import { aiModeOf, practiceOn } from '../dashboard/aiMode.js';
 import { fire, languageOf, messageTypeOf, handoffEvent } from '../telemetry.js';
 import { teamId } from '../dashboard/brands.js';
 import { lead } from '../leads.js';
+import { adminHold } from '../dashboard/adminHold.js';
 
 // After a person replies (or the AI hands off), the AI stays out of that
 // conversation in auto mode for this long, then may answer again.
@@ -326,6 +327,8 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (!ctx) return 'gone';
     const mode = modeOf(ctx.workspace);
     if (mode === 'off') return 'off';
+    // AC-02: HeyQuicky paused this shop's AI, or suspended the shop.
+    if (await adminHold(db, ctx.conversation.workspace_id, 'ai')) return 'admin_paused';
     // The owner switched the AI off for this channel (moderators can still ask for a suggestion).
     if (ctx.channel?.ai_enabled === false) return 'channel_off';
     // Spam and customers the team switched the AI off for get no AI reply, so they cost nothing (TKT-03).

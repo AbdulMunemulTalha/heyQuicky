@@ -15,6 +15,17 @@ export function SystemBanners() {
   const ws = me.workspace;
   const owner = me.user.role === 'owner';
   const items = [];
+  // AC-02 / SHP-14: HeyQuicky paused the AI or broadcasts, or suspended the shop.
+  const hold = ws.adminHold;
+  if (hold) {
+    const until = hold.until ? new Date(hold.until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    items.push({
+      key: 'hold', tone: hold.type === 'suspended' ? 'red' : 'yellow', icon: hold.type === 'suspended' ? 'lock' : 'alert',
+      title: hold.type === 'suspended' ? t('state.suspended.title') : t(`state.paused.title.${hold.what}`),
+      body: [hold.reason, until && t('state.paused.until', { at: until }), t('state.hold.help')].filter(Boolean).join(' '),
+      action: null,
+    });
+  }
   for (const c of ws.channels.filter((x) => x.needsReconnect)) {
     items.push({
       key: `ch${c.id}`, tone: 'red', icon: 'wifiOff',

@@ -99,6 +99,12 @@ export default {
   'state.reconnect.body': "We lost access to {name} (often after a password change or removed permission). New messages aren't coming in.",
   'state.reconnect.cta': 'Reconnect in 1 click',
   'state.credit.title': 'AI credit finished, AI replies are paused',
+  'state.suspended.title': 'Your shop is suspended: the AI and broadcasts are off',
+  'state.paused.title.ai': 'HeyQuicky paused your AI replies',
+  'state.paused.title.broadcasts': 'HeyQuicky paused your broadcasts',
+  'state.paused.title.both': 'HeyQuicky paused your AI replies and broadcasts',
+  'state.paused.until': 'Back on {at}.',
+  'state.hold.help': 'Questions? Contact HeyQuicky support.',
   'state.credit.body': 'Your team can still reply. Top up with bKash and the AI starts again in seconds.',
   'state.comingSoon': 'This screen is being built.',
 
