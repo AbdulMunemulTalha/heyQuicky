@@ -16,8 +16,9 @@ import AiCost from './pages/AiCost.jsx';
 import Health from './pages/Health.jsx';
 import Alerts from './pages/Alerts.jsx';
 import AiQuality from './pages/AiQuality.jsx';
+import Abuse from './pages/Abuse.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse };
 
 export default function App() {
   const path = usePath();

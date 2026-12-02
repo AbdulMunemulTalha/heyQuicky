@@ -38,7 +38,8 @@ export async function userForToken(db, token) {
   // UX-10: a brand the person switched to, if it still belongs to their shop's group.
   if (user.active_workspace_id && user.active_workspace_id !== user.workspace_id
     && await db.workspaces.exists({ _id: user.active_workspace_id, brand_group: user.workspace_id })) workspaceId = user.active_workspace_id;
-  return { id: user._id, workspace_id: workspaceId, team_id: user.workspace_id, name: user.name, email: user.email, role: user.role, is_online: user.is_online };
+  return { id: user._id, workspace_id: workspaceId, team_id: user.workspace_id, name: user.name, email: user.email, role: user.role, is_online: user.is_online,
+    impersonation: session.impersonation ?? null };
 }
 
 export function bearerToken(req) {
@@ -50,6 +51,10 @@ export function requireAuth(db) {
   return async (req, res, next) => {
     const user = await userForToken(db, bearerToken(req));
     if (!user) return res.status(401).json({ error: 'Not signed in' });
+    // AC-01: HeyQuicky staff viewing a shop can't change anything unless a founder allowed changes.
+    if (user.impersonation && !user.impersonation.write && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.originalUrl.split('?')[0].endsWith('/auth/logout')) {
+      return res.status(403).json({ error: 'HeyQuicky staff are viewing this shop read-only' });
+    }
     req.user = user;
     next();
   };

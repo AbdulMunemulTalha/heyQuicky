@@ -52,6 +52,8 @@ export function dashboardRoutes(db, config, ctx) {
       brands: brands.map((b) => ({ id: b._id, name: b.name, current: b._id === workspace._id })),
       can: allowedActions(req.user, workspace),
       badges: await badges(db, req.user, workspace),
+      // AC-01: shown as a banner while HeyQuicky staff view the shop.
+      impersonation: req.user.impersonation ? { staff: req.user.impersonation.staff_name, write: Boolean(req.user.impersonation.write), expiresAt: req.user.impersonation.expires_at } : null,
       support: { email: config.legal?.supportEmail || 'info@heyquicky.com', whatsapp: process.env.SUPPORT_WHATSAPP || '' },
     });
   });

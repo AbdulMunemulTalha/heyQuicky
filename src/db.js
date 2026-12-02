@@ -135,6 +135,8 @@ function defineModels(conn) {
     device: { type: String, default: '' },
     location: { type: String, default: '' },
     last_seen: { type: Date, default: () => new Date() },
+    // AC-01: a HeyQuicky staff member viewing the shop: { staff_id, staff_name, write, reason, expires_at }. Read-only unless write.
+    impersonation: { type: Object, default: null },
     created_at: { type: Date, default: () => new Date() },
   }, opts);
 

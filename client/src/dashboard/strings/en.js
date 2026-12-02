@@ -105,6 +105,10 @@ export default {
   'state.paused.title.both': 'HeyQuicky paused your AI replies and broadcasts',
   'state.paused.until': 'Back on {at}.',
   'state.hold.help': 'Questions? Contact HeyQuicky support.',
+  'state.viewing.title': '{name} from HeyQuicky is viewing this shop (read-only)',
+  'state.viewing.titleWrite': '{name} from HeyQuicky is viewing this shop and can make changes',
+  'state.viewing.body': 'The owner was told. This view ends at {at}.',
+  'state.viewing.exit': 'Exit',
   'state.credit.body': 'Your team can still reply. Top up with bKash and the AI starts again in seconds.',
   'state.comingSoon': 'This screen is being built.',
 

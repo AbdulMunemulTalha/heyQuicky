@@ -192,6 +192,20 @@ export function definePlatformModels(conn) {
     resolved_at: { type: Date, default: null }, resolved_by: { type: String, default: '' },
   }, [{ status: 1, created_at: -1 }, { rule: 1, created_at: -1 }]);
   alert.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
+  // AB-05: a request to delete a shop's account or one customer's data. Staff log and verify it, a founder
+  // approves the run, and the nightly deletion run (2 to 6 AM Dhaka) carries it out.
+  const deletionRequest = ev({
+    kind: { type: String, enum: ['shop', 'customer'], required: true },
+    shop_id: { type: Number, required: true }, shop_name: { type: String, default: '' },
+    contact_id: { type: Number, default: null }, contact_name: { type: String, default: '' },
+    requester: { type: String, default: '' }, source: { type: String, enum: ['email', 'meta', 'in_app', 'other'], default: 'email' },
+    note: { type: String, default: '' },
+    status: { type: String, enum: ['received', 'verified', 'scheduled', 'done', 'rejected'], default: 'received' },
+    due_at: { type: Date, required: true },
+    logged_by: { type: String, default: '' }, verified_by: { type: String, default: '' }, approved_by: { type: String, default: '' },
+    run_after: { type: Date, default: null }, done_at: { type: Date, default: null }, reject_reason: { type: String, default: '' },
+    result: { type: Mixed, default: null }, error: { type: String, default: '' }, timeline: { type: [Mixed], default: [] },
+  }, [{ status: 1, due_at: 1 }, { shop_id: 1 }]);
 
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
@@ -209,6 +223,7 @@ export function definePlatformModels(conn) {
     adminNotes: conn.model('AdminNote', adminNote, 'admin_notes'),
     grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
     alerts: conn.model('Alert', alert, 'alerts'),
+    deletionRequests: conn.model('DeletionRequest', deletionRequest, 'deletion_requests'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

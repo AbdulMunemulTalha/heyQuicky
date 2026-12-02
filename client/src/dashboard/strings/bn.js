@@ -100,6 +100,10 @@ export default {
   'state.paused.title.both': 'HeyQuicky আপনার AI উত্তর ও ব্রডকাস্ট বন্ধ রেখেছে',
   'state.paused.until': '{at} থেকে আবার চালু হবে।',
   'state.hold.help': 'কোনো প্রশ্ন থাকলে HeyQuicky সাপোর্টে যোগাযোগ করুন।',
+  'state.viewing.title': 'HeyQuicky থেকে {name} এই শপটি দেখছেন (শুধু দেখা যাবে)',
+  'state.viewing.titleWrite': 'HeyQuicky থেকে {name} এই শপটি দেখছেন এবং পরিবর্তন করতে পারবেন',
+  'state.viewing.body': 'মালিককে জানানো হয়েছে। {at}-এ এটি শেষ হবে।',
+  'state.viewing.exit': 'বের হন',
   'state.credit.body': 'আপনার টিম এখনও উত্তর দিতে পারবে। বিকাশে টপ আপ করলে কয়েক সেকেন্ডে AI আবার চালু হবে।',
   'state.comingSoon': 'এই স্ক্রিনটি তৈরি হচ্ছে।',
 

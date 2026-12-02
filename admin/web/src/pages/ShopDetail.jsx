@@ -50,7 +50,7 @@ export default function ShopDetail({ id, me }) {
                 <p>{[s.category || 'No category', s.city === 'unknown' ? null : s.city, `${PLAN(s.plan)} plan`, `since ${day(s.createdAt)}`, s.brands > 1 ? `${s.brands} brands` : null, `shop ID ${s.id}`].filter(Boolean).join(' · ')}</p>
               </div>
               <div className="actions">
-                <button type="button" className="hq-btn" disabled title="View as shop arrives later in Phase 1c">View as shop</button>
+                {me.permissions.impersonate === true && <button type="button" className="hq-btn" onClick={() => setDialog('view')}>View as shop</button>}
                 {can(me, 'credit') && <button type="button" className="hq-btn" onClick={() => setDialog('credit')}>Grant credit</button>}
                 {can(me, 'pause') && (paused
                   ? <button type="button" className="hq-btn" onClick={() => setDialog('resume')}>Resume</button>
@@ -68,12 +68,13 @@ export default function ShopDetail({ id, me }) {
               ))}
             </div>
             {tab === 'overview' && <Overview d={d} me={me} onNote={q.reload} />}
-            {tab === 'channels' && <ChannelsTab id={id} />}
+            {tab === 'channels' && <ChannelsTab id={id} me={me} />}
             {tab === 'billing' && <BillingTab id={id} me={me} onGrant={() => setDialog('credit')} />}
             {tab === 'ai' && <AiTab id={id} />}
             {tab === 'team' && <TeamTab id={id} />}
             {tab === 'log' && <LogTab id={id} />}
             {dialog === 'credit' && <CreditDialog shop={s} me={me} onClose={() => setDialog(null)} onDone={done} />}
+            {dialog === 'view' && <ViewAsDialog shop={s} me={me} onClose={() => setDialog(null)} />}
             {dialog === 'pause' && <PauseDialog shop={s} onClose={() => setDialog(null)} onDone={done} />}
             {['resume', 'suspend', 'unsuspend'].includes(dialog) && <StateDialog kind={dialog} shop={s} onClose={() => setDialog(null)} onDone={done} />}
           </>
@@ -190,14 +191,22 @@ function Notes({ shopId, notes, canWrite, onAdded }) {
   );
 }
 
-function ChannelsTab({ id }) {
+function ChannelsTab({ id, me }) {
   const q = useApi(`/shops/${id}/channels`);
+  const act = useAction();
+  // CH-11: ask the owner to reconnect what broke (once a day per shop).
+  const nudge = () => act.run(async () => {
+    await api(`/shops/${id}/notify`, { method: 'POST' });
+    toast('The owner was asked to reconnect');
+  });
   return (
     <Loaded q={q}>
       {(d) => (
         <>
           <section className="hq-card">
-            <div className="hq-card-head"><div className="t"><h2>Pages and numbers</h2><p>Across every brand of this shop</p></div></div>
+            <div className="hq-card-head"><div className="t"><h2>Pages and numbers</h2><p>Across every brand of this shop</p></div>
+              {me?.permissions?.pause === true && d.channels.some((c) => c.broken) && <button type="button" className="hq-btn sm dark" disabled={act.busy} onClick={nudge}>Notify shop to reconnect</button>}</div>
+            {act.error && <div className="hq-card-body"><p className="hq-error" role="alert" style={{ marginBottom: 0 }}>{act.error}</p></div>}
             {d.channels.length === 0 ? <Empty title="Nothing connected">The shop hasn't connected a page or number yet.</Empty> : (
               <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(200px, 2fr) 110px 110px 90px 140px', '--min': '700px' }}>
                 <div className="hq-tr th" role="row"><span>Channel</span><span>Type</span><span>State</span><span>AI</span><span>Connected</span></div>
@@ -479,6 +488,40 @@ function StateDialog({ kind, shop, onClose, onDone }) {
         <div className="row">
           <button type="button" className="hq-btn" onClick={onClose}>Cancel</button>
           <button className={`hq-btn ${c.danger ? 'danger' : 'dark'}`} disabled={act.busy || (c.need && !reason.trim())}>{c.button}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// AC-01: open the shop's dashboard as its owner in a new tab, for 30 minutes. The owner is told.
+function ViewAsDialog({ shop, me, onClose }) {
+  const act = useAction();
+  const [reason, setReason] = useState('');
+  const [write, setWrite] = useState(false);
+  const canWrite = me.permissions.impersonate_write === true;
+  const open = (e) => {
+    e.preventDefault();
+    // Open the tab first so the browser doesn't block it as a popup.
+    const tab = window.open('about:blank', '_blank');
+    act.run(async () => {
+      try {
+        const r = await api(`/shops/${shop.id}/impersonate`, { method: 'POST', body: { reason, write } });
+        if (tab) { tab.opener = null; tab.location.href = r.url; } else window.open(r.url, '_blank', 'noopener');
+        toast(`Viewing ${shop.name} until ${new Date(r.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. The owner was told.`);
+        onClose();
+      } catch (err) { tab?.close(); throw err; }
+    });
+  };
+  return (
+    <Dialog title={`View ${shop.name} as the shop`} intro="Opens their dashboard as the owner in a new tab for 30 minutes. The owner gets a notification, and it's in the admin log." onClose={onClose}>
+      <form onSubmit={open}>
+        {act.error && <p className="hq-error" role="alert">{act.error}</p>}
+        <label className="hq-field"><span>Why do you need to look?</span><input className="hq-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Owner says the AI isn't replying on Instagram" /></label>
+        {canWrite && <label className="hq-check"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} /> Allow changes (founders only). Leave off to look without touching anything.</label>}
+        <div className="row">
+          <button type="button" className="hq-btn" onClick={onClose}>Cancel</button>
+          <button className="hq-btn dark" disabled={act.busy || !reason.trim()}>{write ? 'Open with changes' : 'Open read-only'}</button>
         </div>
       </form>
     </Dialog>

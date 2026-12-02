@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { ConnectContext } from '../components/common.jsx';
+import { api as rootApi, session } from '../api.js';
 import { useDash } from './lib/context.js';
 import { navigate } from './lib/router.jsx';
 import { Icon } from './ui/icons.jsx';
@@ -15,6 +16,21 @@ export function SystemBanners() {
   const ws = me.workspace;
   const owner = me.user.role === 'owner';
   const items = [];
+  // AC-01: HeyQuicky staff are viewing this shop.
+  const imp = me.impersonation;
+  if (imp) {
+    const exit = async () => {
+      await rootApi('/auth/logout', { method: 'POST' }).catch(() => {});
+      session.set(null);
+      window.close();
+      window.location.replace('/app');
+    };
+    const ends = new Date(imp.expiresAt).toLocaleTimeString(undefined, { timeStyle: 'short' });
+    items.push({
+      key: 'imp', tone: 'blue', icon: 'user', title: t(imp.write ? 'state.viewing.titleWrite' : 'state.viewing.title', { name: imp.staff }),
+      body: t('state.viewing.body', { at: ends }), action: <Button size="sm" variant="dark" onClick={exit}>{t('state.viewing.exit')}</Button>,
+    });
+  }
   // AC-02 / SHP-14: HeyQuicky paused the AI or broadcasts, or suspended the shop.
   const hold = ws.adminHold;
   if (hold) {
