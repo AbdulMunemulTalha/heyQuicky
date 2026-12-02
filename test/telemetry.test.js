@@ -113,4 +113,15 @@ test('DATA-04: every credit change has a reason, and the balance equals the sum 
   const sum = rows.filter((r) => r.status === 'done').reduce((a, r) => a + r.amount, 0);
   assert.equal(ws0.credit_balance, sum);
   assert.equal(ws0.credit_balance, 647.5);
+
+  // DATA-05a: the top-up is also a platform payment, pending, then paid.
+  const pay = await db.platformPayments.findOne({ credit_entry_id: pending.id }).lean();
+  assert.deepEqual([pay.status, pay.gateway, pay.purpose, pay.amount_bdt, pay.trx_id, pay.staff_id], ['paid', 'bkash', 'topup', 500, 'TRX1', 3]);
+  assert.equal(rows[3].reference_type, 'platform_payment');
+  const { rejectTopup } = await import('../src/dashboard/credit.js');
+  const bad = await requestTopup(db, ws, { amount: 200, method: 'nagad', trxId: 'NOPE' });
+  await rejectTopup(db, bad.id, { staffId: 3, reason: 'TrxID not found' });
+  const rejected = await db.platformPayments.findOne({ credit_entry_id: bad.id }).lean();
+  assert.deepEqual([rejected.status, rejected.failure_reason], ['rejected', 'TrxID not found']);
+  assert.equal((await db.workspaces.findById(ws).lean()).credit_balance, 647.5, 'a rejected top-up adds nothing');
 });

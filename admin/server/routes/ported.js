@@ -36,7 +36,7 @@ export function portedRoutes(db, { notify = null } = {}) {
   });
 
   router.post('/billing/topups/:id/reject', need('refund'), async (req, res) => {
-    const entry = await rejectTopup(db, Number(req.params.id), { staffId: req.staff.id });
+    const entry = await rejectTopup(db, Number(req.params.id), { staffId: req.staff.id, reason: req.body?.reason ?? 'Payment not found' });
     if (!entry) return res.status(404).json({ error: 'No pending top-up with that id' });
     const shop = (await shopNames(db, [entry.workspace_id])).get(entry.workspace_id) ?? '';
     await notify?.({ workspaceId: entry.workspace_id, event: 'credit', title: 'Top-up not approved', body: `We couldn't find the ${entry.method} payment with TrxID ${entry.ref}. Check it and send it again.`, link: '/settings', ref: `topup:${entry._id}` });
@@ -60,7 +60,12 @@ export function portedRoutes(db, { notify = null } = {}) {
     const id = Number(req.params.id);
     const before = await db.workspaces.findById(id, { name: 1, plan: 1, plan_renews_at: 1, 'settings.plan_period': 1 }).lean();
     if (!before) return res.status(404).json({ error: 'No such workspace' });
-    await db.workspaces.updateOne({ _id: id }, { $set: { plan, plan_renews_at: renews, 'settings.plan_period': period }, $unset: { 'settings.plan_request': '' } });
+    // DATA-05b: the plan and its history row change together.
+    await db.transaction(async () => {
+      await db.workspaces.updateOne({ _id: id }, { $set: { plan, plan_renews_at: renews, 'settings.plan_period': period }, $unset: { 'settings.plan_request': '' } });
+      await db.insert(db.subscriptions, { shop_id: id, old_plan: before.plan ?? 'starter', new_plan: plan, old_period: before.settings?.plan_period ?? null, new_period: period,
+        reason: String(req.body?.reason ?? '').slice(0, 300), staff_id: req.staff.id, renews_at: renews });
+    });
     await notify?.({ workspaceId: id, event: 'credit', title: `You're on ${planLabel(plan)} now`, body: `Billed ${period}. Renews ${renews.toISOString().slice(0, 10)}.`, link: '/settings/plan', ref: `plan:${id}:${plan}:${renews.getTime()}` });
     await record(db, req, { action: 'plan_changed', shopId: id, shopName: before.name, targetType: 'workspace', targetId: id,
       summary: `${planLabel(before.plan ?? 'starter')} → ${planLabel(plan)} · ${period}`, before: { plan: before.plan ?? 'starter', period: before.settings?.plan_period ?? null, renewsAt: before.plan_renews_at ?? null },

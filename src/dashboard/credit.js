@@ -41,11 +41,19 @@ export async function averageReplyCost(db, workspaceId) {
 export const TOPUP_MIN = 100;
 export const TOPUP_MAX = 100_000;
 
+// DATA-05a: each top-up is also a platform payment (HeyQuicky's own money), pending until checked.
 export async function requestTopup(db, brandId, { amount, method, trxId }) {
   const workspaceId = await teamId(db, brandId);
   const ws = await db.workspaces.findById(workspaceId, { credit_balance: 1 }).lean();
-  return db.insert(db.credit, { workspace_id: workspaceId, type: 'top_up', amount, balance_after: ws?.credit_balance ?? 0, method, ref: trxId, status: 'pending' });
+  return db.transaction(async () => {
+    const entry = await db.insert(db.credit, { workspace_id: workspaceId, type: 'top_up', amount, balance_after: ws?.credit_balance ?? 0, method, ref: trxId, status: 'pending' });
+    const payment = await db.insert(db.platformPayments, { shop_id: workspaceId, gateway: method || 'manual', purpose: 'topup', amount_bdt: amount, trx_id: trxId, credit_entry_id: entry.id });
+    await db.credit.updateOne({ _id: entry.id }, { $set: { reference_type: 'platform_payment', reference_id: payment.id } });
+    return entry;
+  });
 }
+
+const paymentFor = (db, entryId, set) => db.platformPayments.updateOne({ credit_entry_id: entryId }, { $set: { ...set, updated_at: new Date() } });
 
 export async function approveTopup(db, entryId, { staffId = null } = {}) {
   return db.transaction(async () => {
@@ -53,10 +61,15 @@ export async function approveTopup(db, entryId, { staffId = null } = {}) {
     if (!entry) return null;
     const ws = await db.workspaces.findOneAndUpdate({ _id: entry.workspace_id }, { $inc: { credit_balance: entry.amount } }, { new: true, lean: true });
     await db.credit.updateOne({ _id: entry._id }, { $set: { status: 'done', balance_after: ws.credit_balance, staff_id: staffId } });
+    await paymentFor(db, entry._id, { status: 'paid', staff_id: staffId });
     return { ...entry, status: 'done', balance_after: ws.credit_balance, staff_id: staffId };
   });
 }
 
-export async function rejectTopup(db, entryId, { staffId = null } = {}) {
-  return db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'rejected', staff_id: staffId } }, { new: true, lean: true });
+export async function rejectTopup(db, entryId, { staffId = null, reason = 'Payment not found' } = {}) {
+  return db.transaction(async () => {
+    const entry = await db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'rejected', staff_id: staffId } }, { new: true, lean: true });
+    if (entry) await paymentFor(db, entry._id, { status: 'rejected', failure_reason: reason, staff_id: staffId });
+    return entry;
+  });
 }

@@ -74,6 +74,8 @@ test('plan screen: owners see plan, usage and top-up; upgrade asks the team once
     assert.equal(set.status, 200);
     const logged = await s.db.adminActions.findOne({ action: 'plan_changed' }).lean();
     assert.deepEqual([logged.before.plan, logged.after.plan, logged.after.period], ['starter', 'growth', 'yearly']);
+    const sub = await s.db.subscriptions.findOne({ shop_id: s.ws }).lean();
+    assert.deepEqual([sub.old_plan, sub.new_plan, sub.new_period, typeof sub.staff_id], ['starter', 'growth', 'yearly', 'number'], 'DATA-05b: every plan change has a history row');
     d = await s.call('/settings/plan', { token: s.owner });
     assert.deepEqual([d.body.current, d.body.period, d.body.request, d.body.usage.included], ['growth', 'yearly', null, 4000]);
     assert.ok(new Date(d.body.renewsAt) > new Date(Date.now() + 300 * 86_400_000), 'yearly renews in a year');
