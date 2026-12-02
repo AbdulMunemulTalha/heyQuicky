@@ -1,4 +1,5 @@
 import { teamId } from './brands.js';
+import { lead } from '../leads.js';
 // AI credit ledger. Every change goes through here so workspace.credit_balance and the ledger agree.
 
 // The balance change and its ledger row happen together (DATA-04: the balance always equals the sum of rows).
@@ -56,7 +57,7 @@ export async function requestTopup(db, brandId, { amount, method, trxId }) {
 const paymentFor = (db, entryId, set) => db.platformPayments.updateOne({ credit_entry_id: entryId }, { $set: { ...set, updated_at: new Date() } });
 
 export async function approveTopup(db, entryId, { staffId = null } = {}) {
-  return db.transaction(async () => {
+  const done = await db.transaction(async () => {
     const entry = await db.credit.findOneAndUpdate({ _id: entryId, type: 'top_up', status: 'pending' }, { $set: { status: 'approving' } }, { new: true, lean: true });
     if (!entry) return null;
     const ws = await db.workspaces.findOneAndUpdate({ _id: entry.workspace_id }, { $inc: { credit_balance: entry.amount } }, { new: true, lean: true });
@@ -64,6 +65,8 @@ export async function approveTopup(db, entryId, { staffId = null } = {}) {
     await paymentFor(db, entry._id, { status: 'paid', staff_id: staffId });
     return { ...entry, status: 'done', balance_after: ws.credit_balance, staff_id: staffId };
   });
+  if (done) lead.paymentSucceeded(db, done.workspace_id, { purpose: 'topup', amount_bdt: done.amount, gateway: done.method });
+  return done;
 }
 
 export async function rejectTopup(db, entryId, { staffId = null, reason = 'Payment not found' } = {}) {

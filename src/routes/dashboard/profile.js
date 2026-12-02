@@ -5,6 +5,7 @@ import { bearerToken, hashPassword, verifyPassword } from '../../auth.js';
 import { isDuplicateKey, normalizeEmail } from '../../db.js';
 import { bdPhone } from '../../dashboard/util.js';
 import { prefsFor } from '../../dashboard/notify.js';
+import { lead } from '../../leads.js';
 
 // A session's public id: never the token itself, so the list can't leak a way in.
 const sid = (token) => createHash('sha256').update(String(token)).digest('hex').slice(0, 16);
@@ -62,6 +63,7 @@ export function profileRoutes(db, _config, { auth }) {
       if (isDuplicateKey(err)) throw new InboxError(409, 'Another account already uses this email');
       throw err;
     }
+    lead.syncContact(db, user._id, { name: set.name, phone: set.phone, email: set.email }, { source: 'profile' });
     res.json({ ok: true });
   });
 

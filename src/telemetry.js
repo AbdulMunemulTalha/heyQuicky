@@ -1,4 +1,5 @@
 import { teamId } from './dashboard/brands.js';
+import { lead } from './leads.js';
 
 // Data the admin console reads (DATA-01 to DATA-08). Every hook here is one call from code that
 // already does the thing. A hook never blocks or breaks the seller action: writes are fire-and-forget
@@ -38,6 +39,8 @@ export function connectionEvent(db, { workspaceId, channelId = null, platform, e
     token_type: tokenType ?? (platform === 'whatsapp' ? 'system_user' : KIND_OF[platform] ? 'user' : null),
   }).then((row) => {
     if (event === 'connected' && workspaceId) onboardingEvent(db, { workspaceId, step: 'page_connected' });
+    if (event === 'connected' && workspaceId) lead.advance(db, { workspaceId }, 'page_connected', { channel: platform, page_id: externalId });
+    if (event === 'connect_failed' && workspaceId) lead.activity(db, { workspaceId }, 'connect_failed', { channel: platform, error_code: errorCode });
     return row;
   }), 'connection event');
 }

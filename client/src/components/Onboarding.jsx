@@ -93,45 +93,95 @@ const SURVEY = [
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_SURVEY = { messages_per_day: '50_200', team_size: 'just_me', ad_spend: 'none' };
 
-// One id per visitor, so every save while typing updates the same lead.
+// One id per visitor (the lead key), so every save updates the same lead. Falls back to memory
+// when storage is blocked.
+let memoryLeadId = null;
 function leadId() {
-  let id = localStorage.getItem('quicky:lead-id');
-  if (!id) {
-    id = (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
-    localStorage.setItem('quicky:lead-id', id);
+  const make = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+  try {
+    let id = localStorage.getItem('quicky:lead-id');
+    if (!id) { id = make(); localStorage.setItem('quicky:lead-id', id); }
+    return id;
+  } catch {
+    memoryLeadId ??= make();
+    return memoryLeadId;
   }
-  return id;
 }
 
-// Saves the sign-up details as they're typed (never the password), so the team can follow up
-// with people who don't finish. Waits for a pause in typing, and sends anything pending when the page closes.
-function useLeadAutosave() {
-  const timer = useRef(null);
-  const pending = useRef(null);
-  const send = useCallback((body, { beacon = false } = {}) => {
-    if (beacon && navigator.sendBeacon) {
-      navigator.sendBeacon('/api/leads', new Blob([JSON.stringify(body)], { type: 'application/json' }));
-      return;
+// Read when the app loads: the sign-up screen clears the query string before step 1 shows.
+const ENTRY_QUERY = typeof window === 'undefined' ? '' : window.location.search;
+
+// Where the visitor came from: UTM tags, Facebook click ids, referrer, landing language, device.
+function leadAttribution() {
+  try {
+    const q = new URLSearchParams(ENTRY_QUERY || window.location.search);
+    const out = {};
+    for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid']) if (q.get(k)) out[k] = q.get(k);
+    for (const [cookie, k] of [['_fbc', 'fbc'], ['_fbp', 'fbp']]) {
+      const m = document.cookie.match(new RegExp(`(?:^|; )${cookie}=([^;]*)`));
+      if (m) out[k] = decodeURIComponent(m[1]);
     }
-    api('/leads', { method: 'POST', body }).catch(() => {}); // best effort: never bother the visitor
+    if (document.referrer) out.referrer = document.referrer.slice(0, 300);
+    out.lang = /\/bn(\/|$|\?)/.test(document.referrer) || localStorage.getItem('quicky:lang') === 'bn' ? 'bn' : 'en';
+    out.device = window.matchMedia('(max-width: 640px)').matches ? 'mobile' : window.matchMedia('(max-width: 1024px)').matches ? 'tablet' : 'desktop';
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+const LEAD_FIELD = { name: 'name', businessName: 'shop_name', email: 'email', phone: 'phone' };
+const BN_DIGIT = /[০-৯]/g;
+function leadValue(field, raw) {
+  const v = String(raw ?? '').trim();
+  if (field === 'phone') {
+    let d = v.replace(BN_DIGIT, (c) => String(c.charCodeAt(0) - 0x09E6)).replace(/[\s\-().]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    if (d.startsWith('880')) d = d.slice(2);
+    return /^01[3-9]\d{8}$/.test(d) ? d : '';
+  }
+  if (field === 'email') return EMAIL_OK.test(v) ? v.toLowerCase() : '';
+  return v;
+}
+
+// LD-01: saves each sign-up field when the visitor leaves it (never the password), so the team can
+// help people who don't finish. Fire-and-forget: a failed save never shows or slows anything.
+function useLeadCapture() {
+  const state = useRef({ sent: {}, seq: {}, timers: {}, pending: {}, attribution: null });
+  const post = useCallback((body, beacon = false) => {
+    const json = JSON.stringify(body);
+    try {
+      if (beacon && navigator.sendBeacon?.('/api/leads/capture', new Blob([json], { type: 'application/json' }))) return;
+      fetch('/api/leads/capture', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: json }).catch(() => {});
+    } catch { /* never bother the visitor */ }
   }, []);
   useEffect(() => {
-    const flush = () => { if (pending.current) { send(pending.current, { beacon: true }); pending.current = null; } };
+    const s = state.current;
+    s.attribution = leadAttribution();
+    leadId();
+    const flush = () => {
+      for (const [field, body] of Object.entries(s.pending)) { clearTimeout(s.timers[field]); post(body, true); }
+      s.pending = {};
+    };
     window.addEventListener('pagehide', flush);
-    return () => { window.removeEventListener('pagehide', flush); clearTimeout(timer.current); };
-  }, [send]);
-  return useCallback((values) => {
-    const phoneDigits = String(values.phone ?? '').replace(/\D/g, '');
-    if (!EMAIL_OK.test(String(values.email ?? '').trim()) && phoneDigits.length < 11) return;
-    const { password, ...rest } = values; // eslint-disable-line no-unused-vars
-    pending.current = { id: leadId(), ...rest };
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => { send(pending.current); pending.current = null; }, 800);
-  }, [send]);
+    return () => { window.removeEventListener('pagehide', flush); Object.values(s.timers).forEach(clearTimeout); };
+  }, [post]);
+  return useCallback((name, raw) => {
+    const field = LEAD_FIELD[name];
+    if (!field) return;
+    const s = state.current;
+    const value = leadValue(field, raw);
+    if (!value || s.sent[field] === value) return;
+    s.sent[field] = value;
+    s.seq[field] = (s.seq[field] ?? 0) + 1;
+    s.pending[field] = { lead_key: leadId(), field, value, seq: s.seq[field], ts: Date.now(), attribution: s.attribution };
+    clearTimeout(s.timers[field]);
+    s.timers[field] = setTimeout(() => { const body = s.pending[field]; delete s.pending[field]; if (body) post(body); }, 600);
+  }, [post]);
 }
 
 // Step 1. Signed out it creates the account; signed in it edits the details given at sign-up.
-function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
+function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues, onField }) {
   const t = useObT();
   const [survey, setSurvey] = useState({ ...DEFAULT_SURVEY, ...(initial?.survey ?? {}) });
   const [error, setError] = useState('');
@@ -158,7 +208,7 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
 
   return (
     <div className="onb-split">
-      <form ref={formRef} className="onb-card" onSubmit={submit} onInput={() => onValues?.(values())}>
+      <form ref={formRef} className="onb-card" onSubmit={submit} onInput={() => onValues?.(values())} onBlur={(e) => onField?.(e.target.name, e.target.value)}>
         <div className="grid2">
           <label className="field">{t('ob.name')}<input name="name" required autoComplete="name" maxLength={80} defaultValue={initial?.name} /></label>
           <label className="field">{t('ob.business')}<input name="businessName" required autoComplete="organization" maxLength={100} defaultValue={initial?.businessName} /></label>
@@ -176,7 +226,7 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
           </div>
         ))}
         {!signedIn && (
-          <p className="muted small">{t('ob.leadNote')} {t('ob.agree')} <a href="/terms" target="_blank" rel="noreferrer">{t('ob.terms')}</a> {t('ob.and')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.privacy')}</a>{t('ob.agreeEnd')}</p>
+          <p className="muted small">{t('ob.leadNote')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.optOut')}</a>{t('ob.leadNoteEnd')} {t('ob.agree')} <a href="/terms" target="_blank" rel="noreferrer">{t('ob.terms')}</a> {t('ob.and')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.privacy')}</a>{t('ob.agreeEnd')}</p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="onb-actions">
@@ -201,11 +251,11 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues }) {
 
 export function SignupStep({ onSubmit, onLogin, support }) {
   const t = useObT();
-  const autosave = useLeadAutosave();
+  const captureField = useLeadCapture();
   return (
     <OnboardingShell current="account" support={support}>
       <StepHead title={t('ob.signupTitle')}>{t('ob.signupSub')}</StepHead>
-      <AccountForm onLogin={onLogin} onValues={autosave}
+      <AccountForm onLogin={onLogin} onField={captureField}
         onSubmit={(v) => onSubmit({ ...v, leadId: leadId() }).then(() => localStorage.removeItem('quicky:lead-id'))} />
     </OnboardingShell>
   );

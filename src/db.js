@@ -1,6 +1,9 @@
 import mongoose from 'mongoose';
 import { defineDashboardModels } from './dashboard/models.js';
 import { definePlatformModels, ensurePlatformViews } from './platformModels.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const inTransaction = new AsyncLocalStorage();
 
 // Every query inside db.transaction() joins its session without passing it around.
 mongoose.set('transactionAsyncLocalStorage', true);
@@ -388,9 +391,33 @@ function defineModels(conn) {
     // Set when the same visitor finishes signing up.
     workspace_id: { type: Number, default: null },
     converted_at: { type: Date, default: null },
+    // DATA-10 / LD-01/02 (src/leads.js): every browser key merged into this lead, stage and consent.
+    lead_keys: { type: [String], default: [], index: true },
+    stage: { type: String, default: 'captured' },
+    stage_changed_at: { type: Date, default: null },
+    last_onboarding_step: { type: Number, default: null },
+    last_activity_at: { type: Date, default: null },
+    user_id: { type: Number, default: null, index: true },
+    shop_id: { type: Number, default: null },
+    first_attribution: { type: Object, default: null },
+    last_attribution: { type: Object, default: null },
+    marketing_consent: { type: Boolean, default: true },
+    consent_text_version: { type: String, default: null },
+    consent_at: { type: Date, default: null },
+    do_not_contact: { type: Boolean, default: false },
+    opted_out_at: { type: Date, default: null },
+    owner_staff_id: { type: Number, default: null },
+    tags: { type: [String], default: [] },
+    lost_reason: { type: String, default: null },
+    paid_months: { type: [String], default: [] },
+    field_seq: { type: Object, default: {} },
     created_at: createdAt,
     updated_at: { type: Date, default: () => new Date() },
   }, opts);
+  lead.index({ stage: 1, stage_changed_at: -1 });
+  lead.index({ phone: 1 });
+  lead.index({ last_activity_at: -1 });
+  lead.index({ shop_id: 1 });
 
   const savedReply = new Schema({
     _id: numericId,
@@ -468,9 +495,10 @@ export async function openDb(uri, { dbName } = {}) {
     conn,
     nextId,
     canTransact,
+    // A transaction inside a transaction joins the outer one.
     async transaction(fn) {
-      if (!canTransact) return fn();
-      return conn.transaction(() => fn());
+      if (!canTransact || inTransaction.getStore()) return fn();
+      return inTransaction.run(true, () => conn.transaction(() => fn()));
     },
     // Inserts a document with the next numeric ID and returns it as a plain row.
     async insert(model, fields) {

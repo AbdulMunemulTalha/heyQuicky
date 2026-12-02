@@ -30,6 +30,7 @@ import { onlineFor, openCheckout, payUrl, payLinkMessage } from '../dashboard/ga
 import { aiModeOf, practiceOn } from '../dashboard/aiMode.js';
 import { fire, languageOf, messageTypeOf, handoffEvent } from '../telemetry.js';
 import { teamId } from '../dashboard/brands.js';
+import { lead } from '../leads.js';
 
 // After a person replies (or the AI hands off), the AI stays out of that
 // conversation in auto mode for this long, then may answer again.
@@ -400,6 +401,7 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     if (answer.order) {
       try {
         placed = await placeAiOrder(db, { conversation: ctx.conversation, input: answer.order, notify, publicUrl: config.publicUrl || '' });
+        lead.advance(db, { workspaceId: ctx.conversation.workspace_id }, 'first_ai_order', { order_id: placed?._id ?? placed?.id ?? null });
       } catch (err) {
         await setHandoff(conversationId, `The AI couldn't place the order: ${err.message}. Please finish it.`);
         await saveDraft(conversationId, answer, messageId);
