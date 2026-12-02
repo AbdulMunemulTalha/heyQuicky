@@ -10,8 +10,9 @@ import Audit from './pages/Audit.jsx';
 import Billing from './pages/Billing.jsx';
 import Flags from './pages/Flags.jsx';
 import Leads from './pages/Leads.jsx';
+import Shops from './pages/Shops.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops };
 
 export default function App() {
   const path = usePath();
@@ -53,7 +54,7 @@ export default function App() {
     const logout = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setMe(null); go('/login', { replace: true }); };
     page = (
       <Shell me={me} path={path} counts={counts} onLogout={logout}>
-        {Page ? <Page me={me} /> : <div className="hq-state"><h3>Not built yet</h3><p>This screen arrives in a later phase.</p></div>}
+        {Page ? <Page key={Page === Shops ? path : undefined} me={me} /> : <div className="hq-state"><h3>Not built yet</h3><p>This screen arrives in a later phase.</p></div>}
       </Shell>
     );
   }

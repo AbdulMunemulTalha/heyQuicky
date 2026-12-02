@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { taka, when } from '../format.js';
+import { Link } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 
 const TABS = [
@@ -9,7 +10,7 @@ const TABS = [
   ['plans', 'Plan requests', true],
   ['ledger', 'Credit ledger', false],
   ['liability', 'Credit liability', false],
-  ['refunds', 'Refunds & grants', false],
+  ['refunds', 'Refunds & grants', true],
   ['invoices', 'Invoices', false],
   ['caps', 'Spend caps hit', false],
 ];
@@ -32,7 +33,9 @@ export default function Billing({ me }) {
           <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={!on} title={on ? undefined : 'Coming in a later phase'} onClick={() => setTab(key)}>{text}</button>
         ))}
       </div>
-      {tab === 'failed' ? <Topups canAct={me.permissions.refund === true} /> : <PlanRequests canAct={me.permissions.plan === true} />}
+      {tab === 'failed' && <Topups canAct={me.permissions.refund === true} />}
+      {tab === 'plans' && <PlanRequests canAct={me.permissions.plan === true} />}
+      {tab === 'refunds' && <Grants me={me} />}
     </>
   );
 }
@@ -179,5 +182,54 @@ function PlanDialog({ req, onClose, onDone }) {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+// BC-06: credit grants over the ৳1,000 limit wait here for a second staff member.
+function Grants({ me }) {
+  const q = useApi('/billing/grants');
+  const act = useAction();
+  const canAct = me.permissions.credit === true || me.permissions.credit === 'limit';
+  const decide = (g, decision) => act.run(async () => {
+    await api(`/billing/grants/${g.id}/${decision}`, { method: 'POST', body: {} });
+    toast(decision === 'approve' ? `${taka(g.amount)} added to ${g.shop}` : 'Grant not approved');
+    q.reload();
+    changed();
+  });
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t">
+        <h2>Credit grants waiting for approval</h2>
+        <p>Grants over ৳1,000 by Billing or Support need a second staff member. You can't approve your own.</p>
+      </div></div>
+      {act.error && <div className="hq-error" role="alert" style={{ margin: '0 20px 14px' }}>{act.error}</div>}
+      <Loaded q={q}>
+        {(data) => (data.grants.length === 0 ? <Empty title="Nothing waiting">Large grants show up here until someone approves them.</Empty> : (
+          <div className="hq-scroll">
+            <div className="hq-table" style={{ '--cols': 'minmax(160px, 1.5fr) 100px minmax(160px, 1.5fr) 130px 130px 200px', '--min': '960px' }}>
+              <div className="hq-tr th" role="row"><span>Shop</span><span>Amount</span><span>Reason</span><span>Asked by</span><span>When</span><span /></div>
+              {data.grants.map((g) => (
+                <div className="hq-tr" role="row" key={g.id}>
+                  <span><Link to={`/shops/${g.shopId}`}><strong>{g.shop || `Shop ${g.shopId}`}</strong></Link><span className="sub">Balance {taka(g.balance)}</span></span>
+                  <span className="num">{taka(g.amount)}</span>
+                  <span>{g.reason}{g.note && <span className="sub">{g.note}</span>}</span>
+                  <span>{g.requestedBy}</span>
+                  <span className="muted">{when(g.at)}</span>
+                  <span className="cell-actions">
+                    {!canAct ? <span className="muted" style={{ fontSize: 12 }}>Billing, Support or Founder</span>
+                      : g.requestedById === me.id ? <span className="muted" style={{ fontSize: 12 }}>Needs someone else</span> : (
+                        <>
+                          <button type="button" className="hq-btn sm dark" disabled={act.busy} onClick={() => decide(g, 'approve')}>Approve</button>
+                          <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => decide(g, 'reject')}>Reject</button>
+                        </>
+                      )}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Loaded>
+    </section>
   );
 }
