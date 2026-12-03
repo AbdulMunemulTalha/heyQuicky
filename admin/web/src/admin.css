@@ -473,3 +473,29 @@ a.hq-list-row:hover { background: #FAFAF8; }
 .hq-bar-row b { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
 .hq-bar-row .num { text-align: right; color: var(--muted); }
 @media (max-width: 960px) { .hq-setup { grid-template-columns: 1fr; } }
+
+/* AI quality (AIQ-02, 04, 12) */
+.hq-dialog.wide { width: min(880px, 100%); }
+.hq-meter-btn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; padding: 6px 0; border: 0; background: none; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
+.hq-meter-btn:hover span { text-decoration: underline; }
+.hq-meter-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.hq-meters .hq-meter-btn i { grid-column: 1 / -1; }
+.hq-feed { list-style: none; margin: 0; padding: 0 20px 12px; max-height: 420px; overflow-y: auto; }
+.hq-feed li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.hq-feed li:last-child { border-bottom: 0; }
+.hq-feed li.bad { background: #FDECEA; margin: 0 -20px; padding: 9px 20px; }
+.hq-feed .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq-chat { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; padding: 4px 2px; }
+.hq-chat .msg { display: flex; flex-direction: column; max-width: 78%; }
+.hq-chat .msg.in { align-self: flex-start; }
+.hq-chat .msg.out { align-self: flex-end; align-items: flex-end; }
+.hq-chat .bubble { padding: 8px 12px; border-radius: 12px; background: #F1F1EE; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; }
+.hq-chat .msg.out .bubble { background: #E8ECFF; }
+.hq-chat .msg.team .bubble { background: #E6F4EA; }
+.hq-chat .bubble .meta { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.hq-trace { margin-top: 4px; font-size: 12.5px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; max-width: 100%; text-align: left; }
+.hq-trace summary { cursor: pointer; color: var(--muted); }
+.hq-trace ol, .hq-trace ul { margin: 4px 0 6px 18px; padding: 0; }
+.hq-trace b { display: block; margin-top: 6px; font-size: 12px; }
+.hq-trace p { margin: 6px 0 0; font-size: 11.5px; }
+@media (max-width: 600px) { .hq-chat .msg { max-width: 92%; } .hq-feed li { grid-template-columns: 1fr; gap: 4px; } }

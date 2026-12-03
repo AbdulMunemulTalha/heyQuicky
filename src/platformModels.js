@@ -235,6 +235,19 @@ export function definePlatformModels(conn) {
   }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
   capEvent.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
 
+  // Platform-wide settings set in the admin console, one document per key (AIQ-11 ai_fallback, ST-01 to ST-03 later).
+  const platformSetting = new Schema({
+    _id: { type: String, required: true }, value: { type: Mixed, default: null },
+    updated_by: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
+  }, opts);
+
+  // AB-07: every time staff open a customer conversation (AIQ-12 review and later the Support screen).
+  const chatAccess = ev({
+    staff_id: { type: Number, required: true }, staff_name: { type: String, default: '' }, shop_id: { type: Number, required: true },
+    conversation_id: { type: Number, required: true }, reason: { type: String, required: true }, note: { type: String, default: '' },
+    source: { type: String, default: 'ai_review' },
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }, { conversation_id: 1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -255,6 +268,8 @@ export function definePlatformModels(conn) {
     savedViews: conn.model('SavedView', savedView, 'saved_views'),
     invoices: conn.model('Invoice', invoice, 'invoices'),
     capEvents: conn.model('CapEvent', capEvent, 'cap_events'),
+    platformSettings: conn.model('PlatformSetting', platformSetting, 'platform_settings'),
+    chatAccess: conn.model('ChatAccess', chatAccess, 'chat_access'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

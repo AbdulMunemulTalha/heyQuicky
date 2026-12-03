@@ -11,6 +11,7 @@ import { createOrders } from './orders.js';
 import { createImporter } from './importer.js';
 import { createAiProvider } from './ai/provider.js';
 import { createAgent } from './ai/agent.js';
+import { withFallback } from './ai/fallback.js';
 import { createTranscriber } from './ai/transcribe.js';
 import { onStatusChange, onCourierStatus, onAiOrder, autoBook } from './dashboard/orderOps.js';
 import { createCapi } from './dashboard/capi.js';
@@ -56,7 +57,11 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   const inbox = createInbox(db, config, { emit, fetchImpl });
   const orders = createOrders(db, inbox, { emit, notify });
   const importer = createImporter(db, config, inbox, { fetchImpl, emit });
-  const provider = aiProvider === undefined ? createAiProvider(config.ai) : aiProvider;
+  // AIQ-11: with no provider passed in, replies go through the fallback switch (main model, or the backup when it's on).
+  const backupModel = config.ai.fallbackModel && config.ai.fallbackModel !== 'off' && config.ai.fallbackModel !== config.ai.model ? config.ai.fallbackModel : null;
+  const provider = aiProvider === undefined
+    ? withFallback(db, createAiProvider(config.ai), backupModel ? createAiProvider({ ...config.ai, model: backupModel }) : null)
+    : aiProvider;
   const agent = createAgent(db, inbox, provider, { replyDelayMs: config.ai.replyDelayMs, notify, config, emit, fetchImpl,
     transcriber: createTranscriber({ apiKey: config.ai.openaiKey, model: config.ai.transcribeModel }) });
   // INT-04: every customer message also goes to the shop's webhooks.
@@ -95,7 +100,7 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
 
   app.disable('x-powered-by');
   // The admin console answers only on ADMIN_HOST; this must come before every other route.
-  const admin = mountAdmin(app, { db, notify, adapters, env, config, ...(fetchImpl ? { fetchImpl } : {}) });
+  const admin = mountAdmin(app, { db, notify, adapters, env, config, agent, ...(fetchImpl ? { fetchImpl } : {}) });
   // Keep the raw body so webhook signatures can be checked against the exact bytes.
   app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
   app.get('/healthz', (_req, res) => res.json({ ok: true }));

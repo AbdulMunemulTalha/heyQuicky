@@ -59,7 +59,7 @@ export function Pill({ tone, children }) {
   return <span className={`hq-pill ${tone ?? ''}`}>{children}</span>;
 }
 
-export function Dialog({ title, intro, onClose, children }) {
+export function Dialog({ title, intro, onClose, children, wide = false }) {
   useEffect(() => {
     const on = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', on);
@@ -67,7 +67,7 @@ export function Dialog({ title, intro, onClose, children }) {
   }, [onClose]);
   return (
     <div className="hq-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="hq-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={`hq-dialog${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {intro && <p>{intro}</p>}
         {children}

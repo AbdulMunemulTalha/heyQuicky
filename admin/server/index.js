@@ -12,6 +12,7 @@ import { billingRoutes } from './routes/billing.js';
 import { billingExtraRoutes, closeCapEvents } from './routes/billingExtras.js';
 import { issueInvoices } from '../../src/dashboard/invoices.js';
 import { aiCostRoutes } from './routes/aiCost.js';
+import { aiQualityRoutes, autoFallback } from './routes/aiQuality.js';
 import { homeData } from './home.js';
 import { alertRoutes } from './routes/alerts.js';
 import { healthRoutes } from './routes/health.js';
@@ -35,7 +36,7 @@ export const hostOf = (req) => String(req.headers.host ?? '').toLowerCase().repl
 // On that host only the admin front end, /admin-api and /healthz are served; on every other host
 // /admin-api is a plain 404 and the admin front end is never served.
 // Must be installed before every other route.
-export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, config = null, fetchImpl = globalThis.fetch, log = console.log } = {}) {
+export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, config = null, agent = null, fetchImpl = globalThis.fetch, log = console.log } = {}) {
   const cfg = loadAdminConfig(env);
   for (const p of cfg.problems) console.error(`Admin console is off: ${p}`);
   const distDir = cfg.distDir ?? DIST;
@@ -63,6 +64,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(billingRoutes(db));
   api.use(billingExtraRoutes(db, { adapters, config: config ?? {} }));
   api.use(aiCostRoutes(db, { config: config ?? {} }));
+  api.use(aiQualityRoutes(db, { config: config ?? {}, agent }));
   api.use(alertRoutes(db, { notify }));
   api.use(healthRoutes(db, { notify, graphVersion: env.META_GRAPH_VERSION || 'v23.0' }));
   api.use(leadRoutes(db));
@@ -105,7 +107,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   });
 
   // Every minute: P0 alerts (AL-01 to AL-12), abandoned payments on leads (LD-07), spend cap events
-  // that ended (BC-09), invoices for new payments (BC-08) and, between 2 and 6 AM
+  // that ended (BC-09), the automatic AI fallback switch (AIQ-11), invoices for new payments (BC-08) and, between 2 and 6 AM
   // Dhaka, approved data deletions (AB-05). Off in tests and when ADMIN_JOBS_ENABLED=0.
   if (cfg.enabled && !env.NODE_TEST_CONTEXT && env.ADMIN_JOBS_ENABLED !== '0') {
     const team = teamChannel(env);
@@ -117,6 +119,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         await runAlerts(db, { team, host: cfg.host, notify });
         await markAbandonedPayments(db);
         await closeCapEvents(db);
+        await autoFallback(db);
         if (config) await issueInvoices(db, { email: adapters?.email ?? null, config });
         if (config) await runDeletions(db, { config });
       } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }

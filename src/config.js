@@ -56,6 +56,8 @@ export function loadConfig(env = process.env) {
       // Voice notes to text (AI-04). Without OPENAI_API_KEY, voice notes go to the team.
       openaiKey: cleanSecret(env.OPENAI_API_KEY),
       transcribeModel: env.TRANSCRIBE_MODEL || 'gpt-transcribe',
+      // AIQ-11: the backup model staff (or the automatic switch) can send all replies to during an outage. 'off' disables it.
+      fallbackModel: (env.AI_FALLBACK_MODEL || 'claude-sonnet-5-5').trim(),
     },
     meta: {
       appId: env.META_APP_ID || '',
