@@ -7,7 +7,7 @@ const exact = (n, d = 2) => (n == null ? '-' : `৳${Number(n).toFixed(d)}`);
 const META = { service: 'Service replies (in 24h window)', utility: 'Utility (order & delivery updates)', marketing: 'Marketing (broadcasts)', authentication: 'Authentication' };
 const FILTERS = [['losing', 'Losing money'], ['low', 'Under 25%'], ['all', 'All']];
 
-// AI cost & margin, P0 parts (AIC-02 to AIC-06).
+// AI cost & margin (AIC-02 to AIC-09).
 export default function AiCost() {
   const [days, setDays] = useState(30);
   const q = useApi(`/ai-cost?days=${days}`);
@@ -61,11 +61,11 @@ function Body({ d }) {
                 <span className="num">{t.replies.toLocaleString('en-IN')}{t.unit ? ` ${t.unit}` : ''}</span>
                 <span className="num">{t.cost === 0 ? '৳0' : exact(t.cost, 3)}</span>
                 <span className="num">{t.charged === 0 ? '৳0' : exact(t.charged, 3)}</span>
-                <span className="num" style={{ color: typeof t.margin === 'string' ? 'var(--green)' : t.margin == null ? undefined : t.margin < 50 ? 'var(--orange)' : 'var(--green)' }}>{typeof t.margin === 'string' ? t.margin : t.margin == null ? '-' : `${t.margin}%`}</span>
+                <span className="num" title={t.moneySaved != null ? `About ${exact(t.moneySaved)} saved at the average cost per reply` : undefined} style={{ color: typeof t.margin === 'string' ? 'var(--green)' : t.margin == null ? undefined : t.margin < 50 ? 'var(--orange)' : 'var(--green)' }}>{t.moneySaved != null ? `+${exact(t.moneySaved)}` : typeof t.margin === 'string' ? t.margin : t.margin == null ? '-' : `${t.margin}%`}</span>
               </div>
             ))}
           </div></div>
-          <div className="hq-foot">Price credit so each type stays above 60% margin.</div>
+          <div className="hq-foot">{d.moneySaved ? `Saved replies and spam filtering saved about ${exact(d.moneySaved)} (count × ${exact(k.avgPerReply, 3)} average per reply). ` : ''}Price credit so each type stays above 60% margin.</div>
         </section>
         <section className="hq-card">
           <div className="hq-card-head"><div className="t"><h2>Prompt cache hit rate · 14 days</h2></div></div>
@@ -109,26 +109,42 @@ function Body({ d }) {
 
       <section className="hq-card">
         <div className="hq-card-head"><div className="t"><h2>AI cost per order won</h2></div>
-          <span className="muted" style={{ fontSize: 12 }}>All shops: <b>{exact(d.perOrder.all)}</b> per AI order · {d.perOrder.orders} orders</span></div>
+          <span className="muted" style={{ fontSize: 12 }}>All shops: <b>{exact(d.perOrder.all)}</b> per AI order · {d.perOrder.orders} orders
+            {d.perOrder.change != null && <> · <b style={{ color: d.perOrder.change > 0 ? 'var(--red)' : 'var(--green)' }}>{d.perOrder.change > 0 ? '+' : ''}{d.perOrder.change}%</b> vs the period before ({exact(d.perOrder.prev)})</>}</span></div>
         <div className="hq-card-body">
           {d.perOrder.orders === 0 ? <p className="muted" style={{ fontSize: 13 }}>No AI orders in this period yet.</p> : (
             <div className="hq-mini">
-              {d.perOrder.categories.map((c) => <div key={c.category}><span>{c.category}</span><strong className={c.perOrder > 1 ? 'warn' : 'good'}>{exact(c.perOrder)}</strong><em>avg order {taka(c.avgOrder)}</em></div>)}
+              {d.perOrder.categories.map((c) => <div key={c.category}><span>{c.category}</span><strong className={c.perOrder > d.perOrder.flag ? 'bad' : c.perOrder > 1 ? 'warn' : 'good'}>{exact(c.perOrder)}</strong><em>{c.orders} orders · avg {taka(c.avgOrder)}</em></div>)}
               {d.perOrder.worst && <div><span>Worst shop</span><strong className="bad">{exact(d.perOrder.worst.perOrder)}</strong><em>{d.perOrder.worst.name}</em></div>}
             </div>
           )}
-          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>AI cost for all chats that led to an order, divided by orders the AI took. Shops above ৳3 per order usually have long chats with no order.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>AI cost for all chats that led to an order, divided by orders the AI took. Shops above {exact(d.perOrder.flag, 0)} per order usually have long chats with no order.</p>
         </div>
+        {d.perOrder.over.length > 0 && (
+          <div className="hq-scroll" style={{ borderTop: '1px solid var(--border)' }}><div className="hq-table" style={{ '--cols': 'minmax(160px, 1.6fr) minmax(110px, 1fr) 90px 110px 110px', '--min': '620px' }}>
+            <div className="hq-tr th" role="row"><span>Above {exact(d.perOrder.flag, 0)} per order</span><span>Type</span><span>Orders</span><span>Per order</span><span /></div>
+            {d.perOrder.over.map((s) => (
+              <div className="hq-tr" role="row" key={s.id}>
+                <strong>{s.name}</strong>
+                <span className="muted">{s.category}</span>
+                <span className="num">{s.orders}</span>
+                <span className="num" style={{ color: 'var(--red)', fontWeight: 700 }}>{exact(s.perOrder)}</span>
+                <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => go(`/shops/${s.id}`)}>Open shop</button></span>
+              </div>
+            ))}
+          </div></div>
+        )}
       </section>
 
       <div className="hq-grid-2">
         <section className="hq-card">
-          <div className="hq-card-head"><div className="t"><h2>Traffic by model</h2></div></div>
+          <div className="hq-card-head"><div className="t"><h2>Traffic by provider and model</h2><p>Share of replies · share of cost</p></div></div>
           <div className="hq-card-body hq-meters">
             {d.models.length === 0 ? <p className="muted" style={{ fontSize: 13 }}>No AI replies in this period.</p> : d.models.map((m, i) => (
-              <div key={m.model}><span>{m.model}</span><b>{m.share}% · {taka(m.cost)}</b><i><b className={['a', 'c2', 'y'][i] ?? 'a'} style={{ width: `${m.share}%` }} /></i></div>
+              <div key={`${m.provider}/${m.model}`}><span>{m.model}<small className="muted" style={{ display: 'block', fontSize: 11.5 }}>{m.role} · {m.provider}</small></span><b>{m.share}% · {m.costShare}% · {taka(m.cost)}</b><i><b className={['a', 'c2', 'y'][i] ?? 'a'} style={{ width: `${m.share}%` }} /></i></div>
             ))}
           </div>
+          <div className="hq-foot">No small routing or fallback model is in use yet; one would show here with its own share.</div>
         </section>
         <section className="hq-card">
           <div className="hq-card-head"><div className="t"><h2>WhatsApp Meta fees by category</h2></div></div>

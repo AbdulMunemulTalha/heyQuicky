@@ -2,6 +2,8 @@ import { usageCost, toTaka } from './pricing.js';
 import { dhakaMonthStart } from '../dashboard/util.js';
 import { setting, DEFAULT_CAPS } from '../dashboard/settings.js';
 import { teamId } from '../dashboard/brands.js';
+import { isDuplicateKey } from '../db.js';
+import { fire } from '../telemetry.js';
 
 // AI credit (BIL-01/02/03/06): every model call is priced from its real token usage, charged to the
 // shop in taka (cost × USD_TO_BDT × (1 + AI_MARKUP_PCT%)), and recorded so Billing can list it.
@@ -19,7 +21,10 @@ export async function canSpend(db, workspaceId, now = new Date(), { enforced = t
     // The monthly cap covers every brand, since they share the credit.
     const ids = (await db.workspaces.find({ $or: [{ _id: root }, { brand_group: root }] }, { _id: 1 }).lean()).map((w) => w._id);
     const [m] = await db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: dhakaMonthStart(now) } } }, { $group: { _id: null, cost: { $sum: '$cost' } } }]);
-    if ((m?.cost ?? 0) >= caps.monthly) return { ok: false, reason: 'cap' };
+    if ((m?.cost ?? 0) >= caps.monthly) {
+      fire(() => openCapEvent(db, root, caps.monthly, m.cost), 'cap event');
+      return { ok: false, reason: 'cap' };
+    }
   }
   return { ok: true };
 }
@@ -55,4 +60,17 @@ export async function meter(db, config, { workspaceId, model, usage, kind = 'rep
     }
   }
   return { id: entry.id, cost, saved, usd: priced.usd };
+}
+
+// BC-09: one row while the AI is stopped by the monthly cap. The admin job closes it (cap raised or
+// removed, or the month turned over).
+export async function openCapEvent(db, shopId, cap, spent) {
+  const key = `cap:${shopId}`;
+  if (await db.capEvents.exists({ open_key: key })) return null;
+  try {
+    return await db.insert(db.capEvents, { shop_id: shopId, cap, spent: Math.round(spent * 100) / 100, open_key: key });
+  } catch (err) {
+    if (isDuplicateKey(err)) return null;
+    throw err;
+  }
 }

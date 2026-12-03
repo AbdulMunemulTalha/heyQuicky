@@ -9,6 +9,8 @@ import { portedRoutes } from './routes/ported.js';
 import { shopRoutes } from './routes/shops.js';
 import { shopExtraRoutes } from './routes/shopExtras.js';
 import { billingRoutes } from './routes/billing.js';
+import { billingExtraRoutes, closeCapEvents } from './routes/billingExtras.js';
+import { issueInvoices } from '../../src/dashboard/invoices.js';
 import { aiCostRoutes } from './routes/aiCost.js';
 import { homeData } from './home.js';
 import { alertRoutes } from './routes/alerts.js';
@@ -59,7 +61,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(shopRoutes(db, { notify }));
   api.use(shopExtraRoutes(db, { notify, config: config ?? {}, fetchImpl }));
   api.use(billingRoutes(db));
-  api.use(aiCostRoutes(db));
+  api.use(billingExtraRoutes(db, { adapters, config: config ?? {} }));
+  api.use(aiCostRoutes(db, { config: config ?? {} }));
   api.use(alertRoutes(db, { notify }));
   api.use(healthRoutes(db, { notify, graphVersion: env.META_GRAPH_VERSION || 'v23.0' }));
   api.use(leadRoutes(db));
@@ -101,7 +104,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
     site(req, res, () => res.status(404).type('text/plain').send('Not Found'));
   });
 
-  // Every minute: P0 alerts (AL-01 to AL-12), abandoned payments on leads (LD-07) and, between 2 and 6 AM
+  // Every minute: P0 alerts (AL-01 to AL-12), abandoned payments on leads (LD-07), spend cap events
+  // that ended (BC-09), invoices for new payments (BC-08) and, between 2 and 6 AM
   // Dhaka, approved data deletions (AB-05). Off in tests and when ADMIN_JOBS_ENABLED=0.
   if (cfg.enabled && !env.NODE_TEST_CONTEXT && env.ADMIN_JOBS_ENABLED !== '0') {
     const team = teamChannel(env);
@@ -112,6 +116,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
       try {
         await runAlerts(db, { team, host: cfg.host, notify });
         await markAbandonedPayments(db);
+        await closeCapEvents(db);
+        if (config) await issueInvoices(db, { email: adapters?.email ?? null, config });
         if (config) await runDeletions(db, { config });
       } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }
     }, 60_000).unref();

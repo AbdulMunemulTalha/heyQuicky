@@ -213,6 +213,28 @@ export function definePlatformModels(conn) {
     filters: { type: Mixed, default: {} },
   }, [{ staff_id: 1, page: 1 }]);
 
+  // BC-08: one invoice per paid HeyQuicky payment. token opens the public invoice page (/i/:token).
+  const invoice = ev({
+    number: { type: String, required: true }, payment_id: { type: Number, required: true }, shop_id: { type: Number, required: true },
+    shop_name: { type: String, default: '' }, owner_name: { type: String, default: '' }, owner_email: { type: String, default: '' }, owner_phone: { type: String, default: '' },
+    item: { type: String, required: true }, amount_bdt: { type: Number, required: true }, gateway: { type: String, default: '' }, trx_id: { type: String, default: null },
+    paid_at: { type: Date, required: true }, token: { type: String, required: true },
+    email_status: { type: String, enum: ['pending', 'emailed', 'no_email', 'failed'], default: 'pending' }, email_error: { type: String, default: '' },
+    sends: { type: [Mixed], default: [] }, // { at, via: email | whatsapp, by, ok }
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+  invoice.index({ payment_id: 1 }, { unique: true });
+  invoice.index({ token: 1 }, { unique: true });
+  invoice.index({ number: 1 }, { unique: true });
+
+  // BC-09: the AI stopped because the shop's monthly spend reached its cap. open_key is set while it lasts.
+  const capEvent = ev({
+    shop_id: { type: Number, required: true }, cap: { type: Number, required: true }, spent: { type: Number, default: 0 },
+    open_key: { type: String, default: null }, ended_at: { type: Date, default: null },
+    ended_how: { type: String, enum: [null, 'cap_raised', 'cap_removed', 'month_reset'], default: null },
+    contacted_at: { type: Date, default: null }, contacted_by: { type: String, default: '' },
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+  capEvent.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -231,6 +253,8 @@ export function definePlatformModels(conn) {
     alerts: conn.model('Alert', alert, 'alerts'),
     deletionRequests: conn.model('DeletionRequest', deletionRequest, 'deletion_requests'),
     savedViews: conn.model('SavedView', savedView, 'saved_views'),
+    invoices: conn.model('Invoice', invoice, 'invoices'),
+    capEvents: conn.model('CapEvent', capEvent, 'cap_events'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

@@ -4,6 +4,7 @@ import { go } from '../router.jsx';
 import { taka, when } from '../format.js';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import { Ledger, Liability, Payments, RefundsGrants, Summary, months } from './BillingTabs.jsx';
+import { Invoices, SpendCaps } from './BillingExtras.jsx';
 
 const TABS = [
   ['payments', 'Payments', true],
@@ -12,13 +13,13 @@ const TABS = [
   ['ledger', 'Credit ledger', true],
   ['liability', 'Credit liability', true],
   ['refunds', 'Refunds & grants', true],
-  ['invoices', 'Invoices', false],
-  ['caps', 'Spend caps hit', false],
+  ['invoices', 'Invoices', true],
+  ['caps', 'Spend caps hit', true],
 ];
 const PLAN = (p) => (p ? `${p[0].toUpperCase()}${p.slice(1)}` : 'Starter');
 const changed = () => window.dispatchEvent(new Event('admin:changed'));
 
-// Billing & credits: BC-01 to BC-07 and BC-10. Invoices and spend caps come in a later phase.
+// Billing & credits: BC-01 to BC-10.
 export default function Billing({ me }) {
   const [tab, setTab] = useState('payments');
   const list = months();
@@ -50,6 +51,8 @@ export default function Billing({ me }) {
       {tab === 'ledger' && <Ledger month={month} />}
       {tab === 'liability' && <Liability />}
       {tab === 'refunds' && <RefundsGrants month={month} me={me} />}
+      {tab === 'invoices' && <Invoices month={month} />}
+      {tab === 'caps' && <SpendCaps month={month} />}
     </>
   );
 }

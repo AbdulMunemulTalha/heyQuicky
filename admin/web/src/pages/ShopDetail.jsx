@@ -4,6 +4,7 @@ import { ago, initials, taka, when } from '../format.js';
 import { Link } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import { Channels, PLAN, STATUS_LABEL, STATUS_TONE, healthTone } from './Shops.jsx';
+import { ShopInvoicesCaps } from './BillingExtras.jsx';
 
 const TABS = [
   ['overview', 'Overview'], ['channels', 'Channels'], ['billing', 'Billing'], ['ai', 'AI'],
@@ -331,6 +332,7 @@ function BillingTab({ id, me, onGrant, onChanged }) {
             </div>
           </section>
           {churn && <ChurnDialog id={id} mode={churn} current={d.churn} onClose={() => setChurn(null)} onDone={() => { setChurn(null); q.reload(); onChanged?.(); }} />}
+          <ShopInvoicesCaps shopId={id} />
           <section className="hq-card" style={{ marginTop: 20 }}>
             <div className="hq-card-head"><div className="t"><h2>Credit ledger</h2><p>The latest 100 entries</p></div></div>
             {d.ledger.length === 0 ? <Empty title="No entries yet" /> : (
