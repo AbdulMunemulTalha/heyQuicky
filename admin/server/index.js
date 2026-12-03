@@ -18,6 +18,9 @@ import { alertRoutes } from './routes/alerts.js';
 import { healthRoutes } from './routes/health.js';
 import { runAlerts, teamChannel } from './alerts.js';
 import { leadRoutes, markAbandonedPayments } from './routes/leads.js';
+import { leadExtraRoutes, dailyAudienceSync } from './routes/leadExtras.js';
+import { funnelRoutes } from './routes/funnel.js';
+import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
 import { impersonateRoutes } from './routes/impersonate.js';
 import { runDeletions } from './deletions.js';
@@ -69,6 +72,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(healthRoutes(db, { notify, graphVersion: config?.meta?.graphVersion || env.META_GRAPH_VERSION || 'v23.0', meta: config?.meta ?? null,
     tokenKey: config?.tokenKey ?? null, dryRun: config?.dryRun ?? true, fetchImpl }));
   api.use(leadRoutes(db));
+  api.use(leadExtraRoutes(db, { adapters, config: config ?? {}, env, fetchImpl }));
+  api.use(funnelRoutes(db, { notify }));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
@@ -123,6 +128,9 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         await autoFallback(db);
         if (config) await issueInvoices(db, { email: adapters?.email ?? null, config });
         if (config) await runDeletions(db, { config });
+        // Lead nudges (LD-17) and daily Meta audience syncs (LD-16).
+        await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '' });
+        await dailyAudienceSync(db, { token: config?.dryRun ? null : env.META_ADS_TOKEN, graphVersion: config?.meta?.graphVersion, fetchImpl });
       } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }
     }, 60_000).unref();
   }

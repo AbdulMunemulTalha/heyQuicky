@@ -7,7 +7,7 @@ import { initials } from './format.js';
 // The AdminSidebar frame's navigation. Items whose screen isn't built yet are shown but not clickable.
 export const NAV = [
   ['Overview', [['home', 'Home', '/', 'home']]],
-  ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', null]]],
+  ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', 'funnel']]],
   ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', null]]],
   ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', 'ai-cost'], ['spark', 'AI quality', '/ai-quality', 'ai-quality'], ['pulse', 'Connection health', '/health', 'health']]],
   ['Insights', [['cart', 'Commerce & messaging', '/commerce', null], ['layers', 'Feature adoption', '/adoption', null]]],

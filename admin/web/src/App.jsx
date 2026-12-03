@@ -16,9 +16,10 @@ import AiCost from './pages/AiCost.jsx';
 import Health from './pages/Health.jsx';
 import Alerts from './pages/Alerts.jsx';
 import AiQuality from './pages/AiQuality.jsx';
+import Funnel from './pages/Funnel.jsx';
 import Abuse from './pages/Abuse.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse, '/funnel': Funnel };
 
 export default function App() {
   const path = usePath();

@@ -499,3 +499,21 @@ a.hq-list-row:hover { background: #FAFAF8; }
 .hq-trace b { display: block; margin-top: 6px; font-size: 12px; }
 .hq-trace p { margin: 6px 0 0; font-size: 11.5px; }
 @media (max-width: 600px) { .hq-chat .msg { max-width: 92%; } .hq-feed li { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Phase 2 piece 5: activation funnel, lead work */
+.hq-funnel > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 0; font-size: 13px; }
+.hq-funnel i { grid-column: 1 / -1; display: block; height: 10px; background: #EEEEEA; border-radius: 99px; overflow: hidden; }
+.hq-funnel i b { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.hq-funnel em { grid-column: 1 / -1; font-style: normal; font-size: 12px; min-height: 14px; }
+.hq-funnel em.neg { color: var(--red); font-weight: 600; }
+.hq-heat { display: grid; grid-template-columns: 90px 70px repeat(var(--n), minmax(64px, 1fr)); gap: 4px; padding: 0 20px 20px; min-width: 720px; font-size: 12px; }
+.hq-heat > span { padding: 7px 6px; }
+.hq-heat .h { color: var(--muted-2); font-weight: 600; }
+.hq-heat .r { text-align: right; }
+.hq-heat .cell { text-align: center; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.hq-view-tabs { margin-bottom: 16px; }
+.hq-cond { display: grid; grid-template-columns: minmax(140px, 1fr) 120px minmax(120px, 1fr) auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+.hq-steps-edit > div { display: grid; grid-template-columns: 90px 120px minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; align-items: start; }
+.hq-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hq-lock { background: var(--surface-2, #F4F4F0); border-radius: 10px; padding: 10px 14px; font-size: 12px; color: var(--muted-2); margin: 8px 0 12px; }
+.hq-x { border: 0; background: none; padding: 0 0 0 6px; cursor: pointer; color: inherit; font-size: 13px; line-height: 1; }

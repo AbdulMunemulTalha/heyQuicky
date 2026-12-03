@@ -99,6 +99,9 @@ let memoryLeadId = null;
 function leadId() {
   const make = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
   try {
+    // A setup link from the HeyQuicky team (?lead=...) continues the same lead (admin LD-11, LD-17).
+    const linked = new URLSearchParams(window.location.search).get('lead');
+    if (linked && /^[A-Za-z0-9_-]{16,64}$/.test(linked)) localStorage.setItem('quicky:lead-id', linked);
     let id = localStorage.getItem('quicky:lead-id');
     if (!id) { id = make(); localStorage.setItem('quicky:lead-id', id); }
     return id;

@@ -421,6 +421,10 @@ function defineModels(conn) {
     tags: { type: [String], default: [] },
     lost_reason: { type: String, default: null },
     paid_months: { type: [String], default: [] },
+    // LD-13: the latest call outcome and when to call back; LD-12: leads staff said are not the same person.
+    last_call: { type: Object, default: null },
+    next_callback_at: { type: Date, default: null },
+    not_duplicates: { type: [String], default: [] },
     field_seq: { type: Object, default: {} },
     created_at: createdAt,
     updated_at: { type: Date, default: () => new Date() },

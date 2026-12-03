@@ -248,6 +248,30 @@ export function definePlatformModels(conn) {
     source: { type: String, default: 'ai_review' },
   }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }, { conversation_id: 1 }]);
 
+  // LD-15 / LD-16: a saved list of leads (all conditions must match) and its Meta Custom Audience.
+  const leadSegment = ev({
+    name: { type: String, required: true }, conditions: { type: [Mixed], default: [] }, created_by: { type: Number, default: null },
+    audience: { type: Mixed, default: null }, // { ad_account, name, id, daily, last_sync_at, sent, invalid, approx, error }
+    updated_at: { type: Date, default: () => new Date() },
+  }, [{ created_at: -1 }]);
+  // LD-17: nudges for leads stuck in a stage. Each step waits delay_h after the one before (the first after entering the stage).
+  const leadAutomation = ev({
+    name: { type: String, required: true }, stage: { type: String, required: true }, on: { type: Boolean, default: false },
+    steps: { type: [Mixed], default: [] }, // [{ delay_h, channel: email | whatsapp | sms | call, subject, message }]
+    created_by: { type: Number, default: null }, updated_at: { type: Date, default: () => new Date() },
+  }, [{ on: 1 }]);
+  // LD-18: ad spend typed in by staff, per campaign per month (Meta's ad spend isn't read yet).
+  const adSpend = ev({
+    month: { type: String, required: true }, campaign: { type: String, required: true }, amount_bdt: { type: Number, required: true }, staff_id: { type: Number, default: null },
+  }, [{ month: 1, campaign: 1 }]);
+  // FN-03 / SUP-04: assisted setup requests (from the funnel's stuck list now, the seller's help form later).
+  const setupRequest = ev({
+    shop_id: { type: Number, required: true }, lead_id: { type: String, default: null }, phone: { type: String, default: '' },
+    need: { type: String, default: 'setup' }, step: { type: String, default: '' }, best_time: { type: String, default: '' },
+    owner_staff_id: { type: Number, default: null }, status: { type: String, default: 'new' }, // new | call_booked | done
+    source: { type: String, default: 'funnel' }, notes: { type: [Mixed], default: [] }, updated_at: { type: Date, default: () => new Date() },
+  }, [{ status: 1, created_at: -1 }, { shop_id: 1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -270,6 +294,10 @@ export function definePlatformModels(conn) {
     capEvents: conn.model('CapEvent', capEvent, 'cap_events'),
     platformSettings: conn.model('PlatformSetting', platformSetting, 'platform_settings'),
     chatAccess: conn.model('ChatAccess', chatAccess, 'chat_access'),
+    leadSegments: conn.model('LeadSegment', leadSegment, 'lead_segments'),
+    leadAutomations: conn.model('LeadAutomation', leadAutomation, 'lead_automations'),
+    adSpend: conn.model('AdSpend', adSpend, 'ad_spend'),
+    setupRequests: conn.model('SetupRequest', setupRequest, 'setup_requests'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

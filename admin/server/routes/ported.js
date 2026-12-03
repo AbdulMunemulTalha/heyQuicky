@@ -121,7 +121,8 @@ export function portedRoutes(db, { notify = null } = {}) {
 
   // Sign-up leads as a spreadsheet (until the Leads screen in Phase 1c). Founder only; logged.
   router.get('/leads.csv', need('export_leads'), async (req, res) => {
-    const leads = await db.leads.find().sort({ updated_at: -1 }).limit(20_000).lean();
+    // Do-not-contact leads never leave in an export (LD-10).
+    const leads = await db.leads.find({ do_not_contact: { $ne: true } }).sort({ updated_at: -1 }).limit(20_000).lean();
     await record(db, req, { action: 'export', targetType: 'leads', summary: `Exported ${leads.length} leads` });
     const head = ['signed_up', 'name', 'shop', 'email', 'mobile', 'messages_per_day', 'team_size', 'ad_spend', 'workspace_id', 'first_seen (Asia/Dhaka)', 'last_updated (Asia/Dhaka)'];
     const rows = leads.map((l) => [l.converted_at ? 'yes' : 'no', l.name, l.business_name, l.email, l.phone,
