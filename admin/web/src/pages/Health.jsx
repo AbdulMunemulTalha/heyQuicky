@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import { ago, when } from '../format.js';
 import { go } from '../router.jsx';
-import { Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
+import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 
 const TABS = [['all', 'All'], ['facebook', 'Facebook'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp'], ['couriers', 'Couriers & payments']];
 
-// Connection health P0 (CH-01 to CH-04, CH-06, CH-09, CH-11).
+// Connection health (CH-01 to CH-09, CH-11, CH-12).
 export default function Health({ me }) {
   const q = useApi('/health');
   return (
@@ -56,7 +56,13 @@ function Body({ d, me, reload }) {
     <>
       {d.outage.active && (
         <div className="hq-banner red" role="alert">
-          {d.outage.shops} shops lost a connection in the last hour. This looks like a Meta or platform outage, not one shop. Check the Meta status page before contacting shops.
+          {d.outage.groups.map((g) => `${g.shops} shops hit error ${g.code} (${g.kinds.join(', ')})`).join(' · ')} in the last hour. This looks like a Meta or platform outage, not one shop.{' '}
+          <a href={d.outage.statusUrl} target="_blank" rel="noreferrer">Check the Meta status page</a> before contacting shops.
+        </div>
+      )}
+      {d.restricted > 0 && (
+        <div className="hq-banner yellow" role="status">
+          Meta restricted {d.restricted} page{d.restricted === 1 ? '' : 's'}. They show in Problems as Restricted by Meta; the AI can't send from a blocked page.
         </div>
       )}
       <div className="hq-tiles">
@@ -87,7 +93,7 @@ function Body({ d, me, reload }) {
               <div className="hq-tr" role="row" key={p.key}>
                 <span><strong>{p.shop || '-'}</strong>{p.brand && <span className="muted" style={{ display: 'block', fontSize: 12 }}>{p.brand}</span>}</span>
                 <span>{p.connection}</span>
-                <span><Pill tone={p.status === 'broken' ? 'red' : 'yellow'}>{p.status === 'broken' ? 'Broken' : 'Warning'}</Pill></span>
+                <span><Pill tone={p.status === 'broken' ? 'red' : 'yellow'}>{p.restricted ? 'Restricted' : p.status === 'broken' ? 'Broken' : 'Warning'}</Pill></span>
                 <span className="muted" title={p.since ? when(p.since) : ''}>{p.since ? ago(p.since) : '-'}</span>
                 <span className="muted">{p.error || '-'}</span>
                 <span className="muted">{p.token || '-'}</span>
@@ -113,15 +119,10 @@ function Body({ d, me, reload }) {
             <div><span>Signature failures and delivery delay</span><b className="muted">not measured yet</b></div>
           </div>
         </section>
-        <section className="hq-card">
-          <div className="hq-card-head"><div className="t"><h2>Meta app</h2></div></div>
-          <div className="hq-card-body hq-kv">
-            <div><span>Graph API version</span><b>{d.meta.graphVersion || '-'}</b></div>
-            <div><span>App review and token expiry</span><b className="muted">not measured yet</b></div>
-          </div>
-          <div className="hq-foot">Meta retires each Graph version about two years after release. Plan the upgrade early.</div>
-        </section>
+        <MetaApp canEdit={me.permissions?.settings === true} />
       </div>
+
+      <Couriers />
 
       <section className="hq-card" style={{ marginTop: 20 }}>
         <div className="hq-card-head"><div className="t"><h2>Store sync</h2><p>WooCommerce and Shopify stock sync errors.</p></div></div>
@@ -141,5 +142,119 @@ function Body({ d, me, reload }) {
         )}
       </section>
     </>
+  );
+}
+
+const REVIEW = { '': 'Not recorded', approved: 'Approved', in_review: 'In review', changes_asked: 'Changes asked', rejected: 'Rejected' };
+const REVIEW_TONE = { approved: 'green', in_review: 'yellow', changes_asked: 'yellow', rejected: 'red' };
+const day = (x) => (x ? new Date(x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+
+// CH-07: the Meta app. Permissions come from debug_token on a working Page token; review is recorded by hand.
+function MetaApp({ canEdit }) {
+  const q = useApi('/health/meta-app');
+  const [editing, setEditing] = useState(false);
+  const act = useAction();
+  const refresh = () => act.run(async () => { await api('/health/meta-app?refresh=1'); q.reload(); });
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Meta app</h2><p>Graph version, permissions and tokens.</p></div>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="hq-btn sm" disabled={act.busy} onClick={refresh}>Check now</button>
+          {canEdit && <button type="button" className="hq-btn sm" onClick={() => setEditing(true)}>Edit</button>}
+        </div>
+      </div>
+      <Loaded q={q} rows={4}>{(m) => (
+        <>
+          <div className="hq-card-body hq-kv">
+            <div><span>Graph API version</span><b>{m.graphVersion || '-'}</b></div>
+            <div><span>Version ends</span>
+              <b className={m.daysLeft != null && m.daysLeft < 90 ? 'neg' : m.deadline ? '' : 'muted'}>{m.deadline ? `${day(m.deadline)} · ${m.daysLeft} days left` : 'not set'}</b></div>
+            <div><span>App review</span><b>{m.review ? <Pill tone={REVIEW_TONE[m.review]}>{REVIEW[m.review]}</Pill> : <span className="muted">not recorded</span>}</b></div>
+            <div><span>Permissions</span>
+              <b className={m.missing?.length ? 'neg' : ''}>{m.granted ? (m.missing.length ? `Missing ${m.missing.join(', ')}` : `All ${m.required.length} granted`) : <span className="muted">{m.checkError || 'not checked'}</span>}</b></div>
+            {m.granted && <div><span>Checked on</span><b>{m.checkedPage} · token {m.tokenExpiresAt ? `expires ${day(m.tokenExpiresAt)}` : 'never expires'}</b></div>}
+            {m.dataAccessExpiresAt && <div><span>Data access ends</span><b>{day(m.dataAccessExpiresAt)}</b></div>}
+            <div><span>System-user tokens</span><b>{m.tokens.systemShare == null ? '-' : `${m.tokens.systemShare}% (${m.tokens.systemUser} of ${m.tokens.total})`}</b></div>
+          </div>
+          <div className="hq-foot">{m.note || 'Meta has no API for app review, so record it here. Meta retires each Graph version about two years after release.'}</div>
+          {editing && <MetaAppEdit m={m} onClose={() => setEditing(false)} onDone={() => { setEditing(false); q.reload(); }} />}
+        </>
+      )}</Loaded>
+      {act.error && <p className="hq-error" role="alert">{act.error}</p>}
+    </section>
+  );
+}
+
+function MetaAppEdit({ m, onClose, onDone }) {
+  const [deadline, setDeadline] = useState(m.deadline ? String(m.deadline).slice(0, 10) : '');
+  const [review, setReview] = useState(m.review || '');
+  const [note, setNote] = useState(m.note || '');
+  const act = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      await api('/health/meta-app', { method: 'POST', body: { graphDeadline: deadline || null, review, note } });
+      toast('Meta app status saved');
+      onDone();
+    });
+  };
+  return (
+    <Dialog title="Meta app status" intro="Saved for everyone and written to the audit log." onClose={onClose}>
+      <form onSubmit={submit}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <label className="hq-field"><span>{m.graphVersion} ends on (from Meta's changelog)</span><input type="date" className="hq-input" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>
+        <label className="hq-field"><span>App review</span>
+          <select className="hq-select" value={review} onChange={(e) => setReview(e.target.value)}>{Object.entries(REVIEW).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label className="hq-field"><span>Note (optional)</span><input className="hq-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. instagram_manage_comments sent for review 2 Dec" /></label>
+        <div className="row">
+          <button type="button" className="hq-btn" onClick={onClose}>Cancel</button>
+          <button className="hq-btn dark" disabled={act.busy}>Save</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const COURIER = { steadfast: 'Steadfast', pathao: 'Pathao', redx: 'RedX', paperfly: 'Paperfly' };
+const KEY = { ok: ['green', 'Working'], failing: ['yellow', 'Failing'], rejected: ['red', 'Key rejected'] };
+
+// CH-08: courier health per shop, last 7 days.
+function Couriers() {
+  const q = useApi('/health/couriers');
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <div className="hq-card-head"><div className="t"><h2>Courier health</h2><p>Bookings, failures and tracking updates per shop, last 7 days.</p></div></div>
+      <Loaded q={q} rows={4}>{(c) => (c.rows.length === 0 ? <Empty title="No couriers connected">Shops connect Steadfast or Pathao in Settings › Couriers.</Empty> : (
+        <>
+          <div className="hq-card-body">
+            <div className="hq-tiles">
+              {c.couriers.map((x) => (
+                <div key={x.courier} className={`hq-tile${x.rejected ? ' bad' : ''}`}>
+                  <span>{COURIER[x.courier] ?? x.courier}</span>
+                  <strong className="num">{x.failRate == null ? '-' : `${x.failRate}%`}<small className="muted"> failed</small></strong>
+                  <em>{x.bookings} booked · {x.shops} shop{x.shops === 1 ? '' : 's'}{x.rejected ? ` · ${x.rejected} key rejected` : ''}{x.staleTracking ? ` · ${x.staleTracking} tracking stale` : ''}</em>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.3fr) 100px 80px 80px 80px 110px minmax(160px, 1.5fr) 110px', '--min': '900px' }}>
+            <div className="hq-tr th" role="row"><span>Shop</span><span>Courier</span><span className="r">Booked</span><span className="r">Failed</span><span className="r">Fail %</span><span>Key</span><span>Last tracking update / error</span><span /></div>
+            {c.rows.map((r) => (
+              <div className="hq-tr" role="row" key={`${r.shopId}${r.courier}`}>
+                <strong>{r.shop || `Shop ${r.shopId}`}</strong>
+                <span>{COURIER[r.courier] ?? r.courier}{r.autoBook && <span className="muted" style={{ display: 'block', fontSize: 12 }}>auto-book</span>}</span>
+                <span className="r num">{r.bookings}</span>
+                <span className="r num">{r.failures}</span>
+                <span className={`r num${r.failRate >= 20 ? ' neg' : ''}`}>{r.failRate == null ? '-' : `${r.failRate}%`}</span>
+                <span><Pill tone={KEY[r.key][0]}>{KEY[r.key][1]}</Pill></span>
+                <span className="muted">{r.lastError ? `${r.lastError}${r.lastErrorAt ? ` · ${ago(r.lastErrorAt)}` : ''}` : r.trackingAt ? `Updated ${ago(r.trackingAt)}` : 'No tracking updates yet'}</span>
+                <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => go(`/shops/${r.shopId}`)}>Open shop</button></span>
+              </div>
+            ))}
+          </div></div>
+        </>
+      ))}</Loaded>
+    </section>
   );
 }

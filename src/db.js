@@ -152,6 +152,8 @@ function defineModels(conn) {
     access_token: { type: String, default: '' },
     // Set when Meta rejects the stored token, so the owner knows to reconnect.
     needs_reconnect: { type: Boolean, default: false },
+    // CH-05: Meta blocked or warned this Page / account ({ action, reason, at }); null when clear.
+    meta_restricted: { type: Schema.Types.Mixed, default: null },
     // The owner can keep the AI away from one channel (e.g. answer WhatsApp themselves).
     ai_enabled: { type: Boolean, default: true },
     // When ai_enabled last changed (SHP-16).

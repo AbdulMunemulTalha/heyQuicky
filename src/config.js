@@ -68,6 +68,8 @@ export function loadConfig(env = process.env) {
       loginConfigId: env.META_LOGIN_CONFIG_ID || '',
       // CMT-06: also ask for posting permissions when connecting (turn on once Meta approves them).
       publishScopes: env.META_PUBLISH_SCOPES === '1',
+      // CH-05: also subscribe Pages to messaging_policy_enforcement (turn the field on in the Meta app first).
+      policyWebhook: env.META_POLICY_WEBHOOK === '1',
       // WhatsApp Embedded Signup configuration.
       whatsappConfigId: env.META_WHATSAPP_CONFIG_ID || '',
     },

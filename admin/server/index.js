@@ -66,7 +66,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(aiCostRoutes(db, { config: config ?? {} }));
   api.use(aiQualityRoutes(db, { config: config ?? {}, agent }));
   api.use(alertRoutes(db, { notify }));
-  api.use(healthRoutes(db, { notify, graphVersion: env.META_GRAPH_VERSION || 'v23.0' }));
+  api.use(healthRoutes(db, { notify, graphVersion: config?.meta?.graphVersion || env.META_GRAPH_VERSION || 'v23.0', meta: config?.meta ?? null,
+    tokenKey: config?.tokenKey ?? null, dryRun: config?.dryRun ?? true, fetchImpl }));
   api.use(leadRoutes(db));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
