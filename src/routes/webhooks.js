@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { parseWebhook, verifySignature } from '../platforms/meta.js';
 import { parseCommentChanges, ingestComment } from '../dashboard/comments.js';
+import { parsePolicyEvents, applyPolicyEvent } from '../dashboard/pageRestrictions.js';
 
 // One callback URL serves Messenger, Instagram and WhatsApp: configure the same
 // URL and verify token for all three products in the Meta app dashboard.
@@ -66,6 +67,15 @@ export function webhookRoutes(config, inbox, { db, emit = () => {}, onComment = 
         }
       } catch (err) {
         console.error('comment webhook failed:', err.message);
+      }
+    }
+    // CH-05: Meta blocked, warned or unblocked a Page or Instagram account.
+    for (const ev of parsePolicyEvents(req.body)) {
+      try {
+        await applyPolicyEvent(db, ev, { emit });
+        console.log(`policy enforcement: ${ev.action} on ${ev.platform} account ${ev.externalId}`);
+      } catch (err) {
+        console.error('policy webhook failed:', err.message);
       }
     }
     // Always acknowledge quickly, otherwise Meta retries and eventually disables the webhook.

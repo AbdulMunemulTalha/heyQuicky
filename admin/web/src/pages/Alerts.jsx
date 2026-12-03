@@ -75,6 +75,11 @@ function Detail({ a, me, reload }) {
   const done = a.status === 'resolved';
   const p = a.payload ?? {};
   const pending = a.rule === 'AL-08' && !done && !p.paused && !p.cancelled && p.auto_pause_at;
+  // AL-04: the same once-a-day reconnect reminder as Connection health.
+  const notifyShop = () => act.run(async () => {
+    await api(`/shops/${a.shopId}/notify`, { method: 'POST' });
+    toast('The shop was asked to reconnect');
+  });
   const doIt = (path, body, msg) => act.run(async () => {
     await api(`/alerts/${a.id}/${path}`, { method: 'POST', body });
     toast(msg);
@@ -96,11 +101,13 @@ function Detail({ a, me, reload }) {
         {pending && <div className="hq-banner red">Broadcasts for this shop pause automatically in <b><Countdown at={p.auto_pause_at} /></b> unless someone stops it.</div>}
         {a.rule === 'AL-08' && p.cancelled && !p.paused && !done && <div className="hq-banner">The automatic pause was stopped. Broadcasts keep running.</div>}
         {a.rule === 'AL-08' && p.paused && <div className="hq-banner">Broadcasts for this shop are paused. Resume them from the shop page.</div>}
+        {a.rule === 'AL-03' && p.statusUrl && <p style={{ fontSize: 13, marginBottom: 12 }}><a href={p.statusUrl} target="_blank" rel="noreferrer">Open the Meta status page</a></p>}
         {act.error && <p className="hq-error" role="alert">{act.error}</p>}
         {canAct && !done && (
           <div className="hq-actions-row">
             {a.rule === 'AL-08' && !p.paused && <button type="button" className="hq-btn sm danger" disabled={act.busy} onClick={() => doIt('pause-now', {}, 'Broadcasts paused for 24 hours')}>Pause broadcasts now</button>}
             {pending && <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => doIt('cancel-pause', {}, 'Automatic pause stopped')}>Stop auto-pause</button>}
+            {a.rule === 'AL-04' && a.shopId && <button type="button" className="hq-btn sm danger" disabled={act.busy} onClick={notifyShop}>Notify shop</button>}
             {a.status === 'open' && <button type="button" className="hq-btn sm dark" disabled={act.busy} onClick={() => doIt('handle', {}, "You're handling it")}>I&apos;m handling it</button>}
             <button type="button" className="hq-btn sm primary" disabled={act.busy} onClick={() => doIt('resolve', {}, 'Resolved')}>Resolve</button>
             <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => doIt('snooze', { hours: 1 }, 'Snoozed for 1 hour')}>Snooze 1h</button>

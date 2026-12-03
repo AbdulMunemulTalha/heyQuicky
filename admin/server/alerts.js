@@ -1,7 +1,9 @@
 import { dhakaDayStart, dhakaHour } from '../../src/dashboard/util.js';
 import { record } from './audit.js';
+import { shopRows } from './shops.js';
+import { outageGroups, OUTAGE_SHOPS, META_STATUS_URL } from './routes/health.js';
 
-// Alerts (AL-01, 02, 03, 07, 08, 12 and the inbox, AL-13). runAlerts() is called every minute: each rule
+// Alerts (AL-01 to AL-12 and the inbox, AL-13). runAlerts() is called every minute: each rule
 // either fires (once per target while open) or clears its open alert. New alerts go to the team channel.
 
 const MIN = 60_000;
@@ -10,8 +12,14 @@ export const RULES = {
   'AL-01': 'Meta webhook went quiet',
   'AL-02': 'AI errors',
   'AL-03': 'Many connections broke at once',
+  'AL-04': 'A page has been broken for an hour',
+  'AL-05': 'Shops losing money',
+  'AL-06': 'AI cache hit dropped',
   'AL-07': 'Top-up callbacks failing',
   'AL-08': 'Broadcast much bigger than usual',
+  'AL-09': 'Meta restricted a page',
+  'AL-10': 'Shops dropped below health 50',
+  'AL-11': 'Paying shop out of credit with customers waiting',
   'AL-12': 'Daily summary',
 };
 export const AUTO_PAUSE_MIN = 10;
@@ -88,12 +96,22 @@ export async function runAlerts(db, { team = teamChannel(), now = new Date(), ho
       summary: `${ai.failed} of ${ai.n} AI replies failed in the last 10 minutes.`, detail: 'Check the AI provider status. Customers get no reply while this lasts.', link: '/ai-quality' }, opts));
   } else await clearAlert(db, 'AL-02', 'platform', now);
 
-  // AL-03: 5 or more shops had a connection break in the last hour.
-  const brokeShops = await db.connectionEvents.distinct('shop_id', { status: 'broken', created_at: { $gte: new Date(now - HOUR) }, shop_id: { $ne: null } });
-  if (brokeShops.length >= 5) {
-    add(await fireAlert(db, team, { rule: 'AL-03', target: 'platform', severity: 'high', title: `${brokeShops.length} shops lost a connection in the last hour`,
-      summary: 'Looks like a mass outage, not one shop.', detail: 'Check the Meta status page and our app review state before calling shops.', link: '/health' }, opts));
-  } else await clearAlert(db, 'AL-03', 'platform', now);
+  // AL-03 / CH-12: the same error (code, or event when there's no code) broke 5 or more shops in the last hour.
+  const outages = (await outageGroups(db, now)).filter((g) => g.shops >= OUTAGE_SHOPS);
+  for (const g of outages) {
+    add(await fireAlert(db, team, { rule: 'AL-03', target: `code:${g.code}`, severity: 'high', title: `${g.shops} shops lost a connection in the last hour (${g.code})`,
+      summary: `Same error on ${g.kinds.join(', ')}: looks like a Meta outage, not one shop.`, payload: { code: g.code, shops: g.shops, statusUrl: META_STATUS_URL },
+      detail: `${g.sample ? `${g.sample}\n` : ''}Check ${META_STATUS_URL} and our app review state before calling shops.`, link: '/health' }, opts));
+  }
+  const live = new Set(outages.map((g) => `code:${g.code}`));
+  for (const a of await db.alerts.find({ rule: 'AL-03', open_key: { $ne: null } }, { target: 1 }).lean()) {
+    if (!live.has(a.target)) await clearAlert(db, 'AL-03', a.target, now);
+  }
+
+  await brokenPages(db, team, opts, add);
+  await restrictedPages(db, team, opts, add);
+  await cacheDrop(db, team, opts, add);
+  await outOfCredit(db, team, opts, add, notify);
 
   // AL-07: the last 3 payments through a gateway (last 24 hours) all failed.
   for (const gateway of ['bkash', 'nagad', 'card', 'sslcommerz']) {
@@ -127,6 +145,12 @@ export async function runAlerts(db, { team = teamChannel(), now = new Date(), ho
   if (dhakaHour(now) >= 9) {
     const day = dhakaDayStart(now).toISOString().slice(0, 10);
     if (!(await db.alerts.exists({ rule: 'AL-12', target: `digest:${day}` }))) add(await digest(db, team, now, day, host));
+    if (!(await db.platformSettings.exists({ _id: `alerts_daily:${day}` }))) {
+      await db.platformSettings.updateOne({ _id: `alerts_daily:${day}` }, { $set: { value: { ran: true }, updated_by: 'alerts', updated_at: now } }, { upsert: true });
+      const rows = await shopRows(db, now);
+      add(await losingMoney(db, team, now, day, host));
+      add(await healthDrops(db, team, now, day, host, rows));
+    }
   }
   return fired;
 }
@@ -172,4 +196,152 @@ async function digest(db, team, now, day, host) {
   ];
   return fireAlert(db, team, { rule: 'AL-12', target: `digest:${day}`, kind: 'digest', severity: 'low', title: 'Daily summary', summary: lines.join(' · '), detail: lines.join('\n'), link: '/' }, { now, host })
     .then(async (a) => { if (a) await db.alerts.updateOne({ _id: a.id }, { $set: { status: 'resolved', open_key: null, resolved_at: now, resolved_by: 'Summary' } }); return a; });
+}
+
+// A digest fires once and is resolved straight away: it's a report, not something to work on.
+const report = (db, now) => async (a) => {
+  if (a) await db.alerts.updateOne({ _id: a.id }, { $set: { status: 'resolved', open_key: null, resolved_at: now, resolved_by: 'Summary' } });
+  return a;
+};
+const rootIds = async (db) => {
+  const brands = await db.workspaces.find({ brand_group: { $ne: null } }, { brand_group: 1 }).lean();
+  const m = new Map(brands.map((b) => [b._id, b.brand_group]));
+  return (id) => m.get(id) ?? id;
+};
+const ownerOf = (db, shopId) => db.users.findOne({ workspace_id: shopId, role: 'owner' }, { name: 1, phone: 1 }).lean();
+const taka = (n) => `৳${Math.round(n).toLocaleString('en-IN')}`;
+const LABEL = { messenger: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsApp' };
+
+// AL-04: a page or number broken for an hour or more. Clears when it's fixed.
+async function brokenPages(db, team, { now, host }, add) {
+  const rootOf = await rootIds(db);
+  const broken = await db.channels.find({ needs_reconnect: true }, { workspace_id: 1, platform: 1, name: 1 }).lean();
+  const live = new Set();
+  for (const c of broken) {
+    const ev = await db.connectionEvents.findOne({ channel_id: c._id, status: 'broken' }, { created_at: 1, error_code: 1, error_message: 1 }).sort({ created_at: -1, _id: -1 }).lean();
+    const since = ev?.created_at ?? null;
+    if (since && now - since < HOUR) continue;
+    live.add(`channel:${c._id}`);
+    const shopId = rootOf(c.workspace_id);
+    const [shop, owner, waiting] = await Promise.all([
+      db.workspaces.findById(shopId, { name: 1 }).lean(),
+      ownerOf(db, shopId),
+      db.conversations.countDocuments({ channel_id: c._id, unread_count: { $gt: 0 }, ...(since ? { last_message_at: { $gte: since } } : {}) }),
+    ]);
+    const hours = since ? Math.floor((now - since) / HOUR) : null;
+    add(await fireAlert(db, team, { rule: 'AL-04', target: `channel:${c._id}`, kind: 'same_day', severity: 'medium', shopId,
+      title: `${LABEL[c.platform] ?? c.platform} ${c.name} broken${hours ? ` for ${hours}h` : ''} · ${shop?.name ?? `Shop ${shopId}`}`,
+      summary: `${waiting} chat${waiting === 1 ? '' : 's'} waiting. Owner ${owner?.phone || 'has no phone on file'}.`,
+      detail: [ev?.error_message, 'Notify the shop so the owner reconnects it in Settings › Channels.'].filter(Boolean).join('\n'),
+      payload: { channelId: c._id, waiting, ownerPhone: owner?.phone ?? '', since, notify: true }, link: `/shops/${shopId}` }, { now, host }));
+  }
+  for (const a of await db.alerts.find({ rule: 'AL-04', open_key: { $ne: null } }, { target: 1 }).lean()) {
+    if (!live.has(a.target)) await clearAlert(db, 'AL-04', a.target, now);
+  }
+}
+
+// AL-09: Meta blocked a page (CH-05). Clears when Meta unblocks it.
+async function restrictedPages(db, team, { now, host }, add) {
+  const rootOf = await rootIds(db);
+  const blocked = await db.channels.find({ 'meta_restricted.action': 'block' }, { workspace_id: 1, platform: 1, name: 1, meta_restricted: 1 }).lean();
+  const live = new Set();
+  for (const c of blocked) {
+    live.add(`channel:${c._id}`);
+    const shopId = rootOf(c.workspace_id);
+    const shop = await db.workspaces.findById(shopId, { name: 1 }).lean();
+    add(await fireAlert(db, team, { rule: 'AL-09', target: `channel:${c._id}`, kind: 'same_day', severity: 'high', shopId,
+      title: `Meta restricted ${LABEL[c.platform] ?? c.platform} ${c.name} · ${shop?.name ?? `Shop ${shopId}`}`,
+      summary: c.meta_restricted.reason ? `Reason: ${c.meta_restricted.reason}` : 'Meta gave no reason.',
+      detail: 'The AI can\'t send from this page until Meta lifts it. Check the shop for spam or policy problems (Abuse & compliance).',
+      payload: { channelId: c._id, reason: c.meta_restricted.reason ?? '' }, link: '/health' }, { now, host }));
+  }
+  for (const a of await db.alerts.find({ rule: 'AL-09', open_key: { $ne: null } }, { target: 1 }).lean()) {
+    if (!live.has(a.target)) await clearAlert(db, 'AL-09', a.target, now);
+  }
+}
+
+// AL-06: the share of AI input read from the cache fell under 50% over the last hour (50 replies at least).
+export const CACHE_FLOOR = 0.5;
+async function cacheDrop(db, team, { now, host }, add) {
+  const sums = (from) => db.aiReplies.aggregate([{ $match: { created_at: { $gte: from }, kind: { $ne: 'saved' }, outcome: { $ne: 'failed' } } },
+    { $group: { _id: null, n: { $sum: 1 }, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' }, saved: { $sum: '$saved' } } }]);
+  const [[h], [w]] = await Promise.all([sums(new Date(now - HOUR)), sums(new Date(now - 7 * 24 * HOUR))]);
+  const hit = h && h.input + h.cached > 0 ? h.cached / (h.input + h.cached) : null;
+  if (h && h.n >= 50 && hit != null && hit < CACHE_FLOOR) {
+    const usual = w && w.input + w.cached > 0 ? w.cached / (w.input + w.cached) : null;
+    const perToken = w?.cached ? w.saved / w.cached : 0;
+    const extraHour = usual && usual > hit ? (usual * (h.input + h.cached) - h.cached) * perToken : 0;
+    add(await fireAlert(db, team, { rule: 'AL-06', target: 'platform', kind: 'same_day', severity: 'medium', title: `AI cache hit down to ${Math.round(hit * 100)}%`,
+      summary: `${usual != null ? `Usual ${Math.round(usual * 100)}%. ` : ''}About ${taka(extraHour * 24)} extra a day at this rate.`,
+      detail: 'Something is changing the prompt on every reply (a new rule, a date or a shop field in the cached part). Check the last deploy.',
+      payload: { hit: Math.round(hit * 100), usual: usual == null ? null : Math.round(usual * 100), extraPerDay: Math.round(extraHour * 24) }, link: '/ai-cost' }, { now, host }));
+  } else if (!h || h.n < 50 || hit == null || hit >= CACHE_FLOOR) await clearAlert(db, 'AL-06', 'platform', now);
+}
+
+// AL-11: a paying shop (it has topped up before) out of credit while customers wrote in the last hour.
+// The seller gets a top-up nudge once a day. Clears when the shop has credit again.
+async function outOfCredit(db, team, { now, host }, add, notify) {
+  const rootOf = await rootIds(db);
+  const empty = await db.workspaces.find({ brand_group: null, credit_balance: { $lte: 0 }, 'admin_state.suspended_at': null, 'admin_state.churned_at': null }, { name: 1, credit_balance: 1 }).lean();
+  const live = new Set();
+  if (empty.length) {
+    const paid = new Set(await db.platformPayments.distinct('shop_id', { status: 'paid', shop_id: { $in: empty.map((w) => w._id) } }));
+    const wrote = await db.messages.aggregate([{ $match: { direction: 'in', created_at: { $gte: new Date(now - HOUR) } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]);
+    const waiting = new Map();
+    for (const r of wrote) waiting.set(rootOf(r._id), (waiting.get(rootOf(r._id)) ?? 0) + r.n);
+    const day = dhakaDayStart(now).toISOString().slice(0, 10);
+    for (const w of empty.filter((x) => paid.has(x._id) && waiting.get(x._id))) {
+      live.add(`shop:${w._id}`);
+      const owner = await ownerOf(db, w._id);
+      const a = await fireAlert(db, team, { rule: 'AL-11', target: `shop:${w._id}`, kind: 'same_day', severity: 'high', shopId: w._id,
+        title: `${w.name} is out of credit with customers waiting`,
+        summary: `${waiting.get(w._id)} customer message${waiting.get(w._id) === 1 ? '' : 's'} in the last hour got no AI reply. Owner ${owner?.phone || 'has no phone on file'}.`,
+        detail: 'The seller was sent a top-up reminder. Call if it stays empty.', payload: { waiting: waiting.get(w._id), ownerPhone: owner?.phone ?? '' }, link: `/shops/${w._id}` }, { now, host });
+      add(a);
+      await notify?.({ workspaceId: w._id, event: 'credit', title: 'Top up so the AI can reply', body: 'Your credit ran out and customers are writing. Top up to turn AI replies back on.', link: '/billing', ref: `topup-nudge:${w._id}:${day}` });
+    }
+  }
+  for (const a of await db.alerts.find({ rule: 'AL-11', open_key: { $ne: null } }, { target: 1 }).lean()) {
+    if (!live.has(a.target)) {
+      const w = await db.workspaces.findById(Number(a.target.split(':')[1]), { credit_balance: 1 }).lean();
+      if (!w || (w.credit_balance ?? 0) > 0) await clearAlert(db, 'AL-11', a.target, now);
+    }
+  }
+}
+
+// AL-05: the 9 AM list of shops whose last 7 days cost more (AI + Meta fees) than they paid in AI credit.
+async function losingMoney(db, team, now, day, host) {
+  const from = new Date(now - 7 * 24 * HOUR);
+  const rootOf = await rootIds(db);
+  const [ai, meta] = await Promise.all([
+    db.aiReplies.aggregate([{ $match: { created_at: { $gte: from } } }, { $group: { _id: '$workspace_id', cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
+    db.messages.aggregate([{ $match: { created_at: { $gte: from }, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: '$workspace_id', n: { $sum: '$meta_fee_bdt' } } }]),
+  ]);
+  const by = new Map();
+  const get = (id) => { const k = rootOf(id); if (!by.has(k)) by.set(k, { cost: 0, charged: 0 }); return by.get(k); };
+  for (const r of ai) { const x = get(r._id); x.cost += r.cost; x.charged += r.charged; }
+  for (const r of meta) get(r._id).cost += r.n;
+  const losing = [...by].filter(([, x]) => x.cost > x.charged && x.cost >= 1).map(([id, x]) => ({ id, ...x, margin: x.charged - x.cost })).sort((a, b) => a.margin - b.margin);
+  if (!losing.length) return null;
+  const names = new Map((await db.workspaces.find({ _id: { $in: losing.map((l) => l.id) } }, { name: 1 }).lean()).map((w) => [w._id, w.name]));
+  const lines = losing.slice(0, 10).map((l) => `${names.get(l.id) ?? `Shop ${l.id}`}: cost ${taka(l.cost)}, paid ${taka(l.charged)}, ${taka(l.margin)}`);
+  const total = losing.reduce((s, l) => s + l.margin, 0);
+  return fireAlert(db, team, { rule: 'AL-05', target: `digest:${day}`, kind: 'digest', severity: 'low', title: `${losing.length} shop${losing.length === 1 ? '' : 's'} losing money (7 days)`,
+    summary: `Together ${taka(total)} over the last 7 days.`, detail: lines.join('\n'), payload: { shops: losing.slice(0, 50).map((l) => ({ id: l.id, cost: Math.round(l.cost), charged: Math.round(l.charged) })) },
+    link: '/shops?tab=losing-money' }, { now, host }).then(report(db, now));
+}
+
+// AL-10: the 9 AM list of shops that fell under health 50 since yesterday's list.
+export const HEALTH_FLOOR = 50;
+async function healthDrops(db, team, now, day, host, rows) {
+  const below = rows.filter((r) => r.health < HEALTH_FLOOR && r.status !== 'churned');
+  const prev = (await db.platformSettings.findById('alerts_health_below').lean())?.value?.ids;
+  await db.platformSettings.updateOne({ _id: 'alerts_health_below' }, { $set: { value: { ids: below.map((r) => r.id), day }, updated_by: 'alerts', updated_at: now } }, { upsert: true });
+  if (!prev) return null; // first run: nothing to compare with
+  const before = new Set(prev);
+  const fresh = below.filter((r) => !before.has(r.id)).sort((a, b) => a.health - b.health);
+  if (!fresh.length) return null;
+  const lines = fresh.slice(0, 15).map((r) => `${r.name}: ${r.health}${r.weakest ? ` (${r.weakest})` : ''}`);
+  return fireAlert(db, team, { rule: 'AL-10', target: `digest:${day}`, kind: 'digest', severity: 'low', title: `${fresh.length} shop${fresh.length === 1 ? '' : 's'} dropped below health ${HEALTH_FLOOR}`,
+    summary: lines.slice(0, 3).join(' · '), detail: lines.join('\n'), payload: { shops: fresh.slice(0, 50).map((r) => ({ id: r.id, health: r.health })) }, link: '/shops?tab=at-risk' }, { now, host }).then(report(db, now));
 }

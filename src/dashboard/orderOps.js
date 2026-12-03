@@ -2,6 +2,7 @@ import { InboxError } from '../inbox.js';
 import { decryptSecret } from '../secrets.js';
 import { COURIERS, courierClient } from '../adapters/couriers.js';
 import { audit } from './util.js';
+import { connectionEvent, fire } from '../telemetry.js';
 
 // The order pipeline (OMS-02) and which moves are allowed from each stage.
 export const STAGES = ['pending', 'on_hold', 'approved', 'processing', 'ready_to_ship', 'in_transit', 'delivered', 'cancelled', 'returned'];
@@ -115,6 +116,22 @@ export async function autoBook(db, config, order, { emit = () => {}, fetchImpl, 
   }
 }
 
+// CH-08: courier health for the admin console. A rejected key is 'broken', any other failed booking a
+// 'warning'; a good booking writes 'ok' only when the last event for this shop and courier wasn't ok.
+export const KEY_REJECTED = /\b(401|403)\b|unauthori[sz]ed|forbidden|login failed|invalid (api )?key|api key|credential|check the keys/i;
+export function courierHealth(db, workspaceId, courier, err) {
+  const base = { workspaceId, platform: 'courier', externalId: courier, tokenType: 'api_key' };
+  if (err) {
+    const rejected = KEY_REJECTED.test(err.message ?? '');
+    return connectionEvent(db, { ...base, status: rejected ? 'broken' : 'warning', event: rejected ? 'key_rejected' : 'book_failed', errorMessage: err.message });
+  }
+  return fire(async () => {
+    const last = await db.connectionEvents.findOne({ brand_id: workspaceId, kind: 'courier', external_id: courier }, { status: 1 }).sort({ _id: -1 }).lean();
+    if (last && last.status !== 'ok') await connectionEvent(db, { ...base, status: 'ok', event: 'booked' });
+    return null;
+  }, 'courier health');
+}
+
 // Books a parcel with a courier (CRR-01). The shop's keys come from Settings → Couriers.
 export async function bookCourier(db, config, user, order, courier, { emit = () => {}, fetchImpl } = {}) {
   if (!COURIERS[courier]) throw new InboxError(400, 'Unknown courier');
@@ -132,8 +149,10 @@ export async function bookCourier(db, config, user, order, courier, { emit = () 
   try {
     result = await client.book(order);
   } catch (err) {
+    courierHealth(db, order.workspace_id, courier, err);
     throw new InboxError(502, `${COURIERS[courier].name} didn't accept order #${order.number}: ${err.message}`);
   }
+  courierHealth(db, order.workspace_id, courier, null);
   await db.insert(db.consignments, {
     workspace_id: order.workspace_id, order_id: order._id, courier, consignment_id: result.consignmentId, tracking_code: result.trackingCode,
     status: result.status, fee: result.fee ?? 0, events: [{ status: 'booked', at: new Date(), text: `Booked with ${COURIERS[courier].name}` }],

@@ -22,6 +22,13 @@
 #dash .hp-askform .input { flex: 1; min-width: 0; }
 #dash .hp-support { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #dash .hp-support > * { justify-content: center; text-align: center; text-decoration: none; }
+#dash .hp-contactlink { margin-top: 6px; align-self: flex-start; }
+#dash .hp-tickets { display: flex; flex-direction: column; gap: 8px; }
+#dash .hp-ticket { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+#dash .hp-ticket p { margin: 4px 0 0; color: var(--muted); }
+#dash .hp-tickethead { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+#dash .hp-tstatus { font-size: 12px; color: var(--muted); white-space: nowrap; }
+#dash .hp-tstatus.open { color: var(--blue, #2563eb); }
 #dash .hp-callme { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--panel-2); }
 #dash .hp-callrow { display: flex; justify-content: flex-end; gap: 6px; }
 #dash .hp-article { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }

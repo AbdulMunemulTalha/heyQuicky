@@ -54,6 +54,18 @@ export function portedRoutes(db, { notify = null } = {}) {
     res.json({ requests: list.filter((w) => w.settings?.plan_request).map((w) => ({ shopId: w._id, shop: w.name, plan: w.plan ?? 'starter', request: w.settings.plan_request })) });
   });
 
+  // SHP-17: a pause or cancel asked for in the seller's cancel flow, once staff have handled it.
+  router.post('/billing/plan-requests/:id/done', need('plan'), async (req, res) => {
+    const id = Number(req.params.id);
+    const shop = await db.workspaces.findById(id, { name: 1, 'settings.plan_request': 1 }).lean();
+    if (!shop?.settings?.plan_request) return res.status(404).json({ error: 'No request for this shop' });
+    const r = shop.settings.plan_request;
+    await db.workspaces.updateOne({ _id: id }, { $unset: { 'settings.plan_request': '' } });
+    await record(db, req, { action: 'plan_request_handled', shopId: id, shopName: shop.name, targetType: 'workspace', targetId: id,
+      summary: `Handled: ${r.kind === 'paused' ? 'pause 1 month' : r.kind === 'cancelled' ? 'cancel plan' : `move to ${planLabel(r.plan)}`}`, before: r, after: null, reason: String(req.body?.note ?? '').slice(0, 300) });
+    res.json({ ok: true });
+  });
+
   router.post('/shops/:id/plan', need('plan'), async (req, res) => {
     const plan = String(req.body?.plan ?? '');
     if (!PLANS.includes(plan)) return res.status(400).json({ error: 'plan must be starter, growth or pro' });
@@ -121,7 +133,8 @@ export function portedRoutes(db, { notify = null } = {}) {
 
   // Sign-up leads as a spreadsheet (until the Leads screen in Phase 1c). Founder only; logged.
   router.get('/leads.csv', need('export_leads'), async (req, res) => {
-    const leads = await db.leads.find().sort({ updated_at: -1 }).limit(20_000).lean();
+    // Do-not-contact leads never leave in an export (LD-10).
+    const leads = await db.leads.find({ do_not_contact: { $ne: true } }).sort({ updated_at: -1 }).limit(20_000).lean();
     await record(db, req, { action: 'export', targetType: 'leads', summary: `Exported ${leads.length} leads` });
     const head = ['signed_up', 'name', 'shop', 'email', 'mobile', 'messages_per_day', 'team_size', 'ad_spend', 'workspace_id', 'first_seen (Asia/Dhaka)', 'last_updated (Asia/Dhaka)'];
     const rows = leads.map((l) => [l.converted_at ? 'yes' : 'no', l.name, l.business_name, l.email, l.phone,

@@ -23,7 +23,7 @@ export const PUBLISH_SCOPES = ['pages_manage_posts', 'instagram_content_publish'
 
 const MAX_PAGE_REQUESTS = 10;
 
-export function createMetaClient({ appId, appSecret, graphVersion, publishScopes = false, fetchImpl = globalThis.fetch }) {
+export function createMetaClient({ appId, appSecret, graphVersion, publishScopes = false, policyWebhook = false, fetchImpl = globalThis.fetch }) {
   const base = `https://graph.facebook.com/${graphVersion}`;
   const url = (path, params = {}) => {
     const u = new URL(`${base}/${path}`);
@@ -90,7 +90,7 @@ export function createMetaClient({ appId, appSecret, graphVersion, publishScopes
 
     // Without this the Page's (and its Instagram account's) messages never reach our webhook.
     async subscribePage(pageId, pageToken) {
-      const data = await post(`${pageId}/subscribed_apps`, { subscribed_fields: 'messages,message_echoes' }, pageToken);
+      const data = await post(`${pageId}/subscribed_apps`, { subscribed_fields: policyWebhook ? 'messages,message_echoes,messaging_policy_enforcement' : 'messages,message_echoes' }, pageToken);
       if (data.success === false) throw new MetaApiError('Facebook refused to subscribe the Page to messages');
     },
 

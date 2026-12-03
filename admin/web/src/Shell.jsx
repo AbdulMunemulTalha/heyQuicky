@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link, go } from './router.jsx';
+import { Link } from './router.jsx';
+import Search from './Search.jsx';
 import { Brand, Icon } from './icons.jsx';
 import { initials } from './format.js';
 
 // The AdminSidebar frame's navigation. Items whose screen isn't built yet are shown but not clickable.
 export const NAV = [
   ['Overview', [['home', 'Home', '/', 'home']]],
-  ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', null]]],
-  ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', null]]],
+  ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', 'funnel']]],
+  ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', 'revenue']]],
   ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', 'ai-cost'], ['spark', 'AI quality', '/ai-quality', 'ai-quality'], ['pulse', 'Connection health', '/health', 'health']]],
-  ['Insights', [['cart', 'Commerce & messaging', '/commerce', null], ['layers', 'Feature adoption', '/adoption', null]]],
-  ['Trust', [['shield', 'Abuse & compliance', '/abuse', 'abuse'], ['help', 'Support', '/support', null]]],
-  ['System', [['flag', 'Announcements & flags', '/flags', 'flags'], ['gear', 'Platform settings', '/settings', null], ['users', 'Staff & roles', '/staff', 'staff'], ['file', 'Admin audit log', '/audit', 'audit']]],
+  ['Insights', [['cart', 'Commerce & messaging', '/commerce', 'commerce'], ['layers', 'Feature adoption', '/adoption', null]]],
+  ['Trust', [['shield', 'Abuse & compliance', '/abuse', 'abuse'], ['help', 'Support', '/support', 'support']]],
+  ['System', [['flag', 'Announcements & flags', '/flags', 'flags'], ['gear', 'Platform settings', '/settings', 'settings'], ['users', 'Staff & roles', '/staff', 'staff'], ['file', 'Admin audit log', '/audit', 'audit']]],
 ];
 
 export default function Shell({ me, path, counts = {}, onLogout, children }) {
@@ -47,12 +48,7 @@ export default function Shell({ me, path, counts = {}, onLogout, children }) {
       <div className="hq-main">
         <header className="hq-top">
           <button type="button" className="hq-menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
-          <form className="hq-search" role="search" onSubmit={(e) => { e.preventDefault(); const v = e.currentTarget.q.value.trim(); go(`/shops${v ? `?q=${encodeURIComponent(v)}` : ''}`); }}>
-            <Icon name="search" />
-            <span className="sr">Search</span>
-            <input name="q" type="search" aria-label="Search shops" placeholder="Search shops, owner name or phone, Facebook page..." />
-            <kbd>⌘K</kbd>
-          </form>
+          <Search />
           <span className="tz">Asia/Dhaka</span>
           <Link to="/alerts" className="hq-bell" title="Alerts" aria-label={counts.alerts ? `Alerts, ${counts.alerts} new` : 'Alerts'}><Icon name="bell" size={18} />{counts.alerts > 0 && <span className="n">{counts.alerts}</span>}</Link>
         </header>

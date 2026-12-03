@@ -40,6 +40,8 @@ test('alerts: AL-01, 02, 03 and 07 fire once and clear by themselves', async () 
     assert.equal(await db.alerts.countDocuments({ rule: 'AL-07' }), 1);
 
     // Everything recovers: a message arrives, the failures age out, a bKash payment goes through.
+    // The shop has credit, so the customer message doesn't trip AL-11 (paying shop out of credit).
+    await db.workspaces.updateOne({ _id: ws }, { $set: { credit_balance: 100 } });
     await put(db.messages, [{ conversation_id: 1, workspace_id: ws, direction: 'in', text: 'y', created_at: new Date(now.getTime() + 74 * MIN) }]);
     await put(db.platformPayments, [{ shop_id: ws, gateway: 'bkash', purpose: 'topup', amount_bdt: 500, status: 'paid', created_at: new Date(now.getTime() + 2 * MIN) }]);
     await runAlerts(db, { team: t, now: new Date(now.getTime() + 75 * MIN) });

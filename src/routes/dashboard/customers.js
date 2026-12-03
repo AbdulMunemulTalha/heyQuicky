@@ -3,6 +3,7 @@ import { InboxError } from '../../inbox.js';
 import { can, need } from '../../dashboard/permissions.js';
 import { audit, clampInt, csv, escapeRegex, bdPhone } from '../../dashboard/util.js';
 import { riskFor } from '../../dashboard/risk.js';
+import { sharedRiskFor } from '../../dashboard/sharedRisk.js';
 import { stage, orderTotal } from '../../dashboard/orderOps.js';
 
 const FILTERS = ['all', 'repeat', 'vip', 'high_risk'];
@@ -104,13 +105,15 @@ export function customerRoutes(db, _config, { auth, adapters }) {
       ...comments.map((x) => ({ kind: 'comment', text: x.text, post: posts.get(x.post_id) ?? '', at: x.created_at, link: `/comments/${x.post_id}` })),
     ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 20);
     const risk = riskOf(c);
+    // AB-09: the level from other shops' history only; never which shop.
+    const shared = await sharedRiskFor(db, c.phones[0], c.workspace_id);
     res.json({
       id: c._id, name: c.name || 'Customer', phones: showPhones ? c.phones : c.phones.map(mask), rawPhone: showPhones ? c.phones[0] ?? null : null,
       area: c.area || '', address: c.address || '', tags: c.tags ?? [], vip: Boolean(c.vip), aiOff: Boolean(c.ai_off), blocked: Boolean(c.blocked),
       stats: { orders: c.stats?.orders ?? 0, delivered: c.stats?.delivered ?? 0, returned: c.stats?.returned ?? 0, cancelled: c.stats?.cancelled ?? 0, spent: c.stats?.spent ?? 0 },
       deliveredRate: deliveredRate(c.stats),
       check: c.courier_check && { delivered: c.courier_check.delivered, total: c.courier_check.total, rate: c.courier_check.rate, sample: c.courier_check.source === 'sample' },
-      risk, channels: [...new Set(conversations.map((cv) => channels.get(cv.channel_id)).filter(Boolean))],
+      risk, sharedRisk: shared?.level ?? null, channels: [...new Set(conversations.map((cv) => channels.get(cv.channel_id)).filter(Boolean))],
       conversationId: conversations.sort((a, b) => new Date(b.last_message_at ?? 0) - new Date(a.last_message_at ?? 0))[0]?._id ?? null,
       timeline, notes: notes.map((n) => ({ id: n._id, text: n.text, by: authors.get(n.author_user_id) ?? '', at: n.created_at })),
       firstSeen: c.created_at, lastActive: c.last_active_at,

@@ -37,9 +37,9 @@ export function cleanAttribution(a) {
   return Object.keys(out).length ? out : null;
 }
 
-const activity = (db, leadId, type, meta = null, staffId = null) => db.insert(db.leadActivities, { lead_id: leadId, type, meta, staff_id: staffId });
+export const activity = (db, leadId, type, meta = null, staffId = null) => db.insert(db.leadActivities, { lead_id: leadId, type, meta, staff_id: staffId });
 
-async function moveStage(db, lead, to, meta = null) {
+export async function moveStage(db, lead, to, meta = null) {
   const from = lead.stage ?? null;
   if (from === to) return lead;
   const at = new Date();
@@ -49,7 +49,7 @@ async function moveStage(db, lead, to, meta = null) {
 }
 
 // Folds `drop` into `keep` (the older lead): keys, history and the furthest stage carry over.
-async function merge(db, keep, drop, { staffId = null } = {}) {
+export async function merge(db, keep, drop, { staffId = null } = {}) {
   await db.leads.deleteOne({ _id: drop._id });
   const set = { updated_at: new Date(), last_activity_at: new Date() };
   for (const col of ['name', 'business_name', 'phone', 'email']) if (!keep[col] && drop[col]) set[col] = drop[col];

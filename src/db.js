@@ -67,6 +67,8 @@ function defineModels(conn) {
     ai_sales: { type: String, enum: AI_SALES, default: 'consultative' },
     // AI chat agent: off, suggest (drafts for moderators) or auto (replies itself).
     ai_mode: { type: String, enum: ['off', 'suggest', 'auto'], default: 'suggest' },
+    // When ai_mode last changed (SHP-16: how long a shop's AI has been off).
+    ai_mode_at: { type: Date, default: null },
     // Policies, FAQs and anything else the owner wants the AI to know.
     shop_notes: { type: String, default: '' },
     // Dashboard settings (SLA, modules, delivery zones, spend caps, permissions…), see src/dashboard/settings.js.
@@ -76,6 +78,8 @@ function defineModels(conn) {
     plan: { type: String, default: 'starter' },
     plan_renews_at: { type: Date, default: null },
     trial_started_at: { type: Date, default: null },
+    // ST-03: when the free trial ends, from the starter credit settings in effect when the shop went live.
+    trial_ends_at: { type: Date, default: null },
     went_live_at: { type: Date, default: null },
     // Brands that belong to the same owner (brand switcher): the workspace id of the first one.
     brand_group: { type: Number, default: null, index: true },
@@ -150,8 +154,12 @@ function defineModels(conn) {
     access_token: { type: String, default: '' },
     // Set when Meta rejects the stored token, so the owner knows to reconnect.
     needs_reconnect: { type: Boolean, default: false },
+    // CH-05: Meta blocked or warned this Page / account ({ action, reason, at }); null when clear.
+    meta_restricted: { type: Schema.Types.Mixed, default: null },
     // The owner can keep the AI away from one channel (e.g. answer WhatsApp themselves).
     ai_enabled: { type: Boolean, default: true },
+    // When ai_enabled last changed (SHP-16).
+    ai_changed_at: { type: Date, default: null },
     waba_id: { type: String, default: null },
     // WhatsApp: the number as Meta shows it (+880 1712-345678), to spot the same number connected again.
     display_number: { type: String, default: null },
@@ -415,6 +423,10 @@ function defineModels(conn) {
     tags: { type: [String], default: [] },
     lost_reason: { type: String, default: null },
     paid_months: { type: [String], default: [] },
+    // LD-13: the latest call outcome and when to call back; LD-12: leads staff said are not the same person.
+    last_call: { type: Object, default: null },
+    next_callback_at: { type: Date, default: null },
+    not_duplicates: { type: [String], default: [] },
     field_seq: { type: Object, default: {} },
     created_at: createdAt,
     updated_at: { type: Date, default: () => new Date() },

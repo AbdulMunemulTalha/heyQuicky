@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { InboxError } from '../../inbox.js';
 import { ARTICLES, articleView, searchArticles } from '../../dashboard/helpArticles.js';
+import { openTicket } from '../../dashboard/support.js';
+import { teamId } from '../../dashboard/brands.js';
 
 // The page a path belongs to, for "Popular on this page".
 export function pageOf(path) {
@@ -58,8 +60,40 @@ export function helpRoutes(db, config, { auth, agent, adapters }) {
     if (to && adapters?.email) {
       await adapters.email.send({ to, subject: `Call request: ${ws?.name ?? 'a shop'}`, text: `${req.user.name} (${req.user.email}) at ${ws?.name ?? ''} asked for a call.\nPhone: ${phone}\nPage: ${req.body?.path ?? ''}\n\n${note}` });
     }
+    // SUP-04: before the shop is live this is a setup call; after, a support ticket (SUP-01).
+    const root = await teamId(db, req.user.workspace_id);
+    const shop = await db.workspaces.findById(root, { went_live_at: 1, onboarding_step: 1 }).lean();
+    if (!shop?.went_live_at) {
+      await db.insert(db.setupRequests, { shop_id: root, phone, need: 'setup', step: String(shop?.onboarding_step ?? ''), source: 'seller',
+        notes: note ? [{ text: note, by: req.user.name, at: new Date() }] : [] });
+    } else {
+      await openTicket(db, { workspaceId: root, userId: req.user._id, channel: 'callback', subject: 'Call me back', text: note || 'Please call me.', phone, path: req.body?.path ?? '', by: req.user.name });
+    }
     lastCall.set(key, Date.now());
     res.json({ ok: true });
+  });
+
+  // SUP-01: "Contact support" from the help bot. Adds to the shop's open ticket if there is one.
+  router.post('/help/ticket', auth, async (req, res) => {
+    const text = String(req.body?.text ?? '').trim().slice(0, 2000);
+    if (!text) throw new InboxError(400, 'Tell us what you need help with');
+    const root = await teamId(db, req.user.workspace_id);
+    const open = await db.supportTickets.findOne({ shop_id: root, status: 'open' }).sort({ created_at: -1 }).lean();
+    if (open) {
+      await db.supportTickets.updateOne({ _id: open._id }, { $push: { messages: { from: 'seller', by: req.user.name, text, at: new Date(), via: 'help_bot' } }, $set: { last_activity_at: new Date() } });
+      return res.json({ number: open.number, added: true });
+    }
+    const t = await openTicket(db, { workspaceId: root, userId: req.user._id, channel: 'help_bot', subject: String(req.body?.question || text).slice(0, 120), text,
+      phone: req.user.phone ?? '', path: req.body?.path ?? '', by: req.user.name });
+    res.json({ number: t.number, added: false });
+  });
+
+  // The shop's own help requests and HeyQuicky's replies.
+  router.get('/help/tickets', auth, async (req, res) => {
+    const root = await teamId(db, req.user.workspace_id);
+    const rows = await db.supportTickets.find({ shop_id: root }).sort({ last_activity_at: -1 }).limit(20).lean();
+    res.json({ tickets: rows.map((t) => ({ number: t.number, subject: t.subject, status: t.status, at: t.last_activity_at,
+      messages: (t.messages ?? []).filter((m) => m.from !== 'note').map((m) => ({ from: m.from, text: m.text, at: m.at })) })) });
   });
 
   return router;

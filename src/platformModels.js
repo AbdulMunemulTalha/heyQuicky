@@ -119,6 +119,8 @@ export function definePlatformModels(conn) {
     mrr_change_bdt: { type: Number, default: null }, // null until plan prices are set
     reason: { type: String, default: '' }, cancel_reason: { type: String, default: null },
     staff_id: { type: Number, default: null }, renews_at: { type: Date, default: null },
+    // SHP-17: the seller's own cancel / downgrade flow. source seller | staff; outcome paused | downgraded | call | cancelled.
+    source: { type: String, default: 'staff' }, outcome: { type: String, default: null }, note: { type: String, default: '' },
   }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
 
   // DATA-06: one row per onboarding step reached (once per step per shop or lead).
@@ -207,6 +209,122 @@ export function definePlatformModels(conn) {
     result: { type: Mixed, default: null }, error: { type: String, default: '' }, timeline: { type: [Mixed], default: [] },
   }, [{ status: 1, due_at: 1 }, { shop_id: 1 }]);
 
+  // SHP-02: a staff member's saved filters on a list screen, shown as an extra tab.
+  const savedView = ev({
+    staff_id: { type: Number, required: true }, page: { type: String, required: true }, name: { type: String, required: true },
+    filters: { type: Mixed, default: {} },
+  }, [{ staff_id: 1, page: 1 }]);
+
+  // BC-08: one invoice per paid HeyQuicky payment. token opens the public invoice page (/i/:token).
+  const invoice = ev({
+    number: { type: String, required: true }, payment_id: { type: Number, required: true }, shop_id: { type: Number, required: true },
+    shop_name: { type: String, default: '' }, owner_name: { type: String, default: '' }, owner_email: { type: String, default: '' }, owner_phone: { type: String, default: '' },
+    item: { type: String, required: true }, amount_bdt: { type: Number, required: true }, gateway: { type: String, default: '' }, trx_id: { type: String, default: null },
+    paid_at: { type: Date, required: true }, token: { type: String, required: true },
+    email_status: { type: String, enum: ['pending', 'emailed', 'no_email', 'failed'], default: 'pending' }, email_error: { type: String, default: '' },
+    sends: { type: [Mixed], default: [] }, // { at, via: email | whatsapp, by, ok }
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+  invoice.index({ payment_id: 1 }, { unique: true });
+  invoice.index({ token: 1 }, { unique: true });
+  invoice.index({ number: 1 }, { unique: true });
+
+  // BC-09: the AI stopped because the shop's monthly spend reached its cap. open_key is set while it lasts.
+  const capEvent = ev({
+    shop_id: { type: Number, required: true }, cap: { type: Number, required: true }, spent: { type: Number, default: 0 },
+    open_key: { type: String, default: null }, ended_at: { type: Date, default: null },
+    ended_how: { type: String, enum: [null, 'cap_raised', 'cap_removed', 'month_reset'], default: null },
+    contacted_at: { type: Date, default: null }, contacted_by: { type: String, default: '' },
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+  capEvent.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
+
+  // Platform-wide settings set in the admin console, one document per key (AIQ-11 ai_fallback, ST-01 to ST-03 later).
+  const platformSetting = new Schema({
+    _id: { type: String, required: true }, value: { type: Mixed, default: null },
+    updated_by: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
+  }, opts);
+
+  // SUP-01 / SUP-03: a shop asking HeyQuicky for help. channel help_bot | call | whatsapp | email | plan_cancel | staff.
+  const supportTicket = ev({
+    number: { type: Number, required: true }, shop_id: { type: Number, required: true }, user_id: { type: Number, default: null },
+    channel: { type: String, required: true }, subject: { type: String, required: true }, phone: { type: String, default: '' }, path: { type: String, default: '' },
+    status: { type: String, enum: ['open', 'solved'], default: 'open' }, assignee_id: { type: Number, default: null }, assignee_name: { type: String, default: '' },
+    messages: { type: [Mixed], default: [] }, // { from: seller | staff | system, by, text, at, via }
+    error_ids: { type: [Number], default: [] }, first_response_at: { type: Date, default: null }, solved_at: { type: Date, default: null },
+    last_activity_at: { type: Date, default: () => new Date() },
+  }, [{ status: 1, last_activity_at: -1 }, { shop_id: 1, created_at: -1 }, { assignee_id: 1, status: 1 }]);
+  supportTicket.index({ number: 1 }, { unique: true });
+
+  // SUP-05: an error a seller hit (a failed request in the seller app), grouped by code and where.
+  const errorReport = ev({
+    code: { type: String, required: true }, message: { type: String, default: '' }, where: { type: String, default: '' }, method: { type: String, default: '' },
+    status: { type: Number, default: 500 }, shop_id: { type: Number, default: null }, user_id: { type: Number, default: null }, detail: { type: Mixed, default: null },
+  }, [{ code: 1, where: 1, created_at: -1 }, { shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+
+  // AB-01 / AB-03: a flag raised by the abuse scan. key is unique, so a signal flags once; a new spike or a bigger group is a new key.
+  const abuseFlag = ev({
+    kind: { type: String, enum: ['spam', 'duplicate'], required: true }, key: { type: String, required: true },
+    shop_ids: { type: [Number], default: [] }, signal: { type: String, required: true }, detail: { type: Mixed, default: null },
+    since: { type: Date, required: true }, last_seen: { type: Date, default: () => new Date() },
+    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'suspended'], default: 'open' },
+    handled_by: { type: String, default: '' }, handled_at: { type: Date, default: null }, note: { type: String, default: '' },
+  }, [{ status: 1, created_at: -1 }]);
+  abuseFlag.index({ key: 1 }, { unique: true });
+
+  // AB-06: a shop's request for a copy of its data. token opens the ZIP at /x/:token until expires_at.
+  const dataExport = ev({
+    shop_id: { type: Number, required: true }, shop_name: { type: String, default: '' }, source: { type: String, default: 'email' },
+    note: { type: String, default: '' }, status: { type: String, enum: ['received', 'ready', 'downloaded', 'cancelled'], default: 'received' },
+    due_at: { type: Date, required: true }, token: { type: String, default: null }, expires_at: { type: Date, default: null },
+    downloads: { type: Number, default: 0 }, staff_id: { type: Number, default: null }, timeline: { type: [Mixed], default: [] },
+  }, [{ status: 1, created_at: -1 }]);
+  dataExport.index({ token: 1 }, { unique: true, partialFilterExpression: { token: { $type: 'string' } } });
+
+  // AB-09: staff decisions on the shared fraud list, one row per phone (digits, 01XXXXXXXXX).
+  // level: null (as computed) | medium (capped) | removed | suspicious (always high). base_* is the history at a reset.
+  const fraudEntry = ev({
+    phone: { type: String, required: true }, level: { type: String, default: null },
+    base_delivered: { type: Number, default: 0 }, base_returned: { type: Number, default: 0 }, base_cancelled: { type: Number, default: 0 },
+    reset_at: { type: Date, default: null }, note: { type: String, default: '' }, staff_name: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
+  });
+  fraudEntry.index({ phone: 1 }, { unique: true });
+  const fraudDispute = ev({
+    phone: { type: String, required: true }, from: { type: String, enum: ['customer', 'shop'], required: true }, shop_id: { type: Number, default: null },
+    explanation: { type: String, required: true }, other_side: { type: String, default: '' },
+    status: { type: String, enum: ['open', 'resolved'], default: 'open' }, decision: { type: String, default: null },
+    staff_name: { type: String, default: '' }, resolved_at: { type: Date, default: null },
+  }, [{ status: 1, created_at: -1 }, { phone: 1 }]);
+
+  // AB-07: every time staff open a customer conversation (AIQ-12 review and later the Support screen).
+  const chatAccess = ev({
+    staff_id: { type: Number, required: true }, staff_name: { type: String, default: '' }, shop_id: { type: Number, required: true },
+    conversation_id: { type: Number, required: true }, reason: { type: String, required: true }, note: { type: String, default: '' },
+    source: { type: String, default: 'ai_review' },
+  }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }, { conversation_id: 1 }]);
+
+  // LD-15 / LD-16: a saved list of leads (all conditions must match) and its Meta Custom Audience.
+  const leadSegment = ev({
+    name: { type: String, required: true }, conditions: { type: [Mixed], default: [] }, created_by: { type: Number, default: null },
+    audience: { type: Mixed, default: null }, // { ad_account, name, id, daily, last_sync_at, sent, invalid, approx, error }
+    updated_at: { type: Date, default: () => new Date() },
+  }, [{ created_at: -1 }]);
+  // LD-17: nudges for leads stuck in a stage. Each step waits delay_h after the one before (the first after entering the stage).
+  const leadAutomation = ev({
+    name: { type: String, required: true }, stage: { type: String, required: true }, on: { type: Boolean, default: false },
+    steps: { type: [Mixed], default: [] }, // [{ delay_h, channel: email | whatsapp | sms | call, subject, message }]
+    created_by: { type: Number, default: null }, updated_at: { type: Date, default: () => new Date() },
+  }, [{ on: 1 }]);
+  // LD-18: ad spend typed in by staff, per campaign per month (Meta's ad spend isn't read yet).
+  const adSpend = ev({
+    month: { type: String, required: true }, campaign: { type: String, required: true }, amount_bdt: { type: Number, required: true }, staff_id: { type: Number, default: null },
+  }, [{ month: 1, campaign: 1 }]);
+  // FN-03 / SUP-04: assisted setup requests (from the funnel's stuck list now, the seller's help form later).
+  const setupRequest = ev({
+    shop_id: { type: Number, required: true }, lead_id: { type: String, default: null }, phone: { type: String, default: '' },
+    need: { type: String, default: 'setup' }, step: { type: String, default: '' }, best_time: { type: String, default: '' },
+    owner_staff_id: { type: Number, default: null }, status: { type: String, default: 'new' }, // new | call_booked | done
+    source: { type: String, default: 'funnel' }, notes: { type: [Mixed], default: [] }, updated_at: { type: Date, default: () => new Date() },
+  }, [{ status: 1, created_at: -1 }, { shop_id: 1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -224,6 +342,21 @@ export function definePlatformModels(conn) {
     grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
     alerts: conn.model('Alert', alert, 'alerts'),
     deletionRequests: conn.model('DeletionRequest', deletionRequest, 'deletion_requests'),
+    savedViews: conn.model('SavedView', savedView, 'saved_views'),
+    invoices: conn.model('Invoice', invoice, 'invoices'),
+    capEvents: conn.model('CapEvent', capEvent, 'cap_events'),
+    platformSettings: conn.model('PlatformSetting', platformSetting, 'platform_settings'),
+    chatAccess: conn.model('ChatAccess', chatAccess, 'chat_access'),
+    abuseFlags: conn.model('AbuseFlag', abuseFlag, 'abuse_flags'),
+    supportTickets: conn.model('SupportTicket', supportTicket, 'support_tickets'),
+    errorReports: conn.model('ErrorReport', errorReport, 'error_reports'),
+    dataExports: conn.model('DataExport', dataExport, 'data_exports'),
+    fraudEntries: conn.model('FraudEntry', fraudEntry, 'fraud_entries'),
+    fraudDisputes: conn.model('FraudDispute', fraudDispute, 'fraud_disputes'),
+    leadSegments: conn.model('LeadSegment', leadSegment, 'lead_segments'),
+    leadAutomations: conn.model('LeadAutomation', leadAutomation, 'lead_automations'),
+    adSpend: conn.model('AdSpend', adSpend, 'ad_spend'),
+    setupRequests: conn.model('SetupRequest', setupRequest, 'setup_requests'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

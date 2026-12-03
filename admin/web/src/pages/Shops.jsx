@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { taka, initials } from '../format.js';
+import { api } from '../api.js';
+import { ago, taka, initials } from '../format.js';
 import { Link, go, usePath } from '../router.jsx';
-import { Empty, Loaded, Pill, useApi } from '../ui.jsx';
+import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import ShopDetail from './ShopDetail.jsx';
 
 const TABS = [
@@ -39,11 +40,18 @@ export function Health({ score }) {
 export default function Shops({ me }) {
   const id = Number(usePath().split('/')[2]);
   if (id) return <ShopDetail id={id} me={me} />;
-  return <Directory />;
+  return <Directory me={me} />;
 }
 
-function Directory() {
+const BLANK = { plan: '', type: '', city: '', channel: '', health: '', broken: '', owner: '' };
+const sinceText = (d) => (d ? ` · ${ago(d).replace(/ ago$/, '')}` : '');
+
+function Directory({ me }) {
   const [tab, setTab] = useState('all');
+  const [view, setView] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const views = useApi('/views?page=shops');
+  const staff = useApi('/staff-list');
   const fromUrl = () => new URLSearchParams(window.location.search).get('q') ?? '';
   const [text, setText] = useState(fromUrl);
   const [q, setQ] = useState(fromUrl);
@@ -53,13 +61,28 @@ function Directory() {
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);
   }, []);
-  const [f, setF] = useState({ plan: '', type: '', city: '', channel: '' });
+  const [f, setF] = useState(BLANK);
   const [page, setPage] = useState(1);
   useEffect(() => { const t = setTimeout(() => { setQ(text); setPage(1); }, 250); return () => clearTimeout(t); }, [text]);
   const params = new URLSearchParams({ tab, q, ...f, page: String(page), perPage: '25' });
   const res = useApi(`/shops?${params}`);
-  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setPage(1); };
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setPage(1); setView(null); };
   const d = res.data;
+  // SHP-02: a saved view sets the tab, search and filters at once.
+  const openView = (v) => {
+    setView(v.id);
+    setTab(v.filters.tab || 'all');
+    setText(v.filters.q || '');
+    setQ(v.filters.q || '');
+    setF({ ...BLANK, ...Object.fromEntries(Object.keys(BLANK).map((k) => [k, v.filters[k] ?? ''])) });
+    setPage(1);
+  };
+  const dropView = async (v) => {
+    await api(`/views/${v.id}`, { method: 'DELETE' });
+    if (view === v.id) setView(null);
+    views.reload();
+  };
+  const filtered = Object.values(f).some(Boolean) || q;
 
   return (
     <>
@@ -68,14 +91,22 @@ function Directory() {
           <h1>Shops</h1>
           <p>{d ? `${d.total} shops · ${d.counts.active} active · health score updates on every load` : 'Every shop on HeyQuicky'}</p>
         </div>
+        <div className="actions"><button type="button" className="hq-btn" disabled={!filtered && tab === 'all'} onClick={() => setSaving(true)}>Save view</button></div>
       </div>
       <div className="hq-tabs" role="tablist">
         {TABS.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => { setTab(key); setPage(1); }}>
+          <button key={key} type="button" role="tab" aria-selected={!view && tab === key} onClick={() => { setTab(key); setPage(1); setView(null); }}>
             {label}{d && <span className="hq-count">{d.counts[key]}</span>}
           </button>
         ))}
+        {(views.data?.views ?? []).map((v) => (
+          <span key={`v${v.id}`} className="hq-view-tab">
+            <button type="button" role="tab" aria-selected={view === v.id} onClick={() => openView(v)}>{v.name}</button>
+            <button type="button" className="x" aria-label={`Delete view ${v.name}`} title="Delete this view" onClick={() => dropView(v)}>×</button>
+          </span>
+        ))}
       </div>
+      {saving && <SaveView filters={{ tab, q, ...f }} onClose={() => setSaving(false)} onDone={(v) => { setSaving(false); views.reload(); setView(v.id); }} />}
       <section className="hq-card">
         <div className="hq-filters" style={{ paddingTop: 16 }}>
           <input className="hq-input sm" style={{ flex: '1 1 240px' }} type="search" placeholder="Shop, owner, phone, page" aria-label="Search shops" value={text} onChange={(e) => setText(e.target.value)} />
@@ -92,6 +123,14 @@ function Directory() {
             <option value="">All channels</option>
             <option value="messenger">Facebook</option><option value="instagram">Instagram</option><option value="whatsapp">WhatsApp</option>
           </select>
+          <select className="hq-select sm" aria-label="Health" value={f.health} onChange={set('health')}>
+            <option value="">Any health</option><option value="low">Under 50</option><option value="mid">50 to 74</option><option value="high">75 and up</option>
+          </select>
+          <select className="hq-select sm" aria-label="Staff owner" value={f.owner} onChange={set('owner')}>
+            <option value="">Any staff owner</option><option value="none">No staff owner</option>
+            {staff.data?.staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <label className="hq-check"><input type="checkbox" checked={f.broken === '1'} onChange={(e) => { setF({ ...f, broken: e.target.checked ? '1' : '' }); setPage(1); setView(null); }} /> Broken connection</label>
         </div>
         <Loaded q={res} rows={8}>
           {(data) => (data.shops.length === 0 ? <Empty title="No shops here">Try another tab or clear the filters.</Empty> : (
@@ -104,7 +143,11 @@ function Directory() {
                       <span className="hq-avatar">{initials(s.name)}</span>
                       <span style={{ minWidth: 0 }}>
                         <Link to={`/shops/${s.id}`} className="strong">{s.name}</Link>
-                        <span className="sub">{[s.category || 'No category', s.city === 'unknown' ? null : s.city, s.owner?.name].filter(Boolean).join(' · ')}</span>
+                        {tab === 'ai-off' && s.aiOff
+                          ? <span className="sub" style={{ color: 'var(--red)' }}>{s.aiOff[0].reason}{sinceText(s.aiOff[0].since)}{s.aiOff.length > 1 ? ` · +${s.aiOff.length - 1} more` : ''}</span>
+                          : tab === 'at-risk'
+                            ? <span className="sub">{s.weakest || 'Health under 50'} · <StaffOwner shop={s} staff={staff.data?.staff ?? []} canSet={me.permissions.view === true} onSet={res.reload} /></span>
+                            : <span className="sub">{[s.category || 'No category', s.city === 'unknown' ? null : s.city, s.owner?.name].filter(Boolean).join(' · ')}</span>}
                       </span>
                     </span>
                     <span>{PLAN(s.plan)}</span>
@@ -131,5 +174,47 @@ function Directory() {
         )}
       </section>
     </>
+  );
+}
+
+function SaveView({ filters, onClose, onDone }) {
+  const [name, setName] = useState('');
+  const act = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      const v = await api('/views', { method: 'POST', body: { page: 'shops', name, filters } });
+      toast(`Saved "${v.name}"`);
+      onDone(v);
+    });
+  };
+  return (
+    <Dialog title="Save this view" intro="The tab, search and filters you have now. Only you see your saved views." onClose={onClose}>
+      <form onSubmit={submit}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <label className="hq-field"><span>Name</span><input className="hq-input" autoFocus maxLength={40} required value={name} onChange={(e) => setName(e.target.value)} placeholder="Dhaka shops at risk" /></label>
+        <div className="row">
+          <button type="button" className="hq-btn" onClick={onClose}>Cancel</button>
+          <button className="hq-btn dark" disabled={act.busy || !name.trim()}>Save view</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// SHP-13: who looks after an at-risk shop, set inline.
+function StaffOwner({ shop, staff, canSet, onSet }) {
+  const act = useAction();
+  if (!canSet) return <span>{shop.staffOwner ? shop.staffOwner.name : 'No staff owner'}</span>;
+  const change = (e) => act.run(async () => {
+    await api(`/shops/${shop.id}/owner`, { method: 'POST', body: { staffId: e.target.value || null } });
+    onSet();
+  });
+  return (
+    <select className="hq-owner-pick" aria-label={`Staff owner for ${shop.name}`} value={shop.staffOwner?.id ?? ''} disabled={act.busy}
+      onClick={(e) => e.stopPropagation()} onChange={change}>
+      <option value="">Assign staff owner</option>
+      {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
   );
 }

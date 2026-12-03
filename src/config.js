@@ -56,6 +56,8 @@ export function loadConfig(env = process.env) {
       // Voice notes to text (AI-04). Without OPENAI_API_KEY, voice notes go to the team.
       openaiKey: cleanSecret(env.OPENAI_API_KEY),
       transcribeModel: env.TRANSCRIBE_MODEL || 'gpt-transcribe',
+      // AIQ-11: the backup model staff (or the automatic switch) can send all replies to during an outage. 'off' disables it.
+      fallbackModel: (env.AI_FALLBACK_MODEL || 'claude-sonnet-5-5').trim(),
     },
     meta: {
       appId: env.META_APP_ID || '',
@@ -66,6 +68,8 @@ export function loadConfig(env = process.env) {
       loginConfigId: env.META_LOGIN_CONFIG_ID || '',
       // CMT-06: also ask for posting permissions when connecting (turn on once Meta approves them).
       publishScopes: env.META_PUBLISH_SCOPES === '1',
+      // CH-05: also subscribe Pages to messaging_policy_enforcement (turn the field on in the Meta app first).
+      policyWebhook: env.META_POLICY_WEBHOOK === '1',
       // WhatsApp Embedded Signup configuration.
       whatsappConfigId: env.META_WHATSAPP_CONFIG_ID || '',
     },

@@ -11,6 +11,7 @@ import { createOrders } from './orders.js';
 import { createImporter } from './importer.js';
 import { createAiProvider } from './ai/provider.js';
 import { createAgent } from './ai/agent.js';
+import { withModelSettings } from './ai/fallback.js';
 import { createTranscriber } from './ai/transcribe.js';
 import { onStatusChange, onCourierStatus, onAiOrder, autoBook } from './dashboard/orderOps.js';
 import { createCapi } from './dashboard/capi.js';
@@ -30,6 +31,8 @@ import { fileRoute } from './routes/dashboard/savedReplies.js';
 import { mountAdmin } from '../admin/server/index.js';
 import { createNotifier } from './dashboard/notify.js';
 import { billRoutes } from './routes/bill.js';
+import { invoiceRoutes } from './dashboard/invoices.js';
+import { dataExportRoutes } from './dashboard/dataExport.js';
 import { widgetRoutes } from './routes/widget.js';
 import { sizePageRoutes } from './routes/sizePage.js';
 import { productPageRoutes } from './routes/productPage.js';
@@ -55,7 +58,9 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   const inbox = createInbox(db, config, { emit, fetchImpl });
   const orders = createOrders(db, inbox, { emit, notify });
   const importer = createImporter(db, config, inbox, { fetchImpl, emit });
-  const provider = aiProvider === undefined ? createAiProvider(config.ai) : aiProvider;
+  // AIQ-11 / ST-02: with no provider passed in, replies go through the model settings and the fallback switch
+  // (the main model, or the backup when the switch is on).
+  const provider = aiProvider === undefined ? withModelSettings(db, config.ai, createAiProvider) : aiProvider;
   const agent = createAgent(db, inbox, provider, { replyDelayMs: config.ai.replyDelayMs, notify, config, emit, fetchImpl,
     transcriber: createTranscriber({ apiKey: config.ai.openaiKey, model: config.ai.transcribeModel }) });
   // INT-04: every customer message also goes to the shop's webhooks.
@@ -94,7 +99,7 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
 
   app.disable('x-powered-by');
   // The admin console answers only on ADMIN_HOST; this must come before every other route.
-  const admin = mountAdmin(app, { db, notify, adapters, env, config });
+  const admin = mountAdmin(app, { db, notify, adapters, env, config, agent, ...(fetchImpl ? { fetchImpl } : {}) });
   // Keep the raw body so webhook signatures can be checked against the exact bytes.
   app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
@@ -105,6 +110,10 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   app.use(courierHookRoutes(db, { emit, notify }));
   // Customer bill pages (screen 20): public, behind each order's unguessable link.
   app.use(billRoutes(db, config, { notify }));
+  // HeyQuicky invoices for shops (BC-08): public, behind each invoice's unguessable link.
+  app.use(invoiceRoutes(db, config));
+  // A shop's data export (AB-06): public, behind an unguessable link that expires.
+  app.use(dataExportRoutes(db));
   app.use(payRoutes(db, config, { inbox, notify, fetchImpl }));
   app.use(extensionPublicRoutes(db, config));
   app.use(sizePageRoutes(db));

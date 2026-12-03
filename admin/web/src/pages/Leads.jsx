@@ -3,6 +3,7 @@ import { api, download } from '../api.js';
 import { ago, when } from '../format.js';
 import { go } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
+import { LeadWork, Nudges, Report, Segments } from './LeadsExtras.jsx';
 
 export const STAGE = { captured: 'Captured', signed_up: 'Signed up', page_connected: 'Page connected', onboarding_complete: 'Onboarded', first_ai_order: 'First AI order',
   paid: 'Paid', repeat_paid: 'Paid again', churned: 'Churned', lost: 'Lost' };
@@ -25,24 +26,48 @@ function activityText(a) {
   return a.type.replace(/_/g, ' ');
 }
 
-// Leads: stage tabs, list and detail (LD-03 to LD-10, P0 parts).
+const VIEWS = [['leads', 'Leads'], ['segments', 'Segments'], ['nudges', 'Nudges'], ['report', 'Report']];
+
+// Leads: stage tabs, list and detail (LD-03 to LD-14), segments (LD-15, LD-16), nudges (LD-17) and the report (LD-18).
 export default function Leads({ me }) {
-  const [f, setF] = useState({ stage: 'all', q: '', source: '', step: '', stuck: '', page: 1 });
-  const [pick, setPick] = useState(null);
-  const [q, setQ] = useState('');
-  useEffect(() => { const t = setTimeout(() => setF((x) => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(t); }, [q]);
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '' && v !== 'all')).toString();
-  const list = useApi(`/leads?${qs}`);
-  const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: 1 }));
+  const [view, setView] = useState('leads');
   return (
     <>
       <div className="hq-head">
         <div className="t">
           <h1>Leads</h1>
-          <p>Everyone who typed their details in onboarding, from first keystroke to paying. Last 30 days.</p>
+          <p>Everyone who typed their details in onboarding, from first keystroke to paying.</p>
         </div>
-        {me.permissions.export_leads === true && <div className="actions"><button type="button" className="hq-btn" onClick={() => download('/leads.csv')}>Export CSV</button></div>}
+        {view === 'leads' && me.permissions.export_leads === true && <div className="actions"><button type="button" className="hq-btn" onClick={() => download('/leads.csv')}>Export CSV</button></div>}
       </div>
+      <div className="hq-seg inline hq-view-tabs" role="tablist" aria-label="Leads view">
+        {VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}>{label}</button>)}
+      </div>
+      {view === 'leads' && <LeadList me={me} />}
+      {view === 'segments' && <Segments me={me} />}
+      {view === 'nudges' && <Nudges me={me} />}
+      {view === 'report' && <Report me={me} />}
+    </>
+  );
+}
+
+function LeadList({ me }) {
+  const [f, setF] = useState({ stage: 'all', q: '', source: '', step: '', stuck: '', tag: '', owner: '', callbacks: '', page: 1 });
+  // Search (HOME-08) opens a lead as /leads?lead=<id>.
+  const [pick, setPick] = useState(() => new URLSearchParams(window.location.search).get('lead'));
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const on = () => { const id = new URLSearchParams(window.location.search).get('lead'); if (id) setPick(id); };
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
+  }, []);
+  useEffect(() => { const t = setTimeout(() => setF((x) => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(t); }, [q]);
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '' && v !== 'all')).toString();
+  const list = useApi(`/leads?${qs}`);
+  const set = (k, v) => setF((x) => ({ ...x, [k]: v, page: 1 }));
+  const tags = useApi('/lead-tags');
+  return (
+    <>
       <Loaded q={list} rows={8}>{(d) => (
         <>
           <div className="hq-stage-tabs" role="tablist" aria-label="Lead stage">
@@ -65,10 +90,19 @@ export default function Leads({ me }) {
                 <select className="hq-select sm" aria-label="Stuck" value={f.stuck} onChange={(e) => set('stuck', e.target.value)}>
                   <option value="">Stuck: Any</option><option value="1d">Quiet 1 day+</option><option value="3d">Quiet 3 days+</option><option value="7d">Quiet 7 days+</option>
                 </select>
+                <select className="hq-select sm" aria-label="Owner" value={f.owner} onChange={(e) => set('owner', e.target.value)}>
+                  <option value="">Owner: Anyone</option><option value="me">Mine</option><option value="none">Nobody</option>
+                </select>
+                {(tags.data?.tags ?? []).length > 0 && (
+                  <select className="hq-select sm" aria-label="Tag" value={f.tag} onChange={(e) => set('tag', e.target.value)}>
+                    <option value="">Tag: Any</option>{tags.data.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count})</option>)}
+                  </select>
+                )}
+                <button type="button" className={`hq-btn sm${f.callbacks ? ' dark' : ''}`} aria-pressed={Boolean(f.callbacks)} onClick={() => set('callbacks', f.callbacks ? '' : 'due')}>Call backs due{d.callbacksDue ? ` · ${d.callbacksDue}` : ''}</button>
               </div>
               {d.leads.length === 0 ? <Empty title="No leads here">Try another stage or clear the filters.</Empty> : (
-                <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.4fr) 110px 120px minmax(120px, 1fr) minmax(110px, 1fr) 80px', '--min': '760px' }}>
-                  <div className="hq-tr th" role="row"><span>Lead</span><span>Phone</span><span>Stage</span><span>Stopped at</span><span>Source</span><span>Last seen</span></div>
+                <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.4fr) 110px 120px minmax(120px, 1fr) minmax(110px, 1fr) minmax(110px, 1fr) 80px', '--min': '900px' }}>
+                  <div className="hq-tr th" role="row"><span>Lead</span><span>Phone</span><span>Stage</span><span>Stopped at</span><span>Source</span><span>Owner · last call</span><span>Last seen</span></div>
                   {d.leads.map((l) => (
                     <button type="button" className="hq-tr hq-tr-btn" role="row" key={l.id} aria-current={pick === l.id ? 'true' : undefined} onClick={() => setPick(l.id)}>
                       <span><strong>{l.name || 'No name yet'}</strong><span className="muted sub">{l.business || '-'}</span></span>
@@ -76,6 +110,7 @@ export default function Leads({ me }) {
                       <span><Pill tone={STAGE_TONE[l.stage]}>{STAGE[l.stage] ?? l.stage}</Pill></span>
                       <span className="muted">{l.step ? `Step ${l.step.n} · ${l.step.label}` : '-'}</span>
                       <span className="muted">{SOURCE[l.source]}{l.campaign ? ` · ${l.campaign}` : ''}</span>
+                      <span className="muted">{l.owner?.name ?? '-'}{l.lastCall && <span className="sub">{l.lastCall.label}</span>}{l.nextCallback && <span className="sub" style={{ color: new Date(l.nextCallback) <= new Date() ? 'var(--red)' : undefined }}>Call back {when(l.nextCallback)}</span>}</span>
                       <span className="muted">{ago(l.lastSeen)}</span>
                     </button>
                   ))}
@@ -115,7 +150,7 @@ function LeadDetail({ id, me, onChanged }) {
               <Pill tone={STAGE_TONE[l.stage]}>{STAGE[l.stage]}</Pill>
             </div>
             {l.dnc && <div className="hq-banner red">Do not contact. {l.optedOutAt ? `Since ${when(l.optedOutAt)}.` : ''} Leave them out of calls, nudges and audiences.</div>}
-            {l.duplicates.length > 0 && <div className="hq-banner">Possible duplicate: {l.duplicates.map((x) => `"${x.name || 'No name'}" (${STAGE[x.stage] ?? x.stage}, ${when(x.at)})`).join(', ')} has the same phone or email.</div>}
+            {l.duplicates.length > 0 && me.permissions.view !== true && <div className="hq-banner">Possible duplicate: {l.duplicates.map((x) => `"${x.name || 'No name'}" (${STAGE[x.stage] ?? x.stage}, ${when(x.at)})`).join(', ')} has the same phone or email.</div>}
             <div className="hq-kv two">
               <div><span>Phone</span><b>{l.phone || '-'}</b></div>
               <div><span>Email</span><b>{l.email || '-'}</b></div>
@@ -130,6 +165,8 @@ function LeadDetail({ id, me, onChanged }) {
                 <a className="hq-btn sm" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>
               </div>
             )}
+
+            <LeadWork l={l} me={me} reload={() => { q.reload(); onChanged(); }} />
 
             <h3 className="hq-sub">Journey</h3>
             <ol className="hq-journey">
@@ -157,7 +194,6 @@ function LeadDetail({ id, me, onChanged }) {
                 <button type="button" className="hq-btn sm" onClick={() => go(`/shops/${l.shop.id}`)}>Open shop</button>
               </div>
             )}
-            {l.tags.length > 0 && <div className="hq-tags">{l.tags.map((t) => <Pill key={t}>{t}</Pill>)}</div>}
 
             {!l.dnc && me.permissions.view === true && <button type="button" className="hq-btn sm danger block" style={{ marginTop: 16 }} onClick={() => setDnc(true)}>Do not contact</button>}
             {dnc && <DncDialog lead={l} onClose={() => setDnc(false)} onDone={() => { setDnc(false); q.reload(); onChanged(); }} />}

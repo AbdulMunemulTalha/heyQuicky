@@ -2,6 +2,9 @@ import { usageCost, toTaka } from './pricing.js';
 import { dhakaMonthStart } from '../dashboard/util.js';
 import { setting, DEFAULT_CAPS } from '../dashboard/settings.js';
 import { teamId } from '../dashboard/brands.js';
+import { isDuplicateKey } from '../db.js';
+import { fire, messageTypeOf } from '../telemetry.js';
+import { pricingNow, flatPrice } from '../dashboard/platformConfig.js';
 
 // AI credit (BIL-01/02/03/06): every model call is priced from its real token usage, charged to the
 // shop in taka (cost × USD_TO_BDT × (1 + AI_MARKUP_PCT%)), and recorded so Billing can list it.
@@ -19,7 +22,10 @@ export async function canSpend(db, workspaceId, now = new Date(), { enforced = t
     // The monthly cap covers every brand, since they share the credit.
     const ids = (await db.workspaces.find({ $or: [{ _id: root }, { brand_group: root }] }, { _id: 1 }).lean()).map((w) => w._id);
     const [m] = await db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: dhakaMonthStart(now) } } }, { $group: { _id: null, cost: { $sum: '$cost' } } }]);
-    if ((m?.cost ?? 0) >= caps.monthly) return { ok: false, reason: 'cap' };
+    if ((m?.cost ?? 0) >= caps.monthly) {
+      fire(() => openCapEvent(db, root, caps.monthly, m.cost), 'cap event');
+      return { ok: false, reason: 'cap' };
+    }
   }
   return { ok: true };
 }
@@ -30,7 +36,17 @@ export async function meter(db, config, { workspaceId, model, usage, kind = 'rep
   const priced = usageCost(model, usage);
   if (!priced) return null;
   const rate = { usdToBdt: config.ai?.usdToBdt ?? 122, markupPct: config.ai?.markupPct ?? 0 };
-  const cost = toTaka(priced.usd, rate);
+  let cost = toTaka(priced.usd, rate);
+  // ST-01: once a Founder sets prices per reply type, replies cost that flat price instead of cost plus markup.
+  const { prices } = await pricingNow(db);
+  if (prices) {
+    let type = facts.message_type ?? null;
+    if (!type && conversationId && ['reply', 'comment', 'followup', 'draft'].includes(kind)) {
+      type = messageTypeOf(await db.messages.findOne({ conversation_id: conversationId, direction: 'in' }, { text: 1, attachments: 1, payload: 1 }).sort({ created_at: -1 }).lean());
+    }
+    const flat = flatPrice(prices, kind, type);
+    if (flat != null) cost = flat;
+  }
   const saved = toTaka(priced.savedUsd, { ...rate, markupPct: 0 });
   const root = await teamId(db, workspaceId);
   const charging = cost > 0 && Boolean(config.ai?.creditEnforced);
@@ -55,4 +71,17 @@ export async function meter(db, config, { workspaceId, model, usage, kind = 'rep
     }
   }
   return { id: entry.id, cost, saved, usd: priced.usd };
+}
+
+// BC-09: one row while the AI is stopped by the monthly cap. The admin job closes it (cap raised or
+// removed, or the month turned over).
+export async function openCapEvent(db, shopId, cap, spent) {
+  const key = `cap:${shopId}`;
+  if (await db.capEvents.exists({ open_key: key })) return null;
+  try {
+    return await db.insert(db.capEvents, { shop_id: shopId, cap, spent: Math.round(spent * 100) / 100, open_key: key });
+  } catch (err) {
+    if (isDuplicateKey(err)) return null;
+    throw err;
+  }
 }

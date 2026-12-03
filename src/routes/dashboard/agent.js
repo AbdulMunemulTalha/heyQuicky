@@ -4,7 +4,7 @@ import { need } from '../../dashboard/permissions.js';
 import { audit, dhakaDayStart } from '../../dashboard/util.js';
 import { publish, rollback } from '../../dashboard/training.js';
 import { AI_STYLES, AI_ADDRESS, AI_SALES } from '../../db.js';
-import { aiModeOf } from '../../dashboard/aiMode.js';
+import { aiModeOf, stampChannelAi } from '../../dashboard/aiMode.js';
 
 const DELAYS = ['instant', '1-3', '3-6', '6-10'];
 const KINDS = ['policy', 'delivery', 'exchange', 'hours', 'faq', 'payment', 'other'];
@@ -71,6 +71,7 @@ export function agentRoutes(db, _config, { auth, agent, emit }) {
     if (req.params.id === 'comments') {
       await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: { 'settings.comments_ai': on } });
     } else {
+      await stampChannelAi(db, Number(req.params.id), req.user.workspace_id, on);
       const r = await db.channels.updateOne({ _id: Number(req.params.id), workspace_id: req.user.workspace_id }, { $set: { ai_enabled: on } });
       if (!r.matchedCount) throw new InboxError(404, 'Channel not found');
     }

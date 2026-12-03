@@ -16,9 +16,14 @@ import AiCost from './pages/AiCost.jsx';
 import Health from './pages/Health.jsx';
 import Alerts from './pages/Alerts.jsx';
 import AiQuality from './pages/AiQuality.jsx';
+import Funnel from './pages/Funnel.jsx';
+import Commerce from './pages/Commerce.jsx';
+import Revenue from './pages/Revenue.jsx';
 import Abuse from './pages/Abuse.jsx';
+import Support from './pages/Support.jsx';
+import Settings from './pages/Settings.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse, '/funnel': Funnel, '/commerce': Commerce, '/revenue': Revenue, '/support': Support, '/settings': Settings };
 
 export default function App() {
   const path = usePath();
@@ -36,8 +41,8 @@ export default function App() {
   // Live badge counts for the screens that exist so far.
   const loadCounts = useCallback(async () => {
     try {
-      const [failed, plans, alerts] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests'), api('/alerts/count')]);
-      setCounts({ billing: failed.topups.length + plans.requests.length, alerts: alerts.open });
+      const [failed, plans, alerts, support] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests'), api('/alerts/count'), api('/support/tickets?view=mine').catch(() => null)]);
+      setCounts({ billing: failed.topups.length + plans.requests.length, alerts: alerts.open, support: support?.kpis.open ?? 0 });
     } catch { /* badges are a nicety */ }
   }, []);
   useEffect(() => {

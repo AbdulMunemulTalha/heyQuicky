@@ -21,9 +21,13 @@ export default function Help({ onClose, tab: startTab = 'help' }) {
   const [asked, setAsked] = useState(null);
   const [busy, setBusy] = useState(false);
   const [calling, setCalling] = useState(false);
+  const [contact, setContact] = useState(null); // SUP-01: the text of a help request being written
+  const [tickets, setTickets] = useState([]);
   useEffect(() => {
     dash(`/help?path=${encodeURIComponent(path)}&lang=${t.lang}`).then(setD).catch((err) => toast(err.message, 'red'));
   }, [path, t.lang]);
+  const loadTickets = () => dash('/help/tickets').then((r) => setTickets(r.tickets ?? [])).catch(() => {});
+  useEffect(() => { loadTickets(); }, []);
   async function ask(e) {
     e?.preventDefault();
     if (!q.trim()) return;
@@ -72,8 +76,10 @@ export default function Help({ onClose, tab: startTab = 'help' }) {
                   {asked.none ? t('hp.noAnswer') : asked.answer}
                   {asked.link && <> <button type="button" className="hp-link" onClick={() => go(asked.link)}>{t('hp.openForMe')}</button></>}
                 </div>
+                {contact === null && <button type="button" className="hp-link hp-contactlink" onClick={() => setContact(asked.q)}>{asked.none ? t('hp.contact') : t('hp.stillStuck')}</button>}
               </div>
             )}
+            {contact !== null && <ContactSupport t={t} start={contact} question={asked?.q ?? ''} path={path} onDone={(sent) => { setContact(null); if (sent) loadTickets(); }} />}
             <form className="hp-askform" onSubmit={ask}>
               <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('hp.askPh')} maxLength={300} aria-label={t('hp.askTitle')} />
               <Button type="submit" variant="primary" size="sm" busy={busy} disabled={!q.trim()}>{t('hp.ask')}</Button>
@@ -86,9 +92,46 @@ export default function Help({ onClose, tab: startTab = 'help' }) {
             {wa && <a className="btn" href={wa} target="_blank" rel="noreferrer">{t('hp.whatsapp')}</a>}
           </div>
           {calling && <CallMe t={t} defaultPhone={me?.user.phone ?? ''} path={path} onDone={() => setCalling(false)} />}
+          {tickets.length > 0 && (
+            <section className="hp-tickets">
+              <small className="hp-label">{t('hp.yourRequests')}</small>
+              {tickets.slice(0, 3).map((k) => {
+                const last = k.messages.at(-1);
+                return (
+                  <div key={k.number} className="hp-ticket">
+                    <div className="hp-tickethead"><strong className="bn-ok">#{k.number} · {k.subject}</strong><span className={`hp-tstatus ${k.status}`}>{k.status === 'solved' ? t('hp.solved') : t('hp.open')}</span></div>
+                    {last && <p className="small bn-ok">{last.from === 'staff' ? `${t('hp.teamSays')} ` : ''}{last.text}</p>}
+                  </div>
+                );
+              })}
+            </section>
+          )}
         </div>
       )}
     </Drawer>
+  );
+}
+
+// SUP-01: "Contact support" from the help bot. Becomes a ticket the HeyQuicky team answers.
+function ContactSupport({ t, start, question, path, onDone }) {
+  const [text, setText] = useState(start);
+  const [busy, setBusy] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await dash('/help/ticket', { method: 'POST', body: { text, question, path } });
+      toast(t('hp.ticketSent', { n: r.number }), 'green');
+      onDone(true);
+    } catch (err) { toast(err.message, 'red'); }
+    setBusy(false);
+  }
+  return (
+    <form className="hp-callme" onSubmit={send}>
+      <strong className="small">{t('hp.contactTitle')}</strong>
+      <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('hp.contactPh')} maxLength={2000} aria-label={t('hp.contactTitle')} />
+      <div className="hp-callrow"><Button size="sm" onClick={() => onDone(false)}>{t('common.cancel')}</Button><Button size="sm" type="submit" variant="primary" busy={busy} disabled={!text.trim()}>{t('hp.send')}</Button></div>
+    </form>
   );
 }
 

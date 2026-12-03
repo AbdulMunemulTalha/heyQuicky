@@ -4,10 +4,12 @@ import { ago, initials, taka, when } from '../format.js';
 import { Link } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import { Channels, PLAN, STATUS_LABEL, STATUS_TONE, healthTone } from './Shops.jsx';
+import { ShopInvoicesCaps } from './BillingExtras.jsx';
+import { SupportTab, LeaveFlow } from './ShopSupport.jsx';
 
 const TABS = [
   ['overview', 'Overview'], ['channels', 'Channels'], ['billing', 'Billing'], ['ai', 'AI'],
-  ['orders', 'Orders', 'Coming in a later phase'], ['team', 'Team'], ['support', 'Support', 'Coming in a later phase'], ['log', 'Admin log'],
+  ['orders', 'Orders'], ['team', 'Team'], ['support', 'Support'], ['log', 'Admin log'],
 ];
 const GRANT_REASONS = ['Compensation for downtime', 'Goodwill', 'Trial extension', 'Promotion', 'Correction'];
 const CREDIT_LIMIT = 1000;
@@ -15,6 +17,12 @@ const PLATFORM = { messenger: 'Facebook', instagram: 'Instagram', whatsapp: 'Wha
 const day = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const changed = () => window.dispatchEvent(new Event('admin:changed'));
 const can = (me, key) => me.permissions[key] === true || me.permissions[key] === 'limit';
+const withBrand = (path, brand) => (brand ? `${path}?brand=${brand}` : path);
+const MODULE_LABEL = { inbox: 'Inbox', orders: 'Orders', analytics: 'Analytics', courier: 'Courier', catalog: 'Catalog', growth: 'Growth', coupons: 'Coupons',
+  payments: 'Payments', tickets: 'Tickets', bookings: 'Bookings', quotes: 'Quotes', content: 'Content studio' };
+const COURIER_LABEL = { steadfast: 'Steadfast', pathao: 'Pathao', redx: 'RedX', paperfly: 'Paperfly', ecourier: 'eCourier', carrybee: 'CarryBee' };
+const PAY_LABEL = { cod: 'Cash on delivery', bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', bank: 'Bank', gateway: 'Card / gateway', paid: 'Paid in full', none: 'Not set' };
+const for_ = (d) => (d ? ago(d).replace(/ ago$/, '') : '');
 
 function pausedNow(state) {
   const now = Date.now();
@@ -27,6 +35,7 @@ function pausedNow(state) {
 export default function ShopDetail({ id, me }) {
   const q = useApi(`/shops/${id}`);
   const [tab, setTab] = useState('overview');
+  const [brand, setBrand] = useState(null);
   const [dialog, setDialog] = useState(null);
   const done = () => { setDialog(null); q.reload(); changed(); };
   return (
@@ -62,16 +71,24 @@ export default function ShopDetail({ id, me }) {
             </div>
             {suspended && <div className="hq-banner red" role="status">Suspended {when(s.adminState.suspended_at)}: {s.adminState.suspend_reason}. The AI and broadcasts are off and the shop sees a red banner.</div>}
             {!suspended && paused && <div className="hq-banner" role="status">{paused.ai && paused.br ? 'AI and broadcasts' : paused.ai ? 'AI' : 'Broadcasts'} paused {new Date(paused.until).getUTCFullYear() >= 9999 ? 'until resumed' : `until ${when(paused.until)}`}: {s.adminState.pause_reason}</div>}
+            {brand && (
+              <div className="hq-banner" role="status">
+                Showing {d.brands.find((b) => b.id === brand)?.name ?? 'one brand'} only on Channels, AI and Orders.{' '}
+                <button type="button" className="hq-linkbtn" onClick={() => setBrand(null)}>Show all brands</button>
+              </div>
+            )}
             <div className="hq-tabs" role="tablist">
               {TABS.map(([key, label, off]) => (
                 <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={Boolean(off)} title={off} onClick={() => setTab(key)}>{label}</button>
               ))}
             </div>
-            {tab === 'overview' && <Overview d={d} me={me} onNote={q.reload} />}
-            {tab === 'channels' && <ChannelsTab id={id} me={me} />}
-            {tab === 'billing' && <BillingTab id={id} me={me} onGrant={() => setDialog('credit')} />}
-            {tab === 'ai' && <AiTab id={id} />}
+            {tab === 'overview' && <Overview d={d} me={me} onNote={q.reload} onBrand={d.brands.length > 1 ? (b) => { setBrand(b); setTab('channels'); } : null} />}
+            {tab === 'channels' && <ChannelsTab key={brand ?? 'all'} id={id} me={me} brand={brand} />}
+            {tab === 'billing' && <BillingTab id={id} me={me} onGrant={() => setDialog('credit')} onChanged={done} />}
+            {tab === 'ai' && <AiTab key={brand ?? 'all'} id={id} me={me} brand={brand} brands={d.brands} />}
+            {tab === 'orders' && <OrdersTab key={brand ?? 'all'} id={id} brand={brand} />}
             {tab === 'team' && <TeamTab id={id} />}
+            {tab === 'support' && <SupportTab id={id} />}
             {tab === 'log' && <LogTab id={id} />}
             {dialog === 'credit' && <CreditDialog shop={s} me={me} onClose={() => setDialog(null)} onDone={done} />}
             {dialog === 'view' && <ViewAsDialog shop={s} me={me} onClose={() => setDialog(null)} />}
@@ -96,7 +113,7 @@ function Tile({ label, value, sub, tone }) {
 const signed = (n, unit = '%') => (n == null ? null : `${n > 0 ? '+' : ''}${n}${unit}`);
 const toneOf = (n) => (n == null || n === 0 ? '' : n > 0 ? 'up' : 'down');
 
-function Overview({ d, me, onNote }) {
+function Overview({ d, me, onNote, onBrand }) {
   const k = d.kpis;
   return (
     <>
@@ -127,14 +144,19 @@ function Overview({ d, me, onNote }) {
         <div className="hq-stack">
           <section className="hq-card">
             <div className="hq-card-head"><div className="t"><h2>Brands under this account · {d.brands.length}</h2></div></div>
-            {d.brands.map((b) => (
-              <div key={b.id} className="hq-list-row">
-                <span className="hq-avatar n">{initials(b.name)}</span>
-                <div className="t"><strong>{b.name}</strong><span className="sub">{b.channels} channel{b.channels === 1 ? '' : 's'} · since {day(b.createdAt)}</span></div>
-                {b.broken && <Pill tone="red">Channel broken</Pill>}
-              </div>
-            ))}
-            <div className="hq-foot">Credit and plan are shared across brands.</div>
+            {d.brands.map((b) => {
+              const body = (
+                <>
+                  <span className="hq-avatar n">{initials(b.name)}</span>
+                  <div className="t"><strong>{b.name}</strong><span className="sub">{b.channels} channel{b.channels === 1 ? '' : 's'} · {b.orders30} order{b.orders30 === 1 ? '' : 's'} in 30 days · since {day(b.createdAt)}</span></div>
+                  {b.broken ? <Pill tone="red">Channel broken</Pill> : b.quiet ? <Pill tone="yellow">Quiet 24h</Pill> : null}
+                </>
+              );
+              return onBrand
+                ? <button key={b.id} type="button" className="hq-list-row hq-row-btn" title={`Show only ${b.name} on Channels, AI and Orders`} onClick={() => onBrand(b.id)}>{body}</button>
+                : <div key={b.id} className="hq-list-row">{body}</div>;
+            })}
+            <div className="hq-foot">Credit and plan are shared across brands.{onBrand ? ' Click a brand to see only its channels, AI and orders.' : ''}</div>
           </section>
           <section className="hq-card">
             <div className="hq-card-head"><div className="t"><h2>Owner</h2></div></div>
@@ -158,7 +180,35 @@ function Overview({ d, me, onNote }) {
           <Notes shopId={d.shop.id} notes={d.notes} canWrite={me.permissions.view === true} onAdded={onNote} />
         </div>
       </div>
+      <Setup setup={d.setup} />
     </>
+  );
+}
+
+// SHP-10: modules, couriers and payment methods. Read-only; modules for a shop are switched with feature flags.
+function Setup({ setup }) {
+  if (!setup) return null;
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <div className="hq-card-head"><div className="t"><h2>Modules & setup</h2><p>What the shop has turned on. Read-only here.</p></div></div>
+      <div className="hq-card-body hq-setup">
+        <div>
+          <h3>Modules</h3>
+          <div className="hq-chips">{setup.modules.map((m) => <span key={m.key} className={`hq-chip${m.on ? ' on' : ''}`}>{MODULE_LABEL[m.key] ?? m.key}{m.on ? '' : ' (off)'}</span>)}</div>
+        </div>
+        <div>
+          <h3>Couriers</h3>
+          {setup.couriers.length === 0 ? <p className="muted">None connected</p> : (
+            <div className="hq-chips">{setup.couriers.map((c) => <span key={c.courier} className={`hq-chip${c.connected ? ' on' : ' warn'}`}>{COURIER_LABEL[c.courier] ?? c.courier}{c.connected ? (c.autoBook ? ' · auto-book' : '') : ' · not connected'}</span>)}</div>
+          )}
+        </div>
+        <div>
+          <h3>Payment methods</h3>
+          <div className="hq-chips">{setup.payments.map((m) => <span key={m.key} className={`hq-chip${m.on ? ' on' : ''}`}>{m.label}{m.on ? '' : ' (off)'}</span>)}</div>
+          <p className="muted" style={{ marginTop: 8 }}>{setup.advance.highRisk ? `Asks risky customers for a ${taka(setup.advance.amount)} advance` : 'Does not ask risky customers for an advance'}</p>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -191,9 +241,19 @@ function Notes({ shopId, notes, canWrite, onAdded }) {
   );
 }
 
-function ChannelsTab({ id, me }) {
-  const q = useApi(`/shops/${id}/channels`);
+function ChannelsTab({ id, me, brand }) {
+  const q = useApi(withBrand(`/shops/${id}/channels`, brand));
   const act = useAction();
+  const [checking, setChecking] = useState(null);
+  // AC-04: ask Meta now whether the token works.
+  const recheck = (c) => act.run(async () => {
+    setChecking(c.id);
+    try {
+      const r = await api(`/shops/${id}/channels/${c.id}/recheck`, { method: 'POST' });
+      toast(r.status === 'ok' ? `${c.name}: the token works` : r.status === 'skipped' ? r.message : `${c.name}: ${r.message}`);
+      q.reload();
+    } finally { setChecking(null); }
+  });
   // CH-11: ask the owner to reconnect what broke (once a day per shop).
   const nudge = () => act.run(async () => {
     await api(`/shops/${id}/notify`, { method: 'POST' });
@@ -208,8 +268,8 @@ function ChannelsTab({ id, me }) {
               {me?.permissions?.pause === true && d.channels.some((c) => c.broken) && <button type="button" className="hq-btn sm dark" disabled={act.busy} onClick={nudge}>Notify shop to reconnect</button>}</div>
             {act.error && <div className="hq-card-body"><p className="hq-error" role="alert" style={{ marginBottom: 0 }}>{act.error}</p></div>}
             {d.channels.length === 0 ? <Empty title="Nothing connected">The shop hasn't connected a page or number yet.</Empty> : (
-              <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(200px, 2fr) 110px 110px 90px 140px', '--min': '700px' }}>
-                <div className="hq-tr th" role="row"><span>Channel</span><span>Type</span><span>State</span><span>AI</span><span>Connected</span></div>
+              <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(200px, 2fr) 110px 110px 90px 120px 100px', '--min': '800px' }}>
+                <div className="hq-tr th" role="row"><span>Channel</span><span>Type</span><span>State</span><span>AI</span><span>Connected</span><span /></div>
                 {d.channels.map((c) => (
                   <div className="hq-tr" role="row" key={c.id}>
                     <span><strong>{c.name}</strong><span className="sub mono">{c.externalId}</span></span>
@@ -217,6 +277,7 @@ function ChannelsTab({ id, me }) {
                     <span><Pill tone={c.broken ? 'red' : 'green'}>{c.broken ? 'Broken' : 'Working'}</Pill></span>
                     <span>{c.aiOn ? 'On' : 'Off'}</span>
                     <span className="muted">{day(c.connectedAt)}</span>
+                    <span>{me?.permissions?.pause === true && <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => recheck(c)}>{checking === c.id ? 'Checking...' : 'Re-check'}</button>}</span>
                   </div>
                 ))}
               </div></div>
@@ -240,8 +301,9 @@ function ChannelsTab({ id, me }) {
 
 const LEDGER_LABEL = { ai_reply: 'AI replies', top_up: 'Top-up', trial: 'Trial credit', grant: 'Grant', adjust: 'Removed by staff', refund: 'Refund', plan: 'Plan' };
 
-function BillingTab({ id, me, onGrant }) {
+function BillingTab({ id, me, onGrant, onChanged }) {
   const q = useApi(`/shops/${id}/billing`);
+  const [churn, setChurn] = useState(null);
   return (
     <Loaded q={q}>
       {(d) => (
@@ -257,10 +319,23 @@ function BillingTab({ id, me, onGrant }) {
               <div className="hq-card-head"><div className="t"><h2>Plan</h2><p>{d.plan.period === 'yearly' ? 'Paid yearly' : 'Paid monthly'}</p></div></div>
               <div className="hq-card-body">
                 <strong className="num hq-big">{PLAN(d.plan.plan)}</strong>
-                <p className="muted" style={{ fontSize: 13 }}>{d.plan.renewsAt ? `Renews ${day(d.plan.renewsAt)}` : 'No renewal date'}{d.plan.request ? ` · asked to move to ${PLAN(d.plan.request.plan)}` : ''}</p>
+                <p className="muted" style={{ fontSize: 13 }}>{d.plan.renewsAt ? `Renews ${day(d.plan.renewsAt)}` : 'No renewal date'}{d.plan.request ? ` · ${d.plan.request.kind === 'paused' ? 'asked to pause 1 month' : d.plan.request.kind === 'cancelled' ? 'asked to cancel' : `asked to move to ${PLAN(d.plan.request.plan)}`}` : ''}</p>
               </div>
             </section>
           </div>
+          <section className="hq-card" style={{ marginTop: 20 }}>
+            <div className="hq-card-head"><div className="t"><h2>Churn</h2><p>{d.churn.at ? `Marked churned ${when(d.churn.at)}${d.churn.by ? ` by ${d.churn.by}` : ''}` : 'Why a shop left, for Revenue › Why shops left'}</p></div>
+              {me.permissions.plan === true && (d.churn.at
+                ? <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => setChurn('edit')}>Change reason</button><button type="button" className="hq-btn sm" onClick={() => setChurn('undo')}>Not churned</button></span>
+                : <button type="button" className="hq-btn sm" onClick={() => setChurn('edit')}>Mark as churned...</button>)}</div>
+            <div className="hq-card-body">
+              {d.churn.at ? <p style={{ margin: 0, fontSize: 13.5 }}><strong>{d.churn.reason}</strong>{d.churn.note ? `: ${d.churn.note}` : ''}</p> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Not churned. A shop with no customer messages for 30 days also shows as churned in the list.</p>}
+              {d.churn.sellerReason && <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>The seller said: {d.churn.sellerReason}</p>}
+            </div>
+          </section>
+          <LeaveFlow id={id} />
+          {churn && <ChurnDialog id={id} mode={churn} current={d.churn} onClose={() => setChurn(null)} onDone={() => { setChurn(null); q.reload(); onChanged?.(); }} />}
+          <ShopInvoicesCaps shopId={id} />
           <section className="hq-card" style={{ marginTop: 20 }}>
             <div className="hq-card-head"><div className="t"><h2>Credit ledger</h2><p>The latest 100 entries</p></div></div>
             {d.ledger.length === 0 ? <Empty title="No entries yet" /> : (
@@ -293,8 +368,11 @@ function BillingTab({ id, me, onGrant }) {
   );
 }
 
-function AiTab({ id }) {
-  const q = useApi(`/shops/${id}/ai`);
+function AiTab({ id, me, brand, brands }) {
+  const q = useApi(withBrand(`/shops/${id}/ai`, brand));
+  const state = useApi(withBrand(`/shops/${id}/ai-state`, brand));
+  const [roll, setRoll] = useState(null);
+  const canRoll = me.permissions.impersonate_write === true;
   return (
     <Loaded q={q}>
       {(d) => {
@@ -310,6 +388,7 @@ function AiTab({ id }) {
               <Tile label="AI cost · 30d" value={taka(d.cost)} sub={`${taka(d.charged)} charged`} />
               <Tile label="AI margin" value={margin == null ? '-' : `${margin}%`} tone={margin != null && margin < 50 ? 'down' : ''} sub={margin != null && margin < 50 ? 'below 50% target' : null} />
             </div>
+            <AiState q={state} />
             <div className="hq-grid-2">
               <section className="hq-card">
                 <div className="hq-card-head"><div className="t"><h2>Questions the AI couldn't answer</h2><p>Open, most asked first</p></div></div>
@@ -326,16 +405,193 @@ function AiTab({ id }) {
                 </section>
                 <section className="hq-card">
                   <div className="hq-card-head"><div className="t"><h2>AI versions</h2></div></div>
-                  {d.versions.length === 0 ? <Empty title="No versions yet" /> : d.versions.map((v) => (
-                    <div key={v.number} className="hq-list-row"><span className="hq-pill">v{v.number}</span><div className="t"><strong>{v.summary || 'No summary'}</strong><span className="sub">{[v.by, v.source, when(v.at)].filter(Boolean).join(' · ')}</span></div></div>
-                  ))}
+                  {d.versions.length === 0 ? <Empty title="No versions yet" /> : d.versions.map((v) => {
+                    const live = d.versions.find((x) => x.brandId === v.brandId)?.number === v.number;
+                    const brandName = brands.length > 1 ? brands.find((b) => b.id === v.brandId)?.name : null;
+                    return (
+                      <div key={`${v.brandId}-${v.number}`} className="hq-list-row">
+                        <span className="hq-pill">v{v.number}</span>
+                        <div className="t"><strong>{v.summary || 'No summary'}</strong><span className="sub">{[brandName, v.by, v.source, when(v.at)].filter(Boolean).join(' · ')}</span></div>
+                        {live ? <Pill tone="green">Live</Pill> : canRoll && <button type="button" className="hq-btn sm" onClick={() => setRoll(v)}>Roll back</button>}
+                      </div>
+                    );
+                  })}
+                  <div className="hq-foot">Only roll back when the shop asks. They see it in Training › Versions.</div>
                 </section>
               </div>
             </div>
+            {roll && <RollbackDialog id={id} version={roll} onClose={() => setRoll(null)} onDone={() => { setRoll(null); q.reload(); state.reload(); }} />}
           </>
         );
       }}
     </Loaded>
+  );
+}
+
+const AI_STATE = { live: ['green', 'Live'], off: ['yellow', 'Off'], broken: ['red', 'Broken'] };
+
+// SHP-16: is the AI answering on each channel, and if not, why and since when.
+function AiState({ q }) {
+  const d = q.data;
+  if (!d) return null;
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>AI on each channel</h2>
+        <p>{d.shopWide ? `${d.shopWide.reason}${d.shopWide.since ? ` for ${for_(d.shopWide.since)}` : ''}` : 'Where the AI answers customers right now'}</p></div></div>
+      {d.channels.length === 0 ? <Empty title="Nothing connected" /> : (
+        <div className="hq-ai-cards">
+          {d.channels.map((c) => {
+            const [tone, label] = AI_STATE[c.state];
+            return (
+              <div key={c.id} className={`hq-ai-card ${tone}`}>
+                <div className="top"><strong>{PLATFORM[c.platform] ?? c.platform}</strong><Pill tone={tone}>{label}</Pill></div>
+                <span className="name">{c.name}{c.brand ? ` · ${c.brand}` : ''}</span>
+                {c.reason && <span className="why">{c.reason}{c.since ? ` · ${for_(c.since)}` : ''}</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {d.paying && d.channels.some((c) => c.state !== 'live') && <div className="hq-foot">A paying shop with the AI off for over a day loses its AI quality points in the health score.</div>}
+      {d.history.length > 0 && (
+        <div className="hq-card-body" style={{ paddingTop: 0 }}>
+          <h3 className="hq-mini-title">Staff changes</h3>
+          {d.history.map((h, i) => <p key={i} className="muted" style={{ margin: '4px 0', fontSize: 12.5 }}>{when(h.at)} · {h.staff}: {h.summary}{h.reason ? ` (${h.reason})` : ''}</p>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// SHP-09: orders, returns, couriers and payments over the last 30 days.
+function OrdersTab({ id, brand }) {
+  const q = useApi(withBrand(`/shops/${id}/orders`, brand));
+  return (
+    <Loaded q={q}>
+      {(d) => (
+        <>
+          <div className="hq-tiles">
+            <Tile label="Orders · 30d" value={d.orders} sub={`${d.byAi} by AI · ${d.byTeam} by team${d.other ? ` · ${d.other} other` : ''}`} />
+            <Tile label="GMV · 30d" value={taka(d.gmv)} />
+            <Tile label="Average order" value={d.average == null ? '-' : taka(d.average)} />
+            <Tile label="Return rate" value={d.returnRate == null ? '-' : `${d.returnRate}%`} sub={d.finished ? `of ${d.finished} delivered or returned` : 'Nothing delivered yet'} tone={d.returnRate > 15 ? 'down' : ''} />
+            <Tile label="Cancelled" value={d.cancelled} />
+            <Tile label="Risky orders" value={d.risky} sub={d.risky ? `${d.riskyAskedAdvance} asked for an advance` : null} tone={d.risky && d.riskyAskedAdvance < d.risky ? 'down' : ''} />
+          </div>
+          <div className="hq-grid-2">
+            <section className="hq-card">
+              <div className="hq-card-head"><div className="t"><h2>Worst districts for returns</h2><p>Delivered or returned in 30 days</p></div></div>
+              {d.worstDistricts.length === 0 ? <Empty title="No returns">Nothing came back in the last 30 days.</Empty> : d.worstDistricts.map((x) => (
+                <div key={x.district} className="hq-list-row"><div className="t"><strong>{x.district}</strong><span className="sub">{x.returned} of {x.finished} came back</span></div><span className="num" style={{ color: 'var(--red)' }}>{x.rate}%</span></div>
+              ))}
+            </section>
+            <div className="hq-stack">
+              <section className="hq-card">
+                <div className="hq-card-head"><div className="t"><h2>Couriers</h2></div></div>
+                {d.couriers.length === 0 ? <Empty title="No courier connected" /> : d.couriers.map((c) => (
+                  <div key={c.courier} className="hq-list-row">
+                    <div className="t"><strong>{COURIER_LABEL[c.courier] ?? c.courier}</strong><span className="sub">{[c.autoBook ? 'Books automatically' : 'Books by hand', c.lastWebhook ? `tracking update ${ago(c.lastWebhook)}` : 'no tracking updates yet'].join(' · ')}</span></div>
+                    <Pill tone={c.connected ? 'green' : 'yellow'}>{c.connected ? 'Connected' : 'Asked, not connected'}</Pill>
+                  </div>
+                ))}
+                {d.byCourier.some((c) => c.key !== 'none') && <div className="hq-foot">Booked: {d.byCourier.filter((c) => c.key !== 'none').map((c) => `${COURIER_LABEL[c.key] ?? c.key} ${c.n}`).join(' · ')}</div>}
+              </section>
+              <section className="hq-card">
+                <div className="hq-card-head"><div className="t"><h2>How customers paid</h2></div></div>
+                {d.byPayment.length === 0 ? <Empty title="No orders" /> : (
+                  <div className="hq-card-body">{d.byPayment.map((p) => <Bar key={p.key} label={PAY_LABEL[p.key] ?? p.key} n={p.n} of={d.orders} />)}</div>
+                )}
+              </section>
+              {d.cancelReasons.length > 0 && (
+                <section className="hq-card">
+                  <div className="hq-card-head"><div className="t"><h2>Why orders were cancelled</h2></div></div>
+                  <div className="hq-card-body">{d.cancelReasons.map((c) => <Bar key={c.reason} label={c.reason} n={c.n} of={d.cancelled} />)}</div>
+                </section>
+              )}
+            </div>
+          </div>
+          <p className="muted" style={{ fontSize: 12 }}>A read-only summary of the shop's own order data. "Other" is orders from the product page or website.</p>
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+function Bar({ label, n, of }) {
+  const pct = of ? Math.round((n / of) * 100) : 0;
+  return (
+    <div className="hq-bar-row">
+      <span>{label}</span>
+      <i><b style={{ width: `${pct}%` }} /></i>
+      <span className="num">{n} · {pct}%</span>
+    </div>
+  );
+}
+
+const CHURN_REASONS = ['Ran out of credit', 'Page broke', 'Business closed', 'Moved to a competitor', 'Too expensive', 'AI mistakes', 'Other'];
+
+// SHP-15: record why a shop left, or take the churn mark off.
+function ChurnDialog({ id, mode, current, onClose, onDone }) {
+  const [reason, setReason] = useState(current.reason ?? '');
+  const [note, setNote] = useState(mode === 'edit' ? current.note ?? '' : '');
+  const act = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      await api(`/shops/${id}/churn`, { method: 'POST', body: mode === 'undo' ? { undo: true, note } : { reason, note } });
+      toast(mode === 'undo' ? 'No longer marked as churned' : 'Churn reason saved');
+      onDone();
+    });
+  };
+  if (mode === 'undo') {
+    return (
+      <Dialog title="Take the churn mark off?" intro="Use this when the shop came back or was marked by mistake." onClose={onClose}>
+        <form onSubmit={submit}>
+          {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+          <label className="hq-field"><span>Note (saved in the audit log)</span><input className="hq-input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn dark" disabled={act.busy}>Not churned</button></div>
+        </form>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title={current.at ? 'Change the churn reason' : 'Mark this shop as churned'} intro="The reason feeds Revenue › Why shops left. The shop isn't told." onClose={onClose}>
+      <form onSubmit={submit}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <label className="hq-field"><span>Reason</span>
+          <select className="hq-select" required value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="" disabled>Choose a reason</option>{CHURN_REASONS.map((r) => <option key={r}>{r}</option>)}
+          </select>
+        </label>
+        <label className="hq-field"><span>{reason === 'Other' ? 'What happened (required)' : 'Note'}</span><textarea className="hq-textarea" rows={2} maxLength={500} required={reason === 'Other'} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn dark" disabled={act.busy || !reason || (reason === 'Other' && !note.trim())}>Save</button></div>
+      </form>
+    </Dialog>
+  );
+}
+
+// AC-05: roll a brand's AI back to an earlier version, only when the shop asks.
+function RollbackDialog({ id, version, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [ticket, setTicket] = useState('');
+  const act = useAction();
+  const submit = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      const r = await api(`/shops/${id}/ai/rollback`, { method: 'POST', body: { brandId: version.brandId, number: version.number, reason, ticket } });
+      toast(`Rolled back to v${r.restored}, saved as v${r.version}. The shop was told.`);
+      onDone();
+    });
+  };
+  return (
+    <Dialog title={`Roll the AI back to v${version.number}?`} intro={`"${version.summary || 'No summary'}". The shop's knowledge, taught answers, rules and persona go back to how they were in that version. It's saved as a new version, so it can be undone the same way.`} onClose={onClose}>
+      <form onSubmit={submit}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <label className="hq-field"><span>What the shop asked for (they see this)</span><textarea className="hq-textarea" rows={2} required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Owner asked to undo yesterday's price rules" /></label>
+        <label className="hq-field"><span>Ticket, email or chat where they asked</span><input className="hq-input" required maxLength={120} value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="WhatsApp, 3 Dec 10:40" /></label>
+        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn dark" disabled={act.busy || !reason.trim() || !ticket.trim()}>Roll back</button></div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -378,7 +634,7 @@ function LogTab({ id }) {
   );
 }
 
-function CreditDialog({ shop, me, onClose, onDone }) {
+export function CreditDialog({ shop, me, onClose, onDone }) {
   const [mode, setMode] = useState('add');
   const [amount, setAmount] = useState('300');
   const [reason, setReason] = useState('');
@@ -495,7 +751,7 @@ function StateDialog({ kind, shop, onClose, onDone }) {
 }
 
 // AC-01: open the shop's dashboard as its owner in a new tab, for 30 minutes. The owner is told.
-function ViewAsDialog({ shop, me, onClose }) {
+export function ViewAsDialog({ shop, me, onClose }) {
   const act = useAction();
   const [reason, setReason] = useState('');
   const [write, setWrite] = useState(false);
