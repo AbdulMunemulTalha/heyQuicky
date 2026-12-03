@@ -12,6 +12,11 @@
 export const practiceOn = (env = process.env) => env.FEATURE_PRACTICE === '1';
 export const sandboxOn = (env = process.env) => env.FEATURE_SANDBOX === '1';
 
+// SHP-16: remember when the AI was switched, so the admin console can say for how long it's been off.
+// Call before writing the new value; it only stamps when the value really changes.
+export const stampAiMode = (db, workspaceId, mode) => db.workspaces.updateOne({ _id: workspaceId, ai_mode: { $ne: mode } }, { $set: { ai_mode_at: new Date() } });
+export const stampChannelAi = (db, channelId, workspaceId, on) => db.channels.updateOne({ _id: channelId, workspace_id: workspaceId, ai_enabled: { $ne: on } }, { $set: { ai_changed_at: new Date() } });
+
 // The modes a shop may pick right now.
 export const aiModes = (practice = practiceOn()) => (practice ? ['off', 'suggest', 'auto'] : ['off', 'auto']);
 

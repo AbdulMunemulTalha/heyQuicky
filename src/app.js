@@ -94,7 +94,7 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
 
   app.disable('x-powered-by');
   // The admin console answers only on ADMIN_HOST; this must come before every other route.
-  const admin = mountAdmin(app, { db, notify, adapters, env, config });
+  const admin = mountAdmin(app, { db, notify, adapters, env, config, ...(fetchImpl ? { fetchImpl } : {}) });
   // Keep the raw body so webhook signatures can be checked against the exact bytes.
   app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
   app.get('/healthz', (_req, res) => res.json({ ok: true }));

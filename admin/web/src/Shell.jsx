@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, go } from './router.jsx';
+import { Link } from './router.jsx';
+import Search from './Search.jsx';
 import { Brand, Icon } from './icons.jsx';
 import { initials } from './format.js';
 
@@ -47,12 +48,7 @@ export default function Shell({ me, path, counts = {}, onLogout, children }) {
       <div className="hq-main">
         <header className="hq-top">
           <button type="button" className="hq-menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
-          <form className="hq-search" role="search" onSubmit={(e) => { e.preventDefault(); const v = e.currentTarget.q.value.trim(); go(`/shops${v ? `?q=${encodeURIComponent(v)}` : ''}`); }}>
-            <Icon name="search" />
-            <span className="sr">Search</span>
-            <input name="q" type="search" aria-label="Search shops" placeholder="Search shops, owner name or phone, Facebook page..." />
-            <kbd>⌘K</kbd>
-          </form>
+          <Search />
           <span className="tz">Asia/Dhaka</span>
           <Link to="/alerts" className="hq-bell" title="Alerts" aria-label={counts.alerts ? `Alerts, ${counts.alerts} new` : 'Alerts'}><Icon name="bell" size={18} />{counts.alerts > 0 && <span className="n">{counts.alerts}</span>}</Link>
         </header>

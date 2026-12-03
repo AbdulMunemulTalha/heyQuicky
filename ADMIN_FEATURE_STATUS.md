@@ -6,6 +6,10 @@ The console runs inside the main server but answers only on `ADMIN_HOST` (`harbo
 
 Phase 1a progress: host gate, staff accounts with 2-step login, roles, append-only audit log, shell, Staff & roles, Admin audit log, and the screens that replace the old `ADMIN_TOKEN` endpoints.
 
+Phase 2 plan: every P1 feature, in 9 pieces, one PR at the end. 1 search and shop extras, 2 billing and AI cost extras, 3 AI quality, 4 connection health and alerts, 5 activation funnel and lead tools, 6 commerce and messaging, 7 revenue, 8 abuse and compliance, 9 support and platform settings (with SHP-17, which needs the seller cancel flow and support tickets).
+
+Phase 2 progress: piece 1 done (global search, saved views, staff owner, brands, Orders tab, modules, churn reason, AI off or practice, token re-check, AI rollback).
+
 Phase 1c progress: the P0 screens. Home, Shops and Shop detail, Billing & credits P0 tabs, AI cost & margin P0 parts, the AI provider card, Connection health P0 parts, P0 alerts with an inbox, Leads, the data deletion queue and View as shop. Screens read live data (no hourly rollups yet); that's fine at today's size and noted where it matters.
 
 Phase 1b progress: the data foundation the admin screens read (no new screens). Seller-side hooks are one call each, never block or break the seller action, and switch off with `TELEMETRY_ENABLED=false`. Money changes run in MongoDB transactions.
@@ -38,7 +42,7 @@ Phase 1b progress: the data foundation the admin screens read (no new screens). 
 | SHP-01 | Done. Tabs with counts (all, active, trial, at risk, losing money, AI off, churned), search, filters, health bars, channel badges, paging | /shops |
 | SHP-03, SHP-05 to SHP-08 | Done. Shop detail: KPI tiles, health, brands, owner, and the Channels, Billing, AI, Team and Admin log tabs. Orders and Support tabs come later | /shops/:id |
 | SHP-11 | Done. Staff-only notes, pinned first, logged | /shops/:id |
-| SHP-13 | Partial. The at-risk tab lists shops under the health line, worst first. Giving a shop a staff owner and logging calls come in Phase 2 | /shops |
+| SHP-13 | Done. At-risk tab: weakest reason and a staff owner picker on each row (logged); filter the directory by staff owner. Logging calls comes with Support (piece 9) | /shops |
 | SHP-14, AC-02 | Done. Pause AI and / or broadcasts (Founder, Support) for a time or until resumed, Suspend / Make active (Founder), each with a reason; the seller sees a banner and the server blocks the AI and broadcasts; logged before/after | /shops/:id, seller banner |
 | BC-01, BC-03, BC-04, BC-10 | Done. Month picker, KPI tiles, Payments with CSV, Credit ledger, Credit liability by age | /billing |
 | BC-05 | Done. Refund a payment (Founder, Billing) with a reason: unused top-up credit comes off and it's logged. The money itself goes back through the gateway panel by hand | /billing |
@@ -56,4 +60,14 @@ Phase 1b progress: the data foundation the admin screens read (no new screens). 
 | AB-05 | Done. Data deletion queue: log a request for a whole shop or one customer (Founder, Support), verify with a note, a Founder approves by typing the name, the nightly run between 2 and 6 AM Dhaka deletes it (a shop's channels are unsubscribed from Meta; payment records and the admin log stay; a customer's orders stay without name, phone or address), 30-day countdown and overdue banner, every step logged. The Meta data-deletion callback stays on hold | /abuse |
 | AC-01 | Done. View as shop (Founder, Support) with a reason: opens the seller dashboard as the owner in a new tab for 30 minutes, read-only (the server refuses changes) unless a Founder allows changes. The seller sees a staff banner with Exit, the owner gets a notification, it never shows in the owner's logged-in devices, and every view is logged | /shops/:id, seller banner |
 
-Not in the frames, added and flagged in the PR: a Reject button for top-ups, the Plan requests tab, the invite / 2-step setup pages, the data deletion queue (AB-05) and the deletion and View as shop popups, styled after the existing screens.
+| HOME-08 | Done. Top-bar search, ⌘K / Ctrl+K: shops (name or ID), owners and team (name, email, phone with Bangla digits or +880), pages and numbers (name or ID), orders (number or ID, customer phone), payment TrxID, leads. Grouped, 5 each, arrow keys and Enter; phones masked for Analysts. Searches aren't logged | all screens |
+| SHP-02 | Done. Filters for plan, type, city, channel, health band, staff owner and broken connection; Save view keeps the tab, search and filters per staff member as an extra tab (12 at most) | /shops |
+| SHP-04 | Done. Brands card with channels, 30-day orders and a Channel broken / Quiet 24h pill; clicking a brand shows only that brand on Channels, AI and Orders | /shops/:id |
+| SHP-09 | Done. Orders tab: 30-day orders (AI, team, other), GMV, average, return rate with worst districts, cancelled with reasons, risky orders and how many were asked for an advance, couriers (connected or asked), how customers paid | /shops/:id |
+| SHP-10 | Done. Modules & setup card: modules on and off, couriers, payment methods and the advance rule. Read-only | /shops/:id |
+| SHP-15 | Done. Billing › Churn: Mark as churned with a reason from the fixed list (Founder, Billing; "Other" needs a note), change it or take it off; the shop shows as churned; logged. The seller's own reason slot is ready for SHP-17 | /shops/:id |
+| SHP-16 | Done. "AI off or practice" tab with the main reason and how long as the row's second line (suspended, paused by HeyQuicky, turned off by the owner, never switched on, practice, out of credit, disconnected, off on one channel); AI tab card per channel with history. The seller now stamps when the AI mode or a channel switch changes. Off over 24 hours on a paying shop takes the AI quality points | /shops, /shops/:id |
+| AC-04 | Done. Re-check on each channel (Founder, Support) asks Meta now; a working token clears the reconnect flag, error 190 sets it, other errors warn; written as a connection event and logged. Off on DRY_RUN servers | /shops/:id |
+| AC-05 | Done. Roll back on older AI versions (Founder): needs what the shop asked and where (ticket, email or chat), uses the seller's own rollback, saved as a new version by "HeyQuicky support", the shop is notified, logged | /shops/:id |
+
+Not in the frames, added and flagged in the PR: a Reject button for top-ups, the Plan requests tab, the invite / 2-step setup pages, the data deletion queue (AB-05) and the deletion and View as shop popups, styled after the existing screens. Phase 2 piece 1: the search results list, Save view, the Orders tab, Modules & setup, AI on each channel, and the churn and rollback popups aren't drawn either; they reuse the existing cards, tiles and dialogs.

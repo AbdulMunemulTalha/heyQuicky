@@ -207,6 +207,12 @@ export function definePlatformModels(conn) {
     result: { type: Mixed, default: null }, error: { type: String, default: '' }, timeline: { type: [Mixed], default: [] },
   }, [{ status: 1, due_at: 1 }, { shop_id: 1 }]);
 
+  // SHP-02: a staff member's saved filters on a list screen, shown as an extra tab.
+  const savedView = ev({
+    staff_id: { type: Number, required: true }, page: { type: String, required: true }, name: { type: String, required: true },
+    filters: { type: Mixed, default: {} },
+  }, [{ staff_id: 1, page: 1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -224,6 +230,7 @@ export function definePlatformModels(conn) {
     grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
     alerts: conn.model('Alert', alert, 'alerts'),
     deletionRequests: conn.model('DeletionRequest', deletionRequest, 'deletion_requests'),
+    savedViews: conn.model('SavedView', savedView, 'saved_views'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;

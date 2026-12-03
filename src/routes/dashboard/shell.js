@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { InboxError } from '../../inbox.js';
 import { audit } from '../../dashboard/util.js';
 import { addCredit } from '../../dashboard/credit.js';
-import { aiModes, practiceOn } from '../../dashboard/aiMode.js';
+import { aiModes, practiceOn, stampAiMode } from '../../dashboard/aiMode.js';
 
 // Top bar and sidebar actions: AI live / practice, on duty, language and theme.
 export function shellRoutes(db, config, { auth, emit }) {
@@ -23,6 +23,7 @@ export function shellRoutes(db, config, { auth, emit }) {
       const trial = Number(process.env.TRIAL_CREDIT || 0);
       if (trial > 0) await addCredit(db, ws._id, trial, { type: 'trial', ref: 'Free starter credit' });
     }
+    await stampAiMode(db, ws._id, mode);
     await db.workspaces.updateOne({ _id: ws._id }, { $set: set });
     await audit(db, req.user, mode === 'auto' ? 'Switched the AI live' : mode === 'suggest' ? 'Switched the AI to practice' : 'Turned the AI off', { where: 'AI agent' });
     emit(ws._id, 'workspace', { aiMode: mode });

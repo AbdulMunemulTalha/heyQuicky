@@ -67,6 +67,8 @@ function defineModels(conn) {
     ai_sales: { type: String, enum: AI_SALES, default: 'consultative' },
     // AI chat agent: off, suggest (drafts for moderators) or auto (replies itself).
     ai_mode: { type: String, enum: ['off', 'suggest', 'auto'], default: 'suggest' },
+    // When ai_mode last changed (SHP-16: how long a shop's AI has been off).
+    ai_mode_at: { type: Date, default: null },
     // Policies, FAQs and anything else the owner wants the AI to know.
     shop_notes: { type: String, default: '' },
     // Dashboard settings (SLA, modules, delivery zones, spend caps, permissions…), see src/dashboard/settings.js.
@@ -152,6 +154,8 @@ function defineModels(conn) {
     needs_reconnect: { type: Boolean, default: false },
     // The owner can keep the AI away from one channel (e.g. answer WhatsApp themselves).
     ai_enabled: { type: Boolean, default: true },
+    // When ai_enabled last changed (SHP-16).
+    ai_changed_at: { type: Date, default: null },
     waba_id: { type: String, default: null },
     // WhatsApp: the number as Meta shows it (+880 1712-345678), to spot the same number connected again.
     display_number: { type: String, default: null },

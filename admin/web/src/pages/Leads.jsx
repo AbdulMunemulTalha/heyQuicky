@@ -28,8 +28,14 @@ function activityText(a) {
 // Leads: stage tabs, list and detail (LD-03 to LD-10, P0 parts).
 export default function Leads({ me }) {
   const [f, setF] = useState({ stage: 'all', q: '', source: '', step: '', stuck: '', page: 1 });
-  const [pick, setPick] = useState(null);
+  // Search (HOME-08) opens a lead as /leads?lead=<id>.
+  const [pick, setPick] = useState(() => new URLSearchParams(window.location.search).get('lead'));
   const [q, setQ] = useState('');
+  useEffect(() => {
+    const on = () => { const id = new URLSearchParams(window.location.search).get('lead'); if (id) setPick(id); };
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
+  }, []);
   useEffect(() => { const t = setTimeout(() => setF((x) => (x.q === q ? x : { ...x, q, page: 1 })), 300); return () => clearTimeout(t); }, [q]);
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '' && v !== 'all')).toString();
   const list = useApi(`/leads?${qs}`);

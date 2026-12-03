@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword, createSession, deleteSession, bearerToken
 import { InboxError } from '../inbox.js';
 import { ordersCsv, normalizeBdPhone } from '../orders.js';
 import { encryptSecret } from '../secrets.js';
-import { aiModeOf, aiModes, practiceOn } from '../dashboard/aiMode.js';
+import { aiModeOf, aiModes, practiceOn, stampAiMode, stampChannelAi } from '../dashboard/aiMode.js';
 import { onboardingEvent } from '../telemetry.js';
 import { lead } from '../leads.js';
 import { leadRoutes } from './leads.js';
@@ -358,6 +358,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
       if (!AI_MODES.includes(body.aiMode)) throw new InboxError(400, 'Unknown AI mode');
       // Practice is switched off: "not yet" from an older screen means the AI stays off.
       updates.ai_mode = aiModes().includes(body.aiMode) ? body.aiMode : 'off';
+      await stampAiMode(db, req.user.workspace_id, updates.ai_mode);
     }
     if (body.shopNotes !== undefined) {
       const notes = String(body.shopNotes);
@@ -595,6 +596,7 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
 
   router.patch('/channels/:id', auth, requireOwner, async (req, res) => {
     if (typeof req.body?.aiEnabled !== 'boolean') throw new InboxError(400, 'Nothing to change');
+    await stampChannelAi(db, id(req), req.user.workspace_id, req.body.aiEnabled);
     const channel = await db.channels.findOneAndUpdate({ _id: id(req), workspace_id: req.user.workspace_id },
       { $set: { ai_enabled: req.body.aiEnabled } }, { new: true, lean: true });
     if (!channel) throw new InboxError(404, 'Channel not found');

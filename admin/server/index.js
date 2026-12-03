@@ -7,6 +7,7 @@ import { staffRoutes } from './routes/staff.js';
 import { auditRoutes } from './routes/audit.js';
 import { portedRoutes } from './routes/ported.js';
 import { shopRoutes } from './routes/shops.js';
+import { shopExtraRoutes } from './routes/shopExtras.js';
 import { billingRoutes } from './routes/billing.js';
 import { aiCostRoutes } from './routes/aiCost.js';
 import { homeData } from './home.js';
@@ -32,7 +33,7 @@ export const hostOf = (req) => String(req.headers.host ?? '').toLowerCase().repl
 // On that host only the admin front end, /admin-api and /healthz are served; on every other host
 // /admin-api is a plain 404 and the admin front end is never served.
 // Must be installed before every other route.
-export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, config = null, log = console.log } = {}) {
+export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, config = null, fetchImpl = globalThis.fetch, log = console.log } = {}) {
   const cfg = loadAdminConfig(env);
   for (const p of cfg.problems) console.error(`Admin console is off: ${p}`);
   const distDir = cfg.distDir ?? DIST;
@@ -56,6 +57,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(auditRoutes(db));
   api.use(portedRoutes(db, { notify }));
   api.use(shopRoutes(db, { notify }));
+  api.use(shopExtraRoutes(db, { notify, config: config ?? {}, fetchImpl }));
   api.use(billingRoutes(db));
   api.use(aiCostRoutes(db));
   api.use(alertRoutes(db, { notify }));

@@ -26,7 +26,12 @@ export function shopRoutes(db, { notify = null } = {}) {
     if (!shop || shop.brand_group) { res.status(404).json({ error: 'No such shop' }); return null; }
     return shop;
   }
-  const brandIds = async (id) => (await db.workspaces.find({ $or: [{ _id: id }, { brand_group: id }] }, { _id: 1 }).lean()).map((w) => w._id);
+  // The shop and its brands; SHP-04's ?brand= narrows it to one of them.
+  const brandIds = async (id, brand) => {
+    const all = (await db.workspaces.find({ $or: [{ _id: id }, { brand_group: id }] }, { _id: 1 }).lean()).map((w) => w._id);
+    const one = Number(brand);
+    return brand != null && brand !== '' && all.includes(one) ? [one] : all;
+  };
 
   router.get('/shops', need('view', 'see'), async (req, res) => {
     res.json(await listShops(db, req.query));
@@ -57,10 +62,10 @@ export function shopRoutes(db, { notify = null } = {}) {
   router.get('/shops/:id/channels', need('view', 'see'), async (req, res) => {
     const shop = await mainShop(req, res);
     if (!shop) return;
-    const ids = await brandIds(shop._id);
+    const ids = await brandIds(shop._id, req.query.brand);
     const [channels, events] = await Promise.all([
       db.channels.find({ workspace_id: { $in: ids } }, { workspace_id: 1, platform: 1, name: 1, external_id: 1, needs_reconnect: 1, ai_enabled: 1, created_at: 1 }).sort({ _id: 1 }).lean(),
-      db.connectionEvents.find({ shop_id: shop._id }).sort({ created_at: -1, _id: -1 }).limit(50).lean(),
+      db.connectionEvents.find({ shop_id: shop._id, ...(req.query.brand ? { brand_id: { $in: ids } } : {}) }).sort({ created_at: -1, _id: -1 }).limit(50).lean(),
     ]);
     res.json({
       channels: channels.map((c) => ({ id: c._id, brandId: c.workspace_id, platform: c.platform, name: c.name, externalId: c.external_id, broken: Boolean(c.needs_reconnect), aiOn: c.ai_enabled !== false, connectedAt: c.created_at })),
@@ -85,6 +90,7 @@ export function shopRoutes(db, { notify = null } = {}) {
       ledger: ledger.map((e) => ({ id: e._id, type: e.type, reason: e.reason, amount: e.amount, balance: e.balance_after, status: e.status, method: e.method, ref: e.ref, note: e.note, staffId: e.staff_id, at: e.created_at })),
       payments: payments.map((p) => ({ id: p._id, gateway: p.gateway, purpose: p.purpose, amount: p.amount_bdt, status: p.status, trxId: p.trx_id, reason: p.failure_reason, at: p.created_at })),
       pendingGrants: grants.map((g) => ({ id: g._id, amount: g.amount, reason: g.reason, at: g.created_at })),
+      churn: { at: shop.admin_state?.churned_at ?? null, reason: shop.admin_state?.churn?.reason ?? null, note: shop.admin_state?.churn?.note ?? '', by: shop.admin_state?.churn?.by ?? '', sellerReason: shop.admin_state?.churn?.seller_reason ?? null },
     });
   });
 
@@ -92,13 +98,13 @@ export function shopRoutes(db, { notify = null } = {}) {
   router.get('/shops/:id/ai', need('view', 'see'), async (req, res) => {
     const shop = await mainShop(req, res);
     if (!shop) return;
-    const ids = await brandIds(shop._id);
+    const ids = await brandIds(shop._id, req.query.brand);
     const since = new Date(Date.now() - 30 * DAY);
     const [byOutcome, byDay, versions, unanswered, recent] = await Promise.all([
       db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: since } } }, { $group: { _id: '$outcome', n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
       db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: since } } },
         { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Dhaka' } }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }, { $sort: { _id: 1 } }]),
-      db.aiVersions.find({ workspace_id: { $in: ids } }, { number: 1, summary: 1, by_name: 1, source: 1, created_at: 1 }).sort({ created_at: -1 }).limit(10).lean(),
+      db.aiVersions.find({ workspace_id: { $in: ids } }, { workspace_id: 1, number: 1, summary: 1, by_name: 1, source: 1, created_at: 1 }).sort({ created_at: -1 }).limit(10).lean(),
       db.unanswered.find({ workspace_id: { $in: ids }, status: 'open' }, { question: 1, count: 1, last_asked_at: 1 }).sort({ count: -1 }).limit(20).lean(),
       db.aiReplies.find({ workspace_id: { $in: ids }, outcome: { $in: ['failed', 'blocked'] } }, { outcome: 1, error: 1, guardrail_type: 1, provider: 1, created_at: 1 }).sort({ created_at: -1 }).limit(10).lean(),
     ]);
@@ -108,7 +114,7 @@ export function shopRoutes(db, { notify = null } = {}) {
       outcomes: Object.fromEntries(byOutcome.map((o) => [o._id ?? 'unknown', o.n])),
       cost: Math.round(byOutcome.reduce((s, o) => s + o.cost, 0) * 100) / 100, charged: Math.round(byOutcome.reduce((s, o) => s + o.charged, 0) * 100) / 100,
       byDay: byDay.map((d) => ({ day: d._id, replies: d.n, cost: Math.round(d.cost * 100) / 100 })),
-      versions: versions.map((v) => ({ number: v.number, summary: v.summary, by: v.by_name, source: v.source, at: v.created_at })),
+      versions: versions.map((v) => ({ number: v.number, brandId: v.workspace_id, summary: v.summary, by: v.by_name, source: v.source, at: v.created_at })),
       unanswered: unanswered.map((u) => ({ id: u._id, question: u.question, count: u.count, at: u.last_asked_at })),
       problems: recent.map((r) => ({ id: r._id, outcome: r.outcome, error: r.error || r.guardrail_type || '', provider: r.provider, at: r.created_at })),
     });

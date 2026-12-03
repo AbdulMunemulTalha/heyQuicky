@@ -88,6 +88,17 @@ test('every admin route checks the role', async () => {
       ['POST', `/shops/${ws}/pause`, { reason: '' }, ['founder', 'support']],
       ['POST', `/shops/${ws}/resume`, {}, ['founder', 'support']],
       ['POST', `/shops/${ws}/status`, { status: 'nope' }, ['founder']],
+      ['GET', '/search?q=shop', undefined, ROLES],
+      ['GET', '/views', undefined, ROLES],
+      ['POST', '/views', { name: '' }, ROLES],
+      ['DELETE', '/views/999999', undefined, ROLES],
+      ['GET', '/staff-list', undefined, ROLES],
+      ['POST', `/shops/${ws}/owner`, { staffId: 999999 }, ['founder', 'billing', 'support']],
+      ['GET', `/shops/${ws}/orders`, undefined, ROLES],
+      ['GET', `/shops/${ws}/ai-state`, undefined, ROLES],
+      ['POST', `/shops/${ws}/churn`, { reason: 'nope' }, ['founder', 'billing']],
+      ['POST', `/shops/${ws}/channels/999999/recheck`, {}, ['founder', 'support']],
+      ['POST', `/shops/${ws}/ai/rollback`, {}, ['founder']],
     ];
     for (const [method, path, body, allowed] of cases) {
       for (const r of ROLES) {
