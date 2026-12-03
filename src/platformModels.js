@@ -241,6 +241,40 @@ export function definePlatformModels(conn) {
     updated_by: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
   }, opts);
 
+  // AB-01 / AB-03: a flag raised by the abuse scan. key is unique, so a signal flags once; a new spike or a bigger group is a new key.
+  const abuseFlag = ev({
+    kind: { type: String, enum: ['spam', 'duplicate'], required: true }, key: { type: String, required: true },
+    shop_ids: { type: [Number], default: [] }, signal: { type: String, required: true }, detail: { type: Mixed, default: null },
+    since: { type: Date, required: true }, last_seen: { type: Date, default: () => new Date() },
+    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'suspended'], default: 'open' },
+    handled_by: { type: String, default: '' }, handled_at: { type: Date, default: null }, note: { type: String, default: '' },
+  }, [{ status: 1, created_at: -1 }]);
+  abuseFlag.index({ key: 1 }, { unique: true });
+
+  // AB-06: a shop's request for a copy of its data. token opens the ZIP at /x/:token until expires_at.
+  const dataExport = ev({
+    shop_id: { type: Number, required: true }, shop_name: { type: String, default: '' }, source: { type: String, default: 'email' },
+    note: { type: String, default: '' }, status: { type: String, enum: ['received', 'ready', 'downloaded', 'cancelled'], default: 'received' },
+    due_at: { type: Date, required: true }, token: { type: String, default: null }, expires_at: { type: Date, default: null },
+    downloads: { type: Number, default: 0 }, staff_id: { type: Number, default: null }, timeline: { type: [Mixed], default: [] },
+  }, [{ status: 1, created_at: -1 }]);
+  dataExport.index({ token: 1 }, { unique: true, partialFilterExpression: { token: { $type: 'string' } } });
+
+  // AB-09: staff decisions on the shared fraud list, one row per phone (digits, 01XXXXXXXXX).
+  // level: null (as computed) | medium (capped) | removed | suspicious (always high). base_* is the history at a reset.
+  const fraudEntry = ev({
+    phone: { type: String, required: true }, level: { type: String, default: null },
+    base_delivered: { type: Number, default: 0 }, base_returned: { type: Number, default: 0 }, base_cancelled: { type: Number, default: 0 },
+    reset_at: { type: Date, default: null }, note: { type: String, default: '' }, staff_name: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
+  });
+  fraudEntry.index({ phone: 1 }, { unique: true });
+  const fraudDispute = ev({
+    phone: { type: String, required: true }, from: { type: String, enum: ['customer', 'shop'], required: true }, shop_id: { type: Number, default: null },
+    explanation: { type: String, required: true }, other_side: { type: String, default: '' },
+    status: { type: String, enum: ['open', 'resolved'], default: 'open' }, decision: { type: String, default: null },
+    staff_name: { type: String, default: '' }, resolved_at: { type: Date, default: null },
+  }, [{ status: 1, created_at: -1 }, { phone: 1 }]);
+
   // AB-07: every time staff open a customer conversation (AIQ-12 review and later the Support screen).
   const chatAccess = ev({
     staff_id: { type: Number, required: true }, staff_name: { type: String, default: '' }, shop_id: { type: Number, required: true },
@@ -294,6 +328,10 @@ export function definePlatformModels(conn) {
     capEvents: conn.model('CapEvent', capEvent, 'cap_events'),
     platformSettings: conn.model('PlatformSetting', platformSetting, 'platform_settings'),
     chatAccess: conn.model('ChatAccess', chatAccess, 'chat_access'),
+    abuseFlags: conn.model('AbuseFlag', abuseFlag, 'abuse_flags'),
+    dataExports: conn.model('DataExport', dataExport, 'data_exports'),
+    fraudEntries: conn.model('FraudEntry', fraudEntry, 'fraud_entries'),
+    fraudDisputes: conn.model('FraudDispute', fraudDispute, 'fraud_disputes'),
     leadSegments: conn.model('LeadSegment', leadSegment, 'lead_segments'),
     leadAutomations: conn.model('LeadAutomation', leadAutomation, 'lead_automations'),
     adSpend: conn.model('AdSpend', adSpend, 'ad_spend'),

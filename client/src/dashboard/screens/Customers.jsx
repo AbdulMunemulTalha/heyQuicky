@@ -124,6 +124,7 @@ function Profile({ id, t, onChanged }) {
           {c.check && <div><strong>{t.pct((c.check.rate ?? 0) * 100)}</strong><small>{t('cu.allCouriers', { d: c.check.delivered, n: c.check.total })}</small></div>}
         </div>
         <small>{safe ? t('cu.safeCod') : c.risk.action}</small>
+        {c.sharedRisk && c.sharedRisk !== 'low' && <small>{t('cu.sharedRisk', { level: t(`cu.risk.${c.sharedRisk}`) })}</small>}
         {c.check?.sample && <small className="faint">{t('od.sampleData')}</small>}
       </section>
 

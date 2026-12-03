@@ -675,6 +675,7 @@ export default {
   'cu.deliveredWithYou': "delivered with you",
   'cu.allCouriers': "{d} of {n} · all couriers",
   'cu.safeCod': "Safe to ship COD.",
+  'cu.sharedRisk': "Other shops on HeyQuicky: {level}",
   'cu.timeline': "Timeline · all channels",
   'cu.commented': "Commented \"{text}\" on {post}",
   'cu.noTimeline': "Nothing yet.",

@@ -669,6 +669,7 @@ export default {
   'cu.deliveredWithYou': "আপনার কাছে ডেলিভারি",
   'cu.allCouriers': "{n}টির {d}টি · সব কুরিয়ার",
   'cu.safeCod': "COD পাঠানো নিরাপদ।",
+  'cu.sharedRisk': "HeyQuicky-র অন্য দোকানে: {level}",
   'cu.timeline': "টাইমলাইন · সব চ্যানেল",
   'cu.commented': "{post}-এ কমেন্ট: \"{text}\"",
   'cu.noTimeline': "এখনও কিছু নেই।",

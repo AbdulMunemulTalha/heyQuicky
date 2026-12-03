@@ -3,32 +3,54 @@ import { api } from '../api.js';
 import { ago, when } from '../format.js';
 import { go } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
+import { AccessLog, Exports, FraudList, Flags, Restricted } from './AbuseExtras.jsx';
 
 const FILTERS = [['open', 'Open'], ['done', 'Deleted'], ['rejected', 'Rejected'], ['all', 'All']];
 const STATUS = { received: ['New', 'red'], verified: ['Verified', 'yellow'], scheduled: ['Approved', 'blue'], done: ['Deleted', 'green'], rejected: ['Rejected', undefined] };
 const SOURCE = { email: 'Email', meta: 'Meta', in_app: 'In the app', other: 'Other' };
 
-// Abuse & compliance. P0 is the data deletion queue (AB-05); the rest of the screen comes later.
+const VIEWS = [['flags', 'Flags'], ['restricted', 'Meta restricted'], ['fraud', 'Shared fraud list'], ['data', 'Data requests'], ['access', 'Chat access log']];
+
+// Abuse & compliance (AB-01, 02, 03, 05, 06, 07, 09).
 export default function Abuse({ me }) {
+  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get('view') || 'flags');
+  return (
+    <>
+      <div className="hq-head">
+        <div className="t">
+          <h1>Abuse & compliance</h1>
+          <p>Spam and duplicate shops, Meta restrictions, the shared fraud list, data requests and who opened which chat.</p>
+        </div>
+      </div>
+      <div className="hq-seg inline hq-view-tabs hq-wrap" role="tablist" aria-label="Abuse view">
+        {VIEWS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}>{label}</button>)}
+      </div>
+      {view === 'flags' && <Flags me={me} />}
+      {view === 'restricted' && <Restricted />}
+      {view === 'fraud' && <FraudList me={me} />}
+      {view === 'data' && <><Deletions me={me} /><Exports me={me} /></>}
+      {view === 'access' && <AccessLog />}
+    </>
+  );
+}
+
+// AB-05: the data deletion queue. We promise to delete within 30 days of the request.
+function Deletions({ me }) {
   const [filter, setFilter] = useState('open');
   const [log, setLog] = useState(false);
   const q = useApi(`/deletions?status=${filter}`);
   const canLog = Boolean(me.permissions.open_chats);
   return (
     <>
-      <div className="hq-head">
-        <div className="t">
-          <h1>Abuse & compliance</h1>
-          <p>Data deletion requests. We promise to delete within 30 days of the request.</p>
-        </div>
-        {canLog && <div className="actions"><button type="button" className="hq-btn dark" onClick={() => setLog(true)}>Log a request</button></div>}
-      </div>
       <Loaded q={q} rows={6}>{(d) => (
         <section className="hq-card">
           <div className="hq-card-head">
-            <div className="t"><h2>Data deletion queue</h2><p>Log the request, check it's really them, then a founder approves. Deletions run at night, 2 to 6 AM. Next run {when(d.nextRun)}.</p></div>
-            <div className="hq-seg inline hq-wrap" role="radiogroup" aria-label="Which requests">
-              {FILTERS.map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={filter === k} onClick={() => setFilter(k)}>{label}{k === 'open' || k === 'done' || k === 'rejected' ? ` · ${d.counts[k]}` : ''}</button>)}
+            <div className="t"><h2>Data deletion queue</h2><p>We promise to delete within 30 days. Log the request, check it's really them, then a founder approves. Deletions run at night, 2 to 6 AM. Next run {when(d.nextRun)}.</p></div>
+            <div className="actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="hq-seg inline hq-wrap" role="radiogroup" aria-label="Which requests">
+                {FILTERS.map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={filter === k} onClick={() => setFilter(k)}>{label}{k === 'open' || k === 'done' || k === 'rejected' ? ` · ${d.counts[k]}` : ''}</button>)}
+              </div>
+              {canLog && <button type="button" className="hq-btn dark sm" onClick={() => setLog(true)}>Log a request</button>}
             </div>
           </div>
           {d.counts.overdue > 0 && <div className="hq-card-body"><div className="hq-banner red" style={{ marginBottom: 0 }}>{d.counts.overdue} request{d.counts.overdue === 1 ? ' is' : 's are'} past the 30-day promise.</div></div>}

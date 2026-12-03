@@ -32,6 +32,7 @@ import { mountAdmin } from '../admin/server/index.js';
 import { createNotifier } from './dashboard/notify.js';
 import { billRoutes } from './routes/bill.js';
 import { invoiceRoutes } from './dashboard/invoices.js';
+import { dataExportRoutes } from './dashboard/dataExport.js';
 import { widgetRoutes } from './routes/widget.js';
 import { sizePageRoutes } from './routes/sizePage.js';
 import { productPageRoutes } from './routes/productPage.js';
@@ -113,6 +114,8 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   app.use(billRoutes(db, config, { notify }));
   // HeyQuicky invoices for shops (BC-08): public, behind each invoice's unguessable link.
   app.use(invoiceRoutes(db, config));
+  // A shop's data export (AB-06): public, behind an unguessable link that expires.
+  app.use(dataExportRoutes(db));
   app.use(payRoutes(db, config, { inbox, notify, fetchImpl }));
   app.use(extensionPublicRoutes(db, config));
   app.use(sizePageRoutes(db));

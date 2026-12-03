@@ -548,3 +548,7 @@ a.hq-list-row:hover { background: #FAFAF8; }
 .hq-arpa { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .hq-arpa > :first-child { grid-column: 1 / -1; margin-bottom: 12px; }
 @media (max-width: 900px) { .hq-arpa { grid-template-columns: 1fr; } }
+
+/* Abuse */
+.hq-dispute { border-top: 1px solid var(--border-soft); }
+.hq-dispute:first-of-type { border-top: 0; }

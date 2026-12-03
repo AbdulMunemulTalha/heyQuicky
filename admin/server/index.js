@@ -22,6 +22,8 @@ import { leadExtraRoutes, dailyAudienceSync } from './routes/leadExtras.js';
 import { funnelRoutes } from './routes/funnel.js';
 import { commerceRoutes } from './routes/commerce.js';
 import { revenueRoutes } from './routes/revenue.js';
+import { abuseRoutes } from './routes/abuse.js';
+import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
 import { impersonateRoutes } from './routes/impersonate.js';
@@ -78,6 +80,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(funnelRoutes(db, { notify }));
   api.use(commerceRoutes(db));
   api.use(revenueRoutes(db, { env }));
+  api.use(abuseRoutes(db, { notify, config: config ?? {} }));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
@@ -134,6 +137,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         if (config) await runDeletions(db, { config });
         // Lead nudges (LD-17) and daily Meta audience syncs (LD-16).
         await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '' });
+        // Abuse flags (AB-01, AB-03) once an hour.
+        if (new Date().getUTCMinutes() === 7) await scanAbuse(db, { force: true });
         await dailyAudienceSync(db, { token: config?.dryRun ? null : env.META_ADS_TOKEN, graphVersion: config?.meta?.graphVersion, fetchImpl });
       } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }
     }, 60_000).unref();
