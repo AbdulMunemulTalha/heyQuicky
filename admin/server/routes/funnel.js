@@ -5,7 +5,7 @@ import { funnelData, stuckShops } from '../funnel.js';
 import { findLead, activity } from '../../../src/leads.js';
 
 export const CALL_OUTCOMES = { no_answer: 'No answer', interested: 'Interested', call_back: 'Call back', not_interested: 'Not interested' };
-const waLink = (phone, text) => {
+export const waLink = (phone, text) => {
   const tel = String(phone ?? '').replace(/[^\d]/g, '');
   if (!tel) return null;
   return `https://wa.me/${tel.startsWith('0') ? `88${tel}` : tel}?text=${encodeURIComponent(text)}`;

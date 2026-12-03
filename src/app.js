@@ -11,7 +11,7 @@ import { createOrders } from './orders.js';
 import { createImporter } from './importer.js';
 import { createAiProvider } from './ai/provider.js';
 import { createAgent } from './ai/agent.js';
-import { withFallback } from './ai/fallback.js';
+import { withModelSettings } from './ai/fallback.js';
 import { createTranscriber } from './ai/transcribe.js';
 import { onStatusChange, onCourierStatus, onAiOrder, autoBook } from './dashboard/orderOps.js';
 import { createCapi } from './dashboard/capi.js';
@@ -58,11 +58,9 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
   const inbox = createInbox(db, config, { emit, fetchImpl });
   const orders = createOrders(db, inbox, { emit, notify });
   const importer = createImporter(db, config, inbox, { fetchImpl, emit });
-  // AIQ-11: with no provider passed in, replies go through the fallback switch (main model, or the backup when it's on).
-  const backupModel = config.ai.fallbackModel && config.ai.fallbackModel !== 'off' && config.ai.fallbackModel !== config.ai.model ? config.ai.fallbackModel : null;
-  const provider = aiProvider === undefined
-    ? withFallback(db, createAiProvider(config.ai), backupModel ? createAiProvider({ ...config.ai, model: backupModel }) : null)
-    : aiProvider;
+  // AIQ-11 / ST-02: with no provider passed in, replies go through the model settings and the fallback switch
+  // (the main model, or the backup when the switch is on).
+  const provider = aiProvider === undefined ? withModelSettings(db, config.ai, createAiProvider) : aiProvider;
   const agent = createAgent(db, inbox, provider, { replyDelayMs: config.ai.replyDelayMs, notify, config, emit, fetchImpl,
     transcriber: createTranscriber({ apiKey: config.ai.openaiKey, model: config.ai.transcribeModel }) });
   // INT-04: every customer message also goes to the shop's webhooks.

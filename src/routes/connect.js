@@ -7,6 +7,7 @@ import { removeStaleWhatsapp } from '../dashboard/channels.js';
 import { createMetaClient } from '../platforms/metaConnect.js';
 import { encryptSecret, decryptSecret } from '../secrets.js';
 import { connectionEvent } from '../telemetry.js';
+import { recordError } from '../dashboard/support.js';
 
 const STATE_MINUTES = 15;
 const PENDING_MINUTES = 30;
@@ -340,9 +341,11 @@ export function connectRoutes(db, config, { fetchImpl, emit = () => {}, importer
   router.use('/api/connect', (err, req, res, _next) => {
     if (err instanceof InboxError) {
       if (err.status >= 400) console.warn(`connect: ${req.method} ${req.path} → ${err.status} ${err.message}`);
+      if (err.status >= 400 && err.status !== 401) recordError(db, { err: { message: err.message, code: err.code || `CONNECT_${err.status}` }, req, status: err.status });
       return res.status(err.status).json({ error: err.message });
     }
     console.error(err);
+    recordError(db, { err: { message: err?.message, code: 'CONNECT_ERROR' }, req, status: 500 });
     res.status(500).json({ error: 'Something went wrong' });
   });
 

@@ -37,6 +37,17 @@
 #dash .pl-paybtn.card { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
 #dash .pl-paybtn:disabled { opacity: .45; cursor: default; }
 #dash .pl-paybtn:focus-visible { outline: 2px solid var(--accent, #2f6fed); outline-offset: 2px; }
+#dash .pl-bonus { font-size: 11px; font-weight: 700; color: #15803d; }
+#dash .pl-pending { margin: -4px 0 14px; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); }
+#dash .pl-leave { all: unset; cursor: pointer; display: inline-block; margin-top: 14px; font-size: 12.5px; color: var(--muted); text-decoration: underline; }
+#dash .pl-leave:focus-visible { outline: 2px solid var(--accent, #2f6fed); outline-offset: 2px; }
+#dash .pl-reasons, #dash .pl-offers { display: flex; flex-direction: column; gap: 8px; }
+#dash .pl-reason { display: flex; gap: 8px; align-items: center; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 13px; }
+#dash .pl-reason.on { border-color: var(--accent, #2f6fed); background: var(--accent-tint, #eef2ff); }
+#dash .pl-offer { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+#dash .pl-offer:hover { border-color: var(--accent, #2f6fed); }
+#dash .pl-offer:focus-visible { outline: 2px solid var(--accent, #2f6fed); outline-offset: 2px; }
+#dash .pl-offer:disabled { opacity: .5; cursor: default; }
 #dash .pl-row { display: flex; justify-content: space-between; font-size: 13px; }
 #dash .pl-row.big { border-top: 1px solid var(--border); padding-top: 8px; font-weight: 600; }
 #dash .pl-row.big strong { font: 700 20px/1.1 var(--display); color: var(--green-text, #12733f); }

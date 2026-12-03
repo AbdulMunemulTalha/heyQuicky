@@ -78,6 +78,8 @@ function defineModels(conn) {
     plan: { type: String, default: 'starter' },
     plan_renews_at: { type: Date, default: null },
     trial_started_at: { type: Date, default: null },
+    // ST-03: when the free trial ends, from the starter credit settings in effect when the shop went live.
+    trial_ends_at: { type: Date, default: null },
     went_live_at: { type: Date, default: null },
     // Brands that belong to the same owner (brand switcher): the workspace id of the first one.
     brand_group: { type: Number, default: null, index: true },

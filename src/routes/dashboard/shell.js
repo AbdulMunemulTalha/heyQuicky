@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { InboxError } from '../../inbox.js';
 import { audit } from '../../dashboard/util.js';
 import { addCredit } from '../../dashboard/credit.js';
+import { starterNow, starterLimitReached } from '../../dashboard/platformConfig.js';
 import { aiModes, practiceOn, stampAiMode } from '../../dashboard/aiMode.js';
 
 // Top bar and sidebar actions: AI live / practice, on duty, language and theme.
@@ -20,8 +21,11 @@ export function shellRoutes(db, config, { auth, emit }) {
     // The free trial starts when the shop first goes live, not at sign-up (ONB-08, BIL-04).
     if (mode === 'auto' && !ws.went_live_at) {
       Object.assign(set, { went_live_at: new Date(), trial_started_at: new Date() });
-      const trial = Number(process.env.TRIAL_CREDIT || 0);
-      if (trial > 0) await addCredit(db, ws._id, trial, { type: 'trial', ref: 'Free starter credit' });
+      const starter = await starterNow(db);
+      if (starter.trial_days) set.trial_ends_at = new Date(Date.now() + starter.trial_days * 86_400_000);
+      if (starter.amount > 0 && !(await starterLimitReached(db, ws._id, starter.max_per_phone))) {
+        await addCredit(db, ws._id, starter.amount, { type: 'trial', ref: 'Free starter credit' });
+      }
     }
     await stampAiMode(db, ws._id, mode);
     await db.workspaces.updateOne({ _id: ws._id }, { $set: set });

@@ -3,7 +3,8 @@ import { dhakaMonthStart } from '../dashboard/util.js';
 import { setting, DEFAULT_CAPS } from '../dashboard/settings.js';
 import { teamId } from '../dashboard/brands.js';
 import { isDuplicateKey } from '../db.js';
-import { fire } from '../telemetry.js';
+import { fire, messageTypeOf } from '../telemetry.js';
+import { pricingNow, flatPrice } from '../dashboard/platformConfig.js';
 
 // AI credit (BIL-01/02/03/06): every model call is priced from its real token usage, charged to the
 // shop in taka (cost × USD_TO_BDT × (1 + AI_MARKUP_PCT%)), and recorded so Billing can list it.
@@ -35,7 +36,17 @@ export async function meter(db, config, { workspaceId, model, usage, kind = 'rep
   const priced = usageCost(model, usage);
   if (!priced) return null;
   const rate = { usdToBdt: config.ai?.usdToBdt ?? 122, markupPct: config.ai?.markupPct ?? 0 };
-  const cost = toTaka(priced.usd, rate);
+  let cost = toTaka(priced.usd, rate);
+  // ST-01: once a Founder sets prices per reply type, replies cost that flat price instead of cost plus markup.
+  const { prices } = await pricingNow(db);
+  if (prices) {
+    let type = facts.message_type ?? null;
+    if (!type && conversationId && ['reply', 'comment', 'followup', 'draft'].includes(kind)) {
+      type = messageTypeOf(await db.messages.findOne({ conversation_id: conversationId, direction: 'in' }, { text: 1, attachments: 1, payload: 1 }).sort({ created_at: -1 }).lean());
+    }
+    const flat = flatPrice(prices, kind, type);
+    if (flat != null) cost = flat;
+  }
   const saved = toTaka(priced.savedUsd, { ...rate, markupPct: 0 });
   const root = await teamId(db, workspaceId);
   const charging = cost > 0 && Boolean(config.ai?.creditEnforced);

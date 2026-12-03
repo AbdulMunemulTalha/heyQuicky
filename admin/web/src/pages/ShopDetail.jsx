@@ -5,10 +5,11 @@ import { Link } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import { Channels, PLAN, STATUS_LABEL, STATUS_TONE, healthTone } from './Shops.jsx';
 import { ShopInvoicesCaps } from './BillingExtras.jsx';
+import { SupportTab, LeaveFlow } from './ShopSupport.jsx';
 
 const TABS = [
   ['overview', 'Overview'], ['channels', 'Channels'], ['billing', 'Billing'], ['ai', 'AI'],
-  ['orders', 'Orders'], ['team', 'Team'], ['support', 'Support', 'Coming in a later phase'], ['log', 'Admin log'],
+  ['orders', 'Orders'], ['team', 'Team'], ['support', 'Support'], ['log', 'Admin log'],
 ];
 const GRANT_REASONS = ['Compensation for downtime', 'Goodwill', 'Trial extension', 'Promotion', 'Correction'];
 const CREDIT_LIMIT = 1000;
@@ -87,6 +88,7 @@ export default function ShopDetail({ id, me }) {
             {tab === 'ai' && <AiTab key={brand ?? 'all'} id={id} me={me} brand={brand} brands={d.brands} />}
             {tab === 'orders' && <OrdersTab key={brand ?? 'all'} id={id} brand={brand} />}
             {tab === 'team' && <TeamTab id={id} />}
+            {tab === 'support' && <SupportTab id={id} />}
             {tab === 'log' && <LogTab id={id} />}
             {dialog === 'credit' && <CreditDialog shop={s} me={me} onClose={() => setDialog(null)} onDone={done} />}
             {dialog === 'view' && <ViewAsDialog shop={s} me={me} onClose={() => setDialog(null)} />}
@@ -317,7 +319,7 @@ function BillingTab({ id, me, onGrant, onChanged }) {
               <div className="hq-card-head"><div className="t"><h2>Plan</h2><p>{d.plan.period === 'yearly' ? 'Paid yearly' : 'Paid monthly'}</p></div></div>
               <div className="hq-card-body">
                 <strong className="num hq-big">{PLAN(d.plan.plan)}</strong>
-                <p className="muted" style={{ fontSize: 13 }}>{d.plan.renewsAt ? `Renews ${day(d.plan.renewsAt)}` : 'No renewal date'}{d.plan.request ? ` · asked to move to ${PLAN(d.plan.request.plan)}` : ''}</p>
+                <p className="muted" style={{ fontSize: 13 }}>{d.plan.renewsAt ? `Renews ${day(d.plan.renewsAt)}` : 'No renewal date'}{d.plan.request ? ` · ${d.plan.request.kind === 'paused' ? 'asked to pause 1 month' : d.plan.request.kind === 'cancelled' ? 'asked to cancel' : `asked to move to ${PLAN(d.plan.request.plan)}`}` : ''}</p>
               </div>
             </section>
           </div>
@@ -331,6 +333,7 @@ function BillingTab({ id, me, onGrant, onChanged }) {
               {d.churn.sellerReason && <p className="muted" style={{ margin: '8px 0 0', fontSize: 13 }}>The seller said: {d.churn.sellerReason}</p>}
             </div>
           </section>
+          <LeaveFlow id={id} />
           {churn && <ChurnDialog id={id} mode={churn} current={d.churn} onClose={() => setChurn(null)} onDone={() => { setChurn(null); q.reload(); onChanged?.(); }} />}
           <ShopInvoicesCaps shopId={id} />
           <section className="hq-card" style={{ marginTop: 20 }}>
@@ -631,7 +634,7 @@ function LogTab({ id }) {
   );
 }
 
-function CreditDialog({ shop, me, onClose, onDone }) {
+export function CreditDialog({ shop, me, onClose, onDone }) {
   const [mode, setMode] = useState('add');
   const [amount, setAmount] = useState('300');
   const [reason, setReason] = useState('');
@@ -748,7 +751,7 @@ function StateDialog({ kind, shop, onClose, onDone }) {
 }
 
 // AC-01: open the shop's dashboard as its owner in a new tab, for 30 minutes. The owner is told.
-function ViewAsDialog({ shop, me, onClose }) {
+export function ViewAsDialog({ shop, me, onClose }) {
   const act = useAction();
   const [reason, setReason] = useState('');
   const [write, setWrite] = useState(false);

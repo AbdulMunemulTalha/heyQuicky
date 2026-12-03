@@ -8,6 +8,7 @@ import { averageReplyCost } from '../../dashboard/credit.js';
 import { announcementsFor } from '../../dashboard/announcements.js';
 import { aiModeOf, practiceOn } from '../../dashboard/aiMode.js';
 import { holdBanner } from '../../dashboard/adminHold.js';
+import { recordError } from '../../dashboard/support.js';
 
 // Everything the dashboard needs, under /api/dash. Onboarding's routes in routes/api.js are untouched.
 export function dashboardRoutes(db, config, ctx) {
@@ -75,10 +76,15 @@ export function dashboardRoutes(db, config, ctx) {
 
   for (const mount of ctx.mounts ?? []) router.use(mount(db, config, { ...ctx, auth }));
 
-  router.use((err, _req, res, _next) => {
-    if (err instanceof InboxError) return res.status(err.status).json({ error: err.message, code: err.code });
+  router.use((err, req, res, _next) => {
+    if (err instanceof InboxError) {
+      // SUP-05: server faults and coded errors (a Meta or courier failure) are kept for the support team.
+      if (err.status >= 500 || err.code) recordError(db, { err, req, status: err.status });
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
     if (err?.name === 'ValidationError') return res.status(400).json({ error: Object.values(err.errors)[0]?.message ?? 'Invalid input' });
     console.error(err);
+    recordError(db, { err: { message: err?.message, code: 'SERVER_ERROR' }, req, status: 500 });
     res.status(500).json({ error: 'Something went wrong on our side. Your data is safe, try again.' });
   });
 

@@ -119,6 +119,8 @@ export function definePlatformModels(conn) {
     mrr_change_bdt: { type: Number, default: null }, // null until plan prices are set
     reason: { type: String, default: '' }, cancel_reason: { type: String, default: null },
     staff_id: { type: Number, default: null }, renews_at: { type: Date, default: null },
+    // SHP-17: the seller's own cancel / downgrade flow. source seller | staff; outcome paused | downgraded | call | cancelled.
+    source: { type: String, default: 'staff' }, outcome: { type: String, default: null }, note: { type: String, default: '' },
   }, [{ shop_id: 1, created_at: -1 }, { created_at: -1 }]);
 
   // DATA-06: one row per onboarding step reached (once per step per shop or lead).
@@ -241,6 +243,23 @@ export function definePlatformModels(conn) {
     updated_by: { type: String, default: '' }, updated_at: { type: Date, default: () => new Date() },
   }, opts);
 
+  // SUP-01 / SUP-03: a shop asking HeyQuicky for help. channel help_bot | call | whatsapp | email | plan_cancel | staff.
+  const supportTicket = ev({
+    number: { type: Number, required: true }, shop_id: { type: Number, required: true }, user_id: { type: Number, default: null },
+    channel: { type: String, required: true }, subject: { type: String, required: true }, phone: { type: String, default: '' }, path: { type: String, default: '' },
+    status: { type: String, enum: ['open', 'solved'], default: 'open' }, assignee_id: { type: Number, default: null }, assignee_name: { type: String, default: '' },
+    messages: { type: [Mixed], default: [] }, // { from: seller | staff | system, by, text, at, via }
+    error_ids: { type: [Number], default: [] }, first_response_at: { type: Date, default: null }, solved_at: { type: Date, default: null },
+    last_activity_at: { type: Date, default: () => new Date() },
+  }, [{ status: 1, last_activity_at: -1 }, { shop_id: 1, created_at: -1 }, { assignee_id: 1, status: 1 }]);
+  supportTicket.index({ number: 1 }, { unique: true });
+
+  // SUP-05: an error a seller hit (a failed request in the seller app), grouped by code and where.
+  const errorReport = ev({
+    code: { type: String, required: true }, message: { type: String, default: '' }, where: { type: String, default: '' }, method: { type: String, default: '' },
+    status: { type: Number, default: 500 }, shop_id: { type: Number, default: null }, user_id: { type: Number, default: null }, detail: { type: Mixed, default: null },
+  }, [{ code: 1, where: 1, created_at: -1 }, { shop_id: 1, created_at: -1 }, { created_at: -1 }]);
+
   // AB-01 / AB-03: a flag raised by the abuse scan. key is unique, so a signal flags once; a new spike or a bigger group is a new key.
   const abuseFlag = ev({
     kind: { type: String, enum: ['spam', 'duplicate'], required: true }, key: { type: String, required: true },
@@ -329,6 +348,8 @@ export function definePlatformModels(conn) {
     platformSettings: conn.model('PlatformSetting', platformSetting, 'platform_settings'),
     chatAccess: conn.model('ChatAccess', chatAccess, 'chat_access'),
     abuseFlags: conn.model('AbuseFlag', abuseFlag, 'abuse_flags'),
+    supportTickets: conn.model('SupportTicket', supportTicket, 'support_tickets'),
+    errorReports: conn.model('ErrorReport', errorReport, 'error_reports'),
     dataExports: conn.model('DataExport', dataExport, 'data_exports'),
     fraudEntries: conn.model('FraudEntry', fraudEntry, 'fraud_entries'),
     fraudDisputes: conn.model('FraudDispute', fraudDispute, 'fraud_disputes'),

@@ -1,5 +1,6 @@
 import { teamId } from './brands.js';
 import { lead } from '../leads.js';
+import { pricingNow } from './platformConfig.js';
 // AI credit ledger. Every change goes through here so workspace.credit_balance and the ledger agree.
 
 // The balance change and its ledger row happen together (DATA-04: the balance always equals the sum of rows).
@@ -65,7 +66,13 @@ export async function approveTopup(db, entryId, { staffId = null } = {}) {
     await paymentFor(db, entry._id, { status: 'paid', staff_id: staffId });
     return { ...entry, status: 'done', balance_after: ws.credit_balance, staff_id: staffId };
   });
-  if (done) lead.paymentSucceeded(db, done.workspace_id, { purpose: 'topup', amount_bdt: done.amount, gateway: done.method });
+  if (done) {
+    lead.paymentSucceeded(db, done.workspace_id, { purpose: 'topup', amount_bdt: done.amount, gateway: done.method });
+    // ST-01: a top-up of a pack size gets that pack's bonus credit.
+    const { packs } = await pricingNow(db, new Date(done.created_at ?? Date.now()));
+    const pack = packs.find((p) => Number(p.amount) === Number(done.amount) && Number(p.bonus_pct) > 0);
+    if (pack) await addCredit(db, done.workspace_id, Math.round(done.amount * pack.bonus_pct) / 100, { type: 'grant', ref: `Top-up bonus ${pack.bonus_pct}%`, reason: 'grant', note: `Bonus on the ৳${done.amount} pack` });
+  }
   return done;
 }
 

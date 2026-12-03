@@ -5,7 +5,7 @@ import { AiError } from '../errors.js';
 // caller's JSON Schema with structured outputs, so it always parses.
 const FALLBACK_MODELS = /^claude-(opus|sonnet|fable|mythos)-/;
 
-export function createClaudeProvider({ apiKey, model, effort }) {
+export function createClaudeProvider({ apiKey, model, effort, cache = true }) {
   const client = new Anthropic({ apiKey, maxRetries: 2, timeout: 60_000 });
 
   return {
@@ -21,7 +21,7 @@ export function createClaudeProvider({ apiKey, model, effort }) {
           // The shop's instructions and catalogue are the same for every message
           // in a shop, so they are cached between customers.
           // The customer's own history follows, uncached (it differs per chat).
-          system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }, ...(context ? [{ type: 'text', text: context }] : [])],
+          system: [{ type: 'text', text: system, ...(cache ? { cache_control: { type: 'ephemeral' } } : {}) }, ...(context ? [{ type: 'text', text: context }] : [])],
           messages,
           // Chat replies are short; low effort keeps them fast and cheap.
           output_config: { effort, format: { type: 'json_schema', schema } },

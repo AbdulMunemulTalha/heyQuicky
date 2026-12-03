@@ -38,3 +38,40 @@ export function withFallback(db, main, backup, { refreshMs = 10_000, log = conso
     },
   });
 }
+
+// ST-02: the model settings a Founder picks in Platform settings (main model, fallback model, prompt caching) on top
+// of the fallback switch. Providers are made once per model and caching choice; both settings are re-read every few seconds.
+export function withModelSettings(db, aiConfig, make, { refreshMs = 10_000, log = console } = {}) {
+  if (!aiConfig?.apiKey) return null;
+  const made = new Map();
+  const providerFor = (model, cache) => {
+    const key = `${model}|${cache}`;
+    if (!made.has(key)) made.set(key, make({ ...aiConfig, model, cache }));
+    return made.get(key);
+  };
+  let state = { on: false, main: '', fallback: '', cache: true };
+  let checked = 0;
+  const refresh = () => {
+    checked = Date.now();
+    Promise.all([fallbackState(db), db.platformSettings.findById('ai_models').lean()]).then(([f, m]) => {
+      const v = m?.value ?? {};
+      state = { on: Boolean(f.on), main: v.main || '', fallback: v.fallback || '', cache: v.cache !== false };
+    }, (err) => log.warn?.(`model settings: ${err.message}`));
+  };
+  refresh();
+  const configuredBackup = aiConfig.fallbackModel && aiConfig.fallbackModel !== 'off' ? aiConfig.fallbackModel : '';
+  const live = () => {
+    if (Date.now() - checked > refreshMs) refresh();
+    const main = state.main || aiConfig.model;
+    const backup = state.fallback || configuredBackup;
+    return providerFor(state.on && backup && backup !== main ? backup : main, state.cache);
+  };
+  const base = live();
+  return new Proxy(base, {
+    get(_t, prop) {
+      const p = live();
+      const v = p[prop];
+      return typeof v === 'function' ? v.bind(p) : v;
+    },
+  });
+}

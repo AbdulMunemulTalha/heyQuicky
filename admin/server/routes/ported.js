@@ -54,6 +54,18 @@ export function portedRoutes(db, { notify = null } = {}) {
     res.json({ requests: list.filter((w) => w.settings?.plan_request).map((w) => ({ shopId: w._id, shop: w.name, plan: w.plan ?? 'starter', request: w.settings.plan_request })) });
   });
 
+  // SHP-17: a pause or cancel asked for in the seller's cancel flow, once staff have handled it.
+  router.post('/billing/plan-requests/:id/done', need('plan'), async (req, res) => {
+    const id = Number(req.params.id);
+    const shop = await db.workspaces.findById(id, { name: 1, 'settings.plan_request': 1 }).lean();
+    if (!shop?.settings?.plan_request) return res.status(404).json({ error: 'No request for this shop' });
+    const r = shop.settings.plan_request;
+    await db.workspaces.updateOne({ _id: id }, { $unset: { 'settings.plan_request': '' } });
+    await record(db, req, { action: 'plan_request_handled', shopId: id, shopName: shop.name, targetType: 'workspace', targetId: id,
+      summary: `Handled: ${r.kind === 'paused' ? 'pause 1 month' : r.kind === 'cancelled' ? 'cancel plan' : `move to ${planLabel(r.plan)}`}`, before: r, after: null, reason: String(req.body?.note ?? '').slice(0, 300) });
+    res.json({ ok: true });
+  });
+
   router.post('/shops/:id/plan', need('plan'), async (req, res) => {
     const plan = String(req.body?.plan ?? '');
     if (!PLANS.includes(plan)) return res.status(400).json({ error: 'plan must be starter, growth or pro' });

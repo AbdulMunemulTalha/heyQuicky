@@ -155,9 +155,15 @@ function RejectDialog({ topup, onClose, onDone }) {
   );
 }
 
+// SHP-17: the reasons a seller picks in "Change or cancel plan".
+export const LEAVE_REASON = { too_expensive: 'Costs too much', not_using: 'Not using it enough', ai_mistakes: 'AI makes mistakes', missing_feature: 'Missing a feature', closing_shop: 'Closing or pausing the shop', other: 'Something else' };
+
 function PlanRequests({ canAct }) {
   const q = useApi('/billing/plan-requests');
   const [dialog, setDialog] = useState(null);
+  const handled = async (r) => {
+    try { await api(`/billing/plan-requests/${r.shopId}/done`, { method: 'POST', body: {} }); toast(`${r.shop}: request handled`); q.reload(); changed(); } catch (err) { toast(err.message); }
+  };
   return (
     <section className="hq-card">
       <div className="hq-card-head"><div className="t">
@@ -173,9 +179,13 @@ function PlanRequests({ canAct }) {
                 <div className="hq-tr" role="row" key={r.shopId}>
                   <span><strong>{r.shop || 'Unnamed shop'}</strong><span className="sub">Shop {r.shopId}</span></span>
                   <span><Pill>{PLAN(r.plan)}</Pill></span>
-                  <span><Pill tone="blue">{PLAN(r.request.plan)}</Pill> <span className="muted">{r.request.period ?? 'monthly'}</span></span>
+                  <span>{r.request.kind === 'paused' ? <Pill tone="yellow">Pause 1 month</Pill> : r.request.kind === 'cancelled' ? <Pill tone="red">Cancel plan</Pill>
+                    : <><Pill tone="blue">{PLAN(r.request.plan)}</Pill> <span className="muted">{r.request.period ?? 'monthly'}</span></>}
+                    {r.request.reason && <span className="sub">{LEAVE_REASON[r.request.reason] ?? r.request.reason}{r.request.note ? ` · "${r.request.note}"` : ''}</span>}</span>
                   <span className="muted">{when(r.request.at)}{r.request.by ? ` · ${r.request.by}` : ''}</span>
-                  <span className="cell-actions">{canAct && <button type="button" className="hq-btn sm dark" onClick={() => setDialog(r)}>Set plan</button>}</span>
+                  <span className="cell-actions">{canAct && (['paused', 'cancelled'].includes(r.request.kind)
+                    ? <button type="button" className="hq-btn sm" onClick={() => handled(r)}>Mark handled</button>
+                    : <button type="button" className="hq-btn sm dark" onClick={() => setDialog(r)}>Set plan</button>)}</span>
                 </div>
               ))}
             </div>
