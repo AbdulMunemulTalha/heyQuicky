@@ -10,8 +10,15 @@ import Audit from './pages/Audit.jsx';
 import Billing from './pages/Billing.jsx';
 import Flags from './pages/Flags.jsx';
 import Leads from './pages/Leads.jsx';
+import Shops from './pages/Shops.jsx';
+import Home from './pages/Home.jsx';
+import AiCost from './pages/AiCost.jsx';
+import Health from './pages/Health.jsx';
+import Alerts from './pages/Alerts.jsx';
+import AiQuality from './pages/AiQuality.jsx';
+import Abuse from './pages/Abuse.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse };
 
 export default function App() {
   const path = usePath();
@@ -29,23 +36,24 @@ export default function App() {
   // Live badge counts for the screens that exist so far.
   const loadCounts = useCallback(async () => {
     try {
-      const [failed, plans] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests')]);
-      setCounts({ billing: failed.topups.length + plans.requests.length });
+      const [failed, plans, alerts] = await Promise.all([api('/billing/failed'), api('/billing/plan-requests'), api('/alerts/count')]);
+      setCounts({ billing: failed.topups.length + plans.requests.length, alerts: alerts.open });
     } catch { /* badges are a nicety */ }
   }, []);
   useEffect(() => {
     if (!me) return undefined;
     loadCounts();
     window.addEventListener('admin:changed', loadCounts);
-    return () => window.removeEventListener('admin:changed', loadCounts);
+    const t = setInterval(loadCounts, 60_000);
+    return () => { window.removeEventListener('admin:changed', loadCounts); clearInterval(t); };
   }, [me, loadCounts]);
 
   useEffect(() => {
-    if (me && (path === '/' || path === '/login')) go('/billing', { replace: true });
+    if (me && path === '/login') go('/', { replace: true });
   }, [me, path]);
 
   let page;
-  if (path.startsWith('/invite')) page = <Invite onDone={(staff) => { setMe(staff); go('/billing', { replace: true }); }} />;
+  if (path.startsWith('/invite')) page = <Invite onDone={(staff) => { setMe(staff); go('/', { replace: true }); }} />;
   else if (me === undefined) page = <div className="hq-login"><Skeleton rows={3} /></div>;
   else if (!me) page = <Login onDone={(staff) => setMe(staff)} />;
   else {
@@ -53,7 +61,7 @@ export default function App() {
     const logout = async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); setMe(null); go('/login', { replace: true }); };
     page = (
       <Shell me={me} path={path} counts={counts} onLogout={logout}>
-        {Page ? <Page me={me} /> : <div className="hq-state"><h3>Not built yet</h3><p>This screen arrives in a later phase.</p></div>}
+        {Page ? <Page key={Page === Shops ? path : undefined} me={me} /> : <div className="hq-state"><h3>Not built yet</h3><p>This screen arrives in a later phase.</p></div>}
       </Shell>
     );
   }

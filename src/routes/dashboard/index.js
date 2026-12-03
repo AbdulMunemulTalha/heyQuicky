@@ -7,6 +7,7 @@ import { dashboardAuthRoutes } from './auth.js';
 import { averageReplyCost } from '../../dashboard/credit.js';
 import { announcementsFor } from '../../dashboard/announcements.js';
 import { aiModeOf, practiceOn } from '../../dashboard/aiMode.js';
+import { holdBanner } from '../../dashboard/adminHold.js';
 
 // Everything the dashboard needs, under /api/dash. Onboarding's routes in routes/api.js are untouched.
 export function dashboardRoutes(db, config, ctx) {
@@ -43,12 +44,16 @@ export function dashboardRoutes(db, config, ctx) {
         channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, needsReconnect: Boolean(c.needs_reconnect) })),
         // AI replies pause at zero credit only when AI_CREDIT_ENFORCED is on (src/ai/metering.js).
         creditEnforced: Boolean(config.ai?.creditEnforced),
+        // AC-02 / SHP-14: paused or suspended by HeyQuicky (shown as a banner).
+        adminHold: holdBanner(group === workspace._id ? workspace.admin_state : (await db.workspaces.findById(group, { admin_state: 1 }).lean())?.admin_state),
         // Couriers marked connected but without keys can't book for real (outside test mode).
         couriersNeedKeys: config.dryRun ? [] : (await db.courierAccounts.find({ workspace_id: workspace._id, connected: true, credentials: { $in: ['', null] } }, { courier: 1 }).lean()).map((c) => c.courier),
       },
       brands: brands.map((b) => ({ id: b._id, name: b.name, current: b._id === workspace._id })),
       can: allowedActions(req.user, workspace),
       badges: await badges(db, req.user, workspace),
+      // AC-01: shown as a banner while HeyQuicky staff view the shop.
+      impersonation: req.user.impersonation ? { staff: req.user.impersonation.staff_name, write: Boolean(req.user.impersonation.write), expiresAt: req.user.impersonation.expires_at } : null,
       support: { email: config.legal?.supportEmail || 'info@heyquicky.com', whatsapp: process.env.SUPPORT_WHATSAPP || '' },
     });
   });

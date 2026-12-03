@@ -17,9 +17,12 @@ export function portedRoutes(db, { notify = null } = {}) {
   // BC-02 (manual part): bKash / Nagad top-ups waiting for a TrxID check.
   router.get('/billing/failed', need('view', 'see'), async (_req, res) => {
     const pending = await db.credit.find({ type: 'top_up', status: 'pending' }).sort({ created_at: 1 }).limit(500).lean();
-    const names = await shopNames(db, pending.map((p) => p.workspace_id));
+    // Gateway payments that failed in the last 7 days: nothing to approve, but the shop may need a call.
+    const failed = await db.platformPayments.find({ status: 'failed', created_at: { $gte: new Date(Date.now() - 7 * 86_400_000) } }).sort({ created_at: 1 }).limit(200).lean();
+    const names = await shopNames(db, [...pending.map((p) => p.workspace_id), ...failed.map((f) => f.shop_id)]);
     res.json({
       topups: pending.map((p) => ({ id: p._id, shopId: p.workspace_id, shop: names.get(p.workspace_id) ?? '', amount: p.amount, gateway: p.method, trxId: p.ref, at: p.created_at, problem: 'Waiting for TrxID check' })),
+      failed: failed.map((f) => ({ id: f._id, shopId: f.shop_id, shop: names.get(f.shop_id) ?? '', amount: f.amount_bdt, gateway: f.gateway, purpose: f.purpose, trxId: f.trx_id, at: f.created_at, problem: f.failure_reason || 'Payment failed' })),
     });
   });
 

@@ -6,6 +6,18 @@ import { authRoutes, bootstrapFounder, loadStaff, requireStaff } from './auth.js
 import { staffRoutes } from './routes/staff.js';
 import { auditRoutes } from './routes/audit.js';
 import { portedRoutes } from './routes/ported.js';
+import { shopRoutes } from './routes/shops.js';
+import { billingRoutes } from './routes/billing.js';
+import { aiCostRoutes } from './routes/aiCost.js';
+import { homeData } from './home.js';
+import { alertRoutes } from './routes/alerts.js';
+import { healthRoutes } from './routes/health.js';
+import { runAlerts, teamChannel } from './alerts.js';
+import { leadRoutes, markAbandonedPayments } from './routes/leads.js';
+import { deletionRoutes } from './routes/deletions.js';
+import { impersonateRoutes } from './routes/impersonate.js';
+import { runDeletions } from './deletions.js';
+import { need } from './permissions.js';
 
 const DIST = fileURLToPath(new URL('../web/dist', import.meta.url));
 const API = '/admin-api';
@@ -20,7 +32,7 @@ export const hostOf = (req) => String(req.headers.host ?? '').toLowerCase().repl
 // On that host only the admin front end, /admin-api and /healthz are served; on every other host
 // /admin-api is a plain 404 and the admin front end is never served.
 // Must be installed before every other route.
-export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, log = console.log } = {}) {
+export function mountAdmin(app, { db, notify = null, adapters = null, env = process.env, config = null, log = console.log } = {}) {
   const cfg = loadAdminConfig(env);
   for (const p of cfg.problems) console.error(`Admin console is off: ${p}`);
   const distDir = cfg.distDir ?? DIST;
@@ -43,10 +55,22 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(staffRoutes(db, cfg, { adapters }));
   api.use(auditRoutes(db));
   api.use(portedRoutes(db, { notify }));
+  api.use(shopRoutes(db, { notify }));
+  api.use(billingRoutes(db));
+  api.use(aiCostRoutes(db));
+  api.use(alertRoutes(db, { notify }));
+  api.use(healthRoutes(db, { notify, graphVersion: env.META_GRAPH_VERSION || 'v23.0' }));
+  api.use(leadRoutes(db));
+  api.use(deletionRoutes(db));
+  api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
+  // HOME-01 to HOME-09.
+  api.get('/home', need('view', 'see'), async (req, res) => { res.json(await homeData(db, { range: req.query.range })); });
   api.use((_req, res) => res.status(404).json({ error: 'Not found' }));
   // An admin error answers with an error and is logged; it never takes the seller app down.
   // eslint-disable-next-line no-unused-vars
   api.use((err, req, res, _next) => {
+    // A non-number id in the path (/alerts/abc) is just not found.
+    if (err.name === 'CastError' && !res.headersSent) return res.status(404).json({ error: 'Not found' });
     console.error(`admin ${req.method} ${req.originalUrl}:`, err);
     if (!res.headersSent) res.status(err.status && err.status < 500 ? err.status : 500).json({ error: err.status && err.status < 500 ? err.message : 'Something went wrong. Try again.' });
   });
@@ -74,6 +98,22 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
     if (req.path === '/healthz') return next();
     site(req, res, () => res.status(404).type('text/plain').send('Not Found'));
   });
+
+  // Every minute: P0 alerts (AL-01 to AL-12), abandoned payments on leads (LD-07) and, between 2 and 6 AM
+  // Dhaka, approved data deletions (AB-05). Off in tests and when ADMIN_JOBS_ENABLED=0.
+  if (cfg.enabled && !env.NODE_TEST_CONTEXT && env.ADMIN_JOBS_ENABLED !== '0') {
+    const team = teamChannel(env);
+    let running = false;
+    setInterval(async () => {
+      if (running) return;
+      running = true;
+      try {
+        await runAlerts(db, { team, host: cfg.host, notify });
+        await markAbandonedPayments(db);
+        if (config) await runDeletions(db, { config });
+      } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }
+    }, 60_000).unref();
+  }
 
   const ready = cfg.enabled ? bootstrapFounder(db, cfg, { log }).catch((err) => console.warn('admin bootstrap:', err.message)) : Promise.resolve(null);
   return { cfg, ready };

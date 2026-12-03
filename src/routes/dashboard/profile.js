@@ -17,7 +17,7 @@ export function profileRoutes(db, _config, { auth }) {
   router.get('/profile', auth, async (req, res) => {
     const [user, sessions] = await Promise.all([
       db.users.findById(req.user.id).lean(),
-      db.sessions.find({ user_id: req.user.id, expires_at: { $gt: new Date() } }).sort({ last_seen: -1 }).limit(20).lean(),
+      db.sessions.find({ user_id: req.user.id, expires_at: { $gt: new Date() }, impersonation: null }).sort({ last_seen: -1 }).limit(20).lean(),
     ]);
     const current = bearerToken(req);
     const prefs = prefsFor(user);

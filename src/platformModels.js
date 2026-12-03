@@ -160,6 +160,53 @@ export function definePlatformModels(conn) {
   }, opts);
   leadFieldHistory.index({ lead_id: 1, at: -1 });
 
+  // SHP-11: staff-only notes on a shop. Never shown to the shop.
+  const adminNote = ev({
+    shop_id: { type: Number, required: true }, staff_id: { type: Number, required: true }, text: { type: String, required: true },
+    pinned: { type: Boolean, default: false },
+  }, [{ shop_id: 1, created_at: -1 }]);
+  // BC-06: a credit grant over the staff member's limit waits for a second person (never the one who asked).
+  const grantApproval = ev({
+    shop_id: { type: Number, required: true }, amount: { type: Number, required: true }, reason: { type: String, required: true },
+    note: { type: String, default: '' }, requested_by: { type: Number, required: true },
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    decided_by: { type: Number, default: null }, decided_at: { type: Date, default: null }, credit_entry_id: { type: Number, default: null },
+  }, [{ status: 1, created_at: -1 }, { shop_id: 1, created_at: -1 }]);
+
+  // AL-01 to AL-13: one row per alert. open_key is set while it isn't resolved, so a rule fires once per target.
+  const alert = ev({
+    rule: { type: String, required: true }, // AL-01 | AL-02 | ...
+    target: { type: String, required: true }, // platform | shop:12 | gateway:bkash | broadcast:5 | digest:2026-12-02
+    open_key: { type: String, default: null },
+    title: { type: String, required: true }, summary: { type: String, default: '' }, detail: { type: String, default: '' },
+    severity: { type: String, enum: ['high', 'medium', 'low'], default: 'medium' },
+    kind: { type: String, enum: ['now', 'same_day', 'digest'], default: 'now' },
+    shop_id: { type: Number, default: null },
+    status: { type: String, enum: ['open', 'handling', 'resolved'], default: 'open' },
+    handler_id: { type: Number, default: null }, handler_name: { type: String, default: '' },
+    snoozed_until: { type: Date, default: null },
+    message: { type: String, default: '' }, sent_to: { type: [String], default: [] },
+    payload: { type: Mixed, default: null },
+    timeline: { type: [Mixed], default: [] },
+    last_seen_at: { type: Date, default: () => new Date() },
+    resolved_at: { type: Date, default: null }, resolved_by: { type: String, default: '' },
+  }, [{ status: 1, created_at: -1 }, { rule: 1, created_at: -1 }]);
+  alert.index({ open_key: 1 }, { unique: true, partialFilterExpression: { open_key: { $type: 'string' } } });
+  // AB-05: a request to delete a shop's account or one customer's data. Staff log and verify it, a founder
+  // approves the run, and the nightly deletion run (2 to 6 AM Dhaka) carries it out.
+  const deletionRequest = ev({
+    kind: { type: String, enum: ['shop', 'customer'], required: true },
+    shop_id: { type: Number, required: true }, shop_name: { type: String, default: '' },
+    contact_id: { type: Number, default: null }, contact_name: { type: String, default: '' },
+    requester: { type: String, default: '' }, source: { type: String, enum: ['email', 'meta', 'in_app', 'other'], default: 'email' },
+    note: { type: String, default: '' },
+    status: { type: String, enum: ['received', 'verified', 'scheduled', 'done', 'rejected'], default: 'received' },
+    due_at: { type: Date, required: true },
+    logged_by: { type: String, default: '' }, verified_by: { type: String, default: '' }, approved_by: { type: String, default: '' },
+    run_after: { type: Date, default: null }, done_at: { type: Date, default: null }, reject_reason: { type: String, default: '' },
+    result: { type: Mixed, default: null }, error: { type: String, default: '' }, timeline: { type: [Mixed], default: [] },
+  }, [{ status: 1, due_at: 1 }, { shop_id: 1 }]);
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -173,6 +220,10 @@ export function definePlatformModels(conn) {
     leadStageEvents: conn.model('LeadStageEvent', leadStageEvent, 'lead_stage_events'),
     leadActivities: conn.model('LeadActivity', leadActivity, 'lead_activities'),
     leadFieldHistory: conn.model('LeadFieldHistory', leadFieldHistory, 'lead_field_history'),
+    adminNotes: conn.model('AdminNote', adminNote, 'admin_notes'),
+    grantApprovals: conn.model('GrantApproval', grantApproval, 'grant_approvals'),
+    alerts: conn.model('Alert', alert, 'alerts'),
+    deletionRequests: conn.model('DeletionRequest', deletionRequest, 'deletion_requests'),
   };
   // Raw driver calls skip Mongoose hooks, so they are closed off too.
   const coll = models.adminActions.collection;
