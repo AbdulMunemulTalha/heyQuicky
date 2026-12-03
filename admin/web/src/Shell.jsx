@@ -8,7 +8,7 @@ import { initials } from './format.js';
 export const NAV = [
   ['Overview', [['home', 'Home', '/', 'home']]],
   ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', 'funnel']]],
-  ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', null]]],
+  ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', 'revenue']]],
   ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', 'ai-cost'], ['spark', 'AI quality', '/ai-quality', 'ai-quality'], ['pulse', 'Connection health', '/health', 'health']]],
   ['Insights', [['cart', 'Commerce & messaging', '/commerce', 'commerce'], ['layers', 'Feature adoption', '/adoption', null]]],
   ['Trust', [['shield', 'Abuse & compliance', '/abuse', 'abuse'], ['help', 'Support', '/support', null]]],
