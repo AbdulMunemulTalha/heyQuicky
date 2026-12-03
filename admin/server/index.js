@@ -20,6 +20,7 @@ import { runAlerts, teamChannel } from './alerts.js';
 import { leadRoutes, markAbandonedPayments } from './routes/leads.js';
 import { leadExtraRoutes, dailyAudienceSync } from './routes/leadExtras.js';
 import { funnelRoutes } from './routes/funnel.js';
+import { commerceRoutes } from './routes/commerce.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
 import { impersonateRoutes } from './routes/impersonate.js';
@@ -74,6 +75,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(leadRoutes(db));
   api.use(leadExtraRoutes(db, { adapters, config: config ?? {}, env, fetchImpl }));
   api.use(funnelRoutes(db, { notify }));
+  api.use(commerceRoutes(db));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
