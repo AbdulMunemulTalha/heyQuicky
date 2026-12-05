@@ -22,8 +22,9 @@ import Revenue from './pages/Revenue.jsx';
 import Abuse from './pages/Abuse.jsx';
 import Support from './pages/Support.jsx';
 import Settings from './pages/Settings.jsx';
+import Adoption from './pages/Adoption.jsx';
 
-const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse, '/funnel': Funnel, '/commerce': Commerce, '/revenue': Revenue, '/support': Support, '/settings': Settings };
+const PAGES = { '/staff': Staff, '/audit': Audit, '/billing': Billing, '/flags': Flags, '/leads': Leads, '/shops': Shops, '/': Home, '/ai-cost': AiCost, '/health': Health, '/alerts': Alerts, '/ai-quality': AiQuality, '/abuse': Abuse, '/funnel': Funnel, '/commerce': Commerce, '/revenue': Revenue, '/support': Support, '/settings': Settings, '/adoption': Adoption };
 
 export default function App() {
   const path = usePath();

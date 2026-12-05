@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { approveTopup, rejectTopup } from '../../../src/dashboard/credit.js';
 import { cleanAnnouncement, RELEASES } from '../../../src/dashboard/announcements.js';
 import { mergeRequests, updateRequest } from '../../../src/dashboard/requests.js';
+import { FEATURE_IDS } from '../../../src/dashboard/featureCatalog.js';
 import { record } from '../audit.js';
 import { need } from '../permissions.js';
 import { csv, dhakaTime, shopNames } from '../util.js';
@@ -123,6 +124,17 @@ export function portedRoutes(db, { notify = null } = {}) {
       res.json(out);
     } catch (err) { res.status(err.status ?? 500).json({ error: err.message }); }
   });
+  // FA-04: link a request to the seller feature it is about (or none).
+  router.post('/requests/:id/feature', need('flags'), async (req, res) => {
+    const featureId = req.body?.featureId ? String(req.body.featureId) : null;
+    if (featureId && !FEATURE_IDS.has(featureId)) return res.status(400).json({ error: 'No such seller feature' });
+    const before = await db.featureRequests.findById(Number(req.params.id), { title: 1, feature_id: 1 }).lean();
+    if (!before) return res.status(404).json({ error: 'No such request' });
+    await db.featureRequests.updateOne({ _id: before._id }, { $set: { feature_id: featureId } });
+    await record(db, req, { action: 'request_feature_linked', targetType: 'feature_request', targetId: before._id, summary: `"${before.title}" → ${featureId ?? 'no feature'}`, before: { feature: before.feature_id ?? null }, after: { feature: featureId } });
+    res.json({ ok: true });
+  });
+
   router.post('/requests/:id/merge', need('flags'), async (req, res) => {
     try {
       const out = await mergeRequests(db, req.params.id, req.body?.into);

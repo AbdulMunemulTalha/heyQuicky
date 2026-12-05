@@ -25,6 +25,7 @@ import { revenueRoutes } from './routes/revenue.js';
 import { abuseRoutes } from './routes/abuse.js';
 import { supportRoutes } from './routes/support.js';
 import { settingsRoutes } from './routes/settings.js';
+import { adoptionRoutes } from './routes/adoption.js';
 import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
@@ -85,6 +86,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(abuseRoutes(db, { notify, config: config ?? {} }));
   api.use(supportRoutes(db, { notify, config: config ?? {} }));
   api.use(settingsRoutes(db, { config: config ?? {} }));
+  api.use(adoptionRoutes(db));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.

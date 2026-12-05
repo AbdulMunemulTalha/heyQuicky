@@ -9,6 +9,7 @@ import { announcementsFor } from '../../dashboard/announcements.js';
 import { aiModeOf, practiceOn } from '../../dashboard/aiMode.js';
 import { holdBanner } from '../../dashboard/adminHold.js';
 import { recordError } from '../../dashboard/support.js';
+import { featureTracker } from '../../dashboard/featureUse.js';
 
 // Everything the dashboard needs, under /api/dash. Onboarding's routes in routes/api.js are untouched.
 export function dashboardRoutes(db, config, ctx) {
@@ -16,6 +17,7 @@ export function dashboardRoutes(db, config, ctx) {
   const auth = requireAuth(db);
   const { adapters } = ctx;
 
+  router.use(featureTracker(db)); // FA-01
   router.use(dashboardAuthRoutes(db, adapters));
 
   // What the shell needs on load: who you are, the shop, your brands, what you may do, and badge counts.

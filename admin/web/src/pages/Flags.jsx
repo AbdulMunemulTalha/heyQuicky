@@ -4,7 +4,6 @@ import { when } from '../format.js';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 
 const KIND = { new: ['New', 'green'], improved: ['Improved', 'blue'], fixed: ['Fixed', 'yellow'] };
-const STATUS = { reviewing: ['Reviewing', ''], planned: ['Planned', 'blue'], in_progress: ['In progress', 'yellow'], done: ['Done', 'green'], not_now: ['Not now', 'red'] };
 
 // AC-06 / UX-04 announcements and UX-05 / FA-04 feature requests. Feature flags (AC-03) arrive in Phase 3.
 export default function Flags({ me }) {
@@ -14,15 +13,13 @@ export default function Flags({ me }) {
       <div className="hq-head">
         <div className="t">
           <h1>Announcements & flags</h1>
-          <p>What sellers see in What's new, and the features they ask for.</p>
+          <p>What sellers see in What's new. Feature requests moved to Feature adoption.</p>
         </div>
       </div>
       <div className="hq-grid-2">
         {canEdit ? <NewAnnouncement /> : null}
         <Published canEdit={canEdit} />
       </div>
-      <div style={{ height: 20 }} />
-      <Requests canEdit={canEdit} />
     </>
   );
 }
@@ -114,46 +111,5 @@ function RemoveAnnouncement({ a, onClose, onDone }) {
       {act.error && <div className="hq-error" role="alert">{act.error}</div>}
       <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button type="button" className="hq-btn dark" onClick={go} disabled={act.busy}>Remove</button></div>
     </Dialog>
-  );
-}
-
-function Requests({ canEdit }) {
-  const [status, setStatus] = useState('');
-  const q = useApi(`/requests${status ? `?status=${status}` : ''}`);
-  const act = useAction();
-  const setTo = (r, s) => act.run(async () => { await api(`/requests/${r._id}`, { method: 'PATCH', body: { status: s } }); toast(`Marked ${STATUS[s][0].toLowerCase()}. Shops that asked are told.`); q.reload(); });
-  return (
-    <section className="hq-card">
-      <div className="hq-card-head">
-        <div className="t"><h2>Feature requests</h2><p>What sellers asked for, the most wanted first.</p></div>
-        <select className="hq-select sm" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All open and closed</option>
-          {Object.entries(STATUS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}
-        </select>
-      </div>
-      {act.error && <div className="hq-error" role="alert" style={{ margin: '0 20px 14px' }}>{act.error}</div>}
-      <Loaded q={q}>
-        {(data) => (data.requests.length === 0 ? <Empty title="No requests">Sellers ask from the Help menu in their dashboard.</Empty> : (
-          <div className="hq-scroll">
-            <div className="hq-table" style={{ '--cols': 'minmax(260px, 2.5fr) 80px minmax(160px, 1.4fr) 130px 170px', '--min': '880px' }}>
-              <div className="hq-tr th" role="row"><span>Request</span><span>Votes</span><span>Shops</span><span>Asked</span><span>Status</span></div>
-              {data.requests.map((r) => (
-                <div className="hq-tr" role="row" key={r._id} style={{ padding: '10px 20px' }}>
-                  <span><strong>{r.title}</strong>{r.text && r.text !== r.title && <span className="sub">{r.text.slice(0, 160)}</span>}</span>
-                  <span className="num">{r.votes}</span>
-                  <span className="muted" style={{ fontSize: 12.5 }}>{r.shops.slice(0, 3).join(', ')}{r.shops.length > 3 ? ` +${r.shops.length - 3}` : ''}</span>
-                  <span className="muted">{when(r.created_at)}</span>
-                  <span>{canEdit ? (
-                    <select className="hq-select sm" style={{ minWidth: 140 }} aria-label={`Status of ${r.title}`} value={r.status} disabled={act.busy} onChange={(e) => setTo(r, e.target.value)}>
-                      {Object.entries(STATUS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}
-                    </select>
-                  ) : <Pill tone={STATUS[r.status]?.[1]}>{STATUS[r.status]?.[0] ?? r.status}</Pill>}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </Loaded>
-    </section>
   );
 }

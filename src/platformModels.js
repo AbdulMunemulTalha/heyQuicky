@@ -325,6 +325,11 @@ export function definePlatformModels(conn) {
     source: { type: String, default: 'funnel' }, notes: { type: [Mixed], default: [] }, updated_at: { type: Date, default: () => new Date() },
   }, [{ status: 1, created_at: -1 }, { shop_id: 1 }]);
 
+  // FA-01: uses of each seller feature, one row per shop, feature and Dhaka day (counted in memory, flushed every 30 s).
+  const featureEvent = new Schema({ shop_id: { type: Number, required: true }, feature: { type: String, required: true }, day: { type: String, required: true }, n: { type: Number, default: 0 } }, { versionKey: false });
+  featureEvent.index({ shop_id: 1, feature: 1, day: 1 }, { unique: true });
+  featureEvent.index({ day: 1, feature: 1 });
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
@@ -350,6 +355,7 @@ export function definePlatformModels(conn) {
     abuseFlags: conn.model('AbuseFlag', abuseFlag, 'abuse_flags'),
     supportTickets: conn.model('SupportTicket', supportTicket, 'support_tickets'),
     errorReports: conn.model('ErrorReport', errorReport, 'error_reports'),
+    featureEvents: conn.model('FeatureEvent', featureEvent, 'feature_events'),
     dataExports: conn.model('DataExport', dataExport, 'data_exports'),
     fraudEntries: conn.model('FraudEntry', fraudEntry, 'fraud_entries'),
     fraudDisputes: conn.model('FraudDispute', fraudDispute, 'fraud_disputes'),

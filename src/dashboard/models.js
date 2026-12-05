@@ -162,6 +162,7 @@ export function defineDashboardModels(conn) {
     link: { type: String, default: '' },
     voters: { type: [Number], default: [], index: true },
     merged_into: { type: Number, default: null },
+    feature_id: { type: String, default: null }, // FA-04: the seller feature it is about, set by staff
     released_at: { type: Date, default: null },
   });
 
