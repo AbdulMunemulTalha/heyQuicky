@@ -9,13 +9,16 @@ import { announcementsFor } from '../../dashboard/announcements.js';
 import { aiModeOf, practiceOn } from '../../dashboard/aiMode.js';
 import { holdBanner } from '../../dashboard/adminHold.js';
 import { recordError } from '../../dashboard/support.js';
+import { featureTracker } from '../../dashboard/featureUse.js';
+import { gateFeatures, flagsFor } from '../../dashboard/featureFlags.js';
 
 // Everything the dashboard needs, under /api/dash. Onboarding's routes in routes/api.js are untouched.
 export function dashboardRoutes(db, config, ctx) {
   const router = Router();
-  const auth = requireAuth(db);
+  const auth = gateFeatures(db, requireAuth(db)); // AC-03: features flagged off for the shop are refused
   const { adapters } = ctx;
 
+  router.use(featureTracker(db)); // FA-01
   router.use(dashboardAuthRoutes(db, adapters));
 
   // What the shell needs on load: who you are, the shop, your brands, what you may do, and badge counts.
@@ -51,6 +54,8 @@ export function dashboardRoutes(db, config, ctx) {
         couriersNeedKeys: config.dryRun ? [] : (await db.courierAccounts.find({ workspace_id: workspace._id, connected: true, credentials: { $in: ['', null] } }, { courier: 1 }).lean()).map((c) => c.courier),
       },
       brands: brands.map((b) => ({ id: b._id, name: b.name, current: b._id === workspace._id })),
+      // AC-03: flagged seller features and whether each is on for this shop (features without a flag are on).
+      features: await flagsFor(db, { _id: group, category: group === workspace._id ? workspace.category : (await db.workspaces.findById(group, { category: 1 }).lean())?.category }),
       can: allowedActions(req.user, workspace),
       badges: await badges(db, req.user, workspace),
       // AC-01: shown as a banner while HeyQuicky staff view the shop.

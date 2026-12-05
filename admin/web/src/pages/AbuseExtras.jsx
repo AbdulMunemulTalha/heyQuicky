@@ -5,8 +5,9 @@ import { Link } from '../router.jsx';
 import { CopyField, Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 
 const LEVEL = { high: ['High', 'red'], medium: ['Medium', 'yellow'], low: ['Low', 'green'] };
-const STATE_TONE = { suspended: 'red', 'broadcasts paused': 'yellow' };
-const HANDLED = { dismissed: 'Dismissed', warned: 'Warned', paused: 'Broadcasts paused', suspended: 'Suspended' };
+const STATE_TONE = { suspended: 'red', 'broadcasts paused': 'yellow', 'AI paused': 'yellow' };
+const HANDLED = { dismissed: 'Dismissed', warned: 'Warned', paused: 'Broadcasts paused', ai_paused: 'AI paused', suspended: 'Suspended' };
+const KIND = { spam: ['yellow', 'Spam'], duplicate: ['red', 'Duplicate'], restricted: ['orange', 'Restricted item'] };
 
 function Card({ title, intro, right, children, style }) {
   return (
@@ -44,7 +45,7 @@ function AskDialog({ title, intro, label, button, danger, hours, onClose, send }
   );
 }
 
-// AB-01 and AB-03
+// AB-01, AB-03 and AB-04
 export function Flags({ me }) {
   const [tab, setTab] = useState('open');
   const [rescan, setRescan] = useState(0);
@@ -55,23 +56,23 @@ export function Flags({ me }) {
   const done = (msg) => { setDialog(null); toast(msg); q.reload(); };
   return (
     <Loaded q={q} rows={6}>{(d) => (
-      <Card title="Flags" intro={`Broadcast spam: a broadcast 10x the shop's daily normal, or more than 3% failed, blocked or asking to stop. Duplicates: shops sharing an owner phone, owner email or payment TrxID. The scan runs every hour.`}
+      <Card title="Flags" intro={`Broadcast spam: a broadcast 10x the shop's daily normal, or more than 3% failed, blocked or asking to stop. Duplicates: shops sharing an owner phone, owner email or payment TrxID. Restricted items: products or posts with words Meta's Commerce Policy doesn't allow (cure claims, prescription drugs, weapons, adult, tobacco, illegal drugs, alcohol). The scan runs every hour.`}
         right={(
           <div className="actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <div className="hq-seg inline" role="radiogroup" aria-label="Which flags">
-              <button type="button" role="radio" aria-checked={tab === 'open'} onClick={() => setTab('open')}>Open · {d.counts.spam + d.counts.duplicate}</button>
+              <button type="button" role="radio" aria-checked={tab === 'open'} onClick={() => setTab('open')}>Open · {d.counts.spam + d.counts.duplicate + d.counts.restricted}</button>
               <button type="button" role="radio" aria-checked={tab === 'handled'} onClick={() => setTab('handled')}>Handled · {d.counts.handled}</button>
             </div>
             <button type="button" className="hq-btn sm" onClick={() => setRescan((n) => n + 1)}>Scan now</button>
           </div>
         )}>
-        {d.flags.length === 0 ? <Empty title={tab === 'open' ? 'Nothing flagged' : 'No handled flags yet'}>{tab === 'open' ? 'Spam and duplicate shops show here when the scan finds them.' : ''}</Empty> : (
+        {d.flags.length === 0 ? <Empty title={tab === 'open' ? 'Nothing flagged' : 'No handled flags yet'}>{tab === 'open' ? 'Spam, duplicate shops and restricted items show here when the scan finds them.' : ''}</Empty> : (
           <div className="hq-scroll"><div className="hq-table" style={{ '--cols': '100px minmax(260px, 2fr) minmax(180px, 1.2fr) 110px minmax(250px, 1.4fr)', '--min': '980px' }}>
             <div className="hq-tr th" role="row"><span>Type</span><span>Signal</span><span>Shops</span><span>Since</span><span>{tab === 'open' ? 'Actions' : 'Handled'}</span></div>
             {d.flags.map((f) => (
               <div className="hq-tr" role="row" key={f.id}>
-                <span><Pill tone={f.kind === 'spam' ? 'yellow' : 'red'}>{f.kind === 'spam' ? 'Spam' : 'Duplicate'}</Pill></span>
-                <span>{f.signal}</span>
+                <span><Pill tone={KIND[f.kind]?.[0]}>{KIND[f.kind]?.[1] ?? f.kind}</Pill></span>
+                <span>{f.signal}{f.item?.excerpt && <span className="sub bn" lang="bn" style={{ whiteSpace: 'normal' }}>"{f.item.excerpt}"</span>}</span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {f.shops.map((s) => <span key={s.id}><Link to={`/shops/${s.id}`} className="hq-link">{s.name}</Link>{s.state !== 'active' && <> <Pill tone={STATE_TONE[s.state]}>{s.state}</Pill></>}</span>)}
                 </span>
@@ -81,6 +82,7 @@ export function Flags({ me }) {
                     {canAct && <button type="button" className="hq-btn sm" onClick={() => setDialog({ kind: 'dismiss', f })}>Dismiss</button>}
                     {canAct && <button type="button" className="hq-btn sm" onClick={() => setDialog({ kind: 'warn', f })}>Warn</button>}
                     {canAct && f.kind === 'spam' && <button type="button" className="hq-btn sm" onClick={() => setDialog({ kind: 'pause', f })}>Pause broadcasts</button>}
+                    {canAct && f.kind === 'restricted' && <button type="button" className="hq-btn sm" onClick={() => setDialog({ kind: 'pauseAi', f })}>Pause AI</button>}
                     {canSuspend && f.kind === 'duplicate' && <button type="button" className="hq-btn sm danger" onClick={() => setDialog({ kind: 'suspend', f })}>Suspend all</button>}
                     {!canAct && <span className="muted">Read only</span>}
                   </span>
@@ -95,6 +97,8 @@ export function Flags({ me }) {
           send={async (message) => { await api(`/abuse/flags/${dialog.f.id}/warn`, { method: 'POST', body: { message } }); done('Warning sent'); }} />}
         {dialog?.kind === 'pause' && <AskDialog title="Pause broadcasts" intro="The shop can't send broadcasts until they're resumed from the shop page." label="Why (the shop sees this)" button="Pause broadcasts" hours onClose={() => setDialog(null)}
           send={async (reason, hours) => { await api(`/abuse/flags/${dialog.f.id}/pause-broadcasts`, { method: 'POST', body: { reason, hours: hours || null } }); done('Broadcasts paused'); }} />}
+        {dialog?.kind === 'pauseAi' && <AskDialog title="Pause the AI" intro="The AI stops replying for this shop until it's resumed from the shop page, so it can't sell the item." label="Why (the shop sees this)" button="Pause AI" hours onClose={() => setDialog(null)}
+          send={async (reason, hours) => { await api(`/abuse/flags/${dialog.f.id}/pause-ai`, { method: 'POST', body: { reason, hours: hours || null } }); done('AI paused'); }} />}
         {dialog?.kind === 'suspend' && <AskDialog title={`Suspend ${dialog.f.shops.length} shops`} intro={`${dialog.f.shops.map((s) => s.name).join(', ')}. Their AI and broadcasts stop and they see why.`} label="Reason (each shop sees this)" button="Suspend all" danger onClose={() => setDialog(null)}
           send={async (reason) => { await api(`/abuse/flags/${dialog.f.id}/suspend`, { method: 'POST', body: { reason } }); done('Shops suspended'); }} />}
       </Card>

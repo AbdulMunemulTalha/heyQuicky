@@ -4,6 +4,7 @@ import { ago, when } from '../format.js';
 import { go } from '../router.jsx';
 import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx';
 import { LeadWork, Nudges, Report, Segments } from './LeadsExtras.jsx';
+import { LeadAlerts, WinBack } from './LeadsGrowth.jsx';
 
 export const STAGE = { captured: 'Captured', signed_up: 'Signed up', page_connected: 'Page connected', onboarding_complete: 'Onboarded', first_ai_order: 'First AI order',
   paid: 'Paid', repeat_paid: 'Paid again', churned: 'Churned', lost: 'Lost' };
@@ -28,7 +29,8 @@ function activityText(a) {
 
 const VIEWS = [['leads', 'Leads'], ['segments', 'Segments'], ['nudges', 'Nudges'], ['report', 'Report']];
 
-// Leads: stage tabs, list and detail (LD-03 to LD-14), segments (LD-15, LD-16), nudges (LD-17) and the report (LD-18).
+// Leads: stage tabs, list and detail (LD-03 to LD-14), win-back on the churned tab (LD-19), segments (LD-15, LD-16),
+// nudges (LD-17) with new lead alerts (LD-20) and the report (LD-18).
 export default function Leads({ me }) {
   const [view, setView] = useState('leads');
   return (
@@ -45,7 +47,7 @@ export default function Leads({ me }) {
       </div>
       {view === 'leads' && <LeadList me={me} />}
       {view === 'segments' && <Segments me={me} />}
-      {view === 'nudges' && <Nudges me={me} />}
+      {view === 'nudges' && <><LeadAlerts me={me} /><Nudges me={me} /></>}
       {view === 'report' && <Report me={me} />}
     </>
   );
@@ -77,6 +79,7 @@ function LeadList({ me }) {
               </button>
             ))}
           </div>
+          {f.stage === 'churned' && <WinBack me={me} />}
           <div className="hq-leads">
             <section className="hq-card hq-leads-list">
               <div className="hq-filters">

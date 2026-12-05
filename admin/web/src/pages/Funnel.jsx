@@ -14,7 +14,7 @@ export function hours(h) {
   return `${Math.round((h / 24) * 10) / 10} days`;
 }
 
-// Activation funnel (FN-01 to FN-03).
+// Activation funnel (FN-01 to FN-05).
 export default function Funnel({ me }) {
   const [weeks, setWeeks] = useState(8);
   const [source, setSource] = useState('');
@@ -92,6 +92,8 @@ function Body({ d, me, reload }) {
       </section>
 
       <Stuck list={d.stuck} me={me} reload={reload} />
+      <Sources />
+      <Demo />
     </>
   );
 }
@@ -170,5 +172,89 @@ function CallDialog({ s, onClose, onDone }) {
         <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn dark" disabled={act.busy || !outcome}>Log call</button></div>
       </form>
     </Dialog>
+  );
+}
+
+// FN-04: where signups came from and what they answered, with the go-live rate for each.
+const pctTxt = (n) => (n == null ? '-' : `${n}%`);
+function Sources() {
+  const [days, setDays] = useState(90);
+  const q = useApi(`/funnel/sources?days=${days}`);
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <div className="hq-card-head">
+        <div className="t"><h2>Signup sources & answers</h2><p>Where shops came from and their answers to the sign-up questions, with how many went live and paid. Helps pick ads and who to call.</p></div>
+        <select className="hq-select sm" aria-label="Signed up in" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[30, 90, 180].map((n) => <option key={n} value={n}>Last {n} days</option>)}
+        </select>
+      </div>
+      <Loaded q={q} rows={5}>{(d) => (d.total.signups === 0 ? <Empty title="No sign-ups in this window">Pick a longer window.</Empty> : (
+        <div className="hq-card-body">
+          <p className="muted" style={{ marginTop: 0 }}>{d.total.signups} sign-ups · {pctTxt(d.total.livePct)} went live · {pctTxt(d.total.paidPct)} paid</p>
+          <div className="hq-grid-2" style={{ gap: 20 }}>
+            <RateTable title="By source" rows={d.sources} />
+            <RateTable title="By ad campaign (top 10)" rows={d.campaigns.map((c) => ({ ...c, label: c.key }))} head="Campaign" empty="No campaign tags (utm_campaign) on sign-ups yet." />
+          </div>
+          <div className="hq-grid-3" style={{ gap: 20, marginTop: 20 }}>
+            {d.questions.map((qn) => <RateTable key={qn.key} title={qn.label} sub={`${qn.answered} answered, ${qn.skipped} skipped`} rows={qn.answers.filter((a) => a.signups)} share empty="Nobody answered this yet." />)}
+          </div>
+        </div>
+      ))}</Loaded>
+    </section>
+  );
+}
+
+function RateTable({ title, sub, rows, share = false, head = 'Source', empty = 'Nothing yet.' }) {
+  const best = Math.max(0, ...rows.map((r) => r.livePct ?? 0));
+  return (
+    <div>
+      <h3 className="hq-mini-h">{title}{sub && <span className="muted"> · {sub}</span>}</h3>
+      {rows.length === 0 ? <p className="muted" style={{ fontSize: 13 }}>{empty}</p> : (
+        <div className="hq-table hq-table-flat" style={{ '--cols': 'minmax(110px, 1.6fr) 70px 80px 70px', '--min': '0px' }}>
+          <div className="hq-tr th" role="row"><span>{share ? 'Answer' : head}</span><span className="r">{share ? 'Share' : 'Sign-ups'}</span><span className="r">Went live</span><span className="r">Paid</span></div>
+          {rows.map((r) => (
+            <div className="hq-tr" role="row" key={r.key}>
+              <span>{r.label}{share && <span className="sub">{r.signups} shops</span>}</span>
+              <span className="r num">{share ? pctTxt(r.share) : r.signups}</span>
+              <span className={`r num${r.livePct === best && best > 0 && rows.length > 1 ? ' pos' : ''}`}>{pctTxt(r.livePct)}</span>
+              <span className="r num">{pctTxt(r.paidPct)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// FN-05: the Sandbox demo shop.
+function Demo() {
+  const [days, setDays] = useState(30);
+  const q = useApi(`/funnel/demo?days=${days}`);
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <div className="hq-card-head">
+        <div className="t"><h2>Demo shop</h2><p>Visitors who tried the Sandbox demo shop before signing up, and how they did after.</p></div>
+        <select className="hq-select sm" aria-label="Tried in" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[30, 90].map((n) => <option key={n} value={n}>Last {n} days</option>)}
+        </select>
+      </div>
+      <Loaded q={q} rows={3}>{(d) => (
+        <div className="hq-card-body">
+          {!d.on && <div className="hq-lock">The Sandbox demo shop (seller feature ONB-09) is switched off, so nobody can try it. Numbers show here once it&apos;s on (FEATURE_SANDBOX=1).</div>}
+          {d.tried === 0 ? <Empty title="Nobody tried the demo yet" /> : (
+            <>
+              <div className="hq-tiles hq-tiles-4">
+                <div className="hq-tile"><span>Tried the demo</span><strong className="num">{d.tried}</strong></div>
+                <div className="hq-tile"><span>Signed up after</span><strong className="num">{pctTxt(d.signedUpPct)}</strong><em>{d.signedUp} shops</em></div>
+                <div className="hq-tile"><span>Time in the demo</span><strong className="num">{d.medianMin == null ? '-' : `${d.medianMin} min`}</strong><em>median</em></div>
+                <div className="hq-tile"><span>Finished the tour</span><strong className="num">{pctTxt(d.finishedPct)}</strong></div>
+              </div>
+              <p className="muted" style={{ fontSize: 13 }}>Went live: {pctTxt(d.liveDemo)} of demo users who signed up, {pctTxt(d.liveOthers)} of everyone else.{d.dropStep != null ? ` Most who left stopped at tour step ${d.dropStep}.` : ''}</p>
+              {d.steps.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{d.steps.map((s) => <Pill key={s.step}>{s.step ? `Step ${s.step}` : 'Before step 1'}: {s.left} left</Pill>)}</div>}
+            </>
+          )}
+        </div>
+      )}</Loaded>
+    </section>
   );
 }

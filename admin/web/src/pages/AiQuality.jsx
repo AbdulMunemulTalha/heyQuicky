@@ -12,14 +12,15 @@ const REASONS = ['Support ticket', 'Weekly review', 'Shop asked', 'Investigating
 const ms = (n) => (n == null ? '-' : n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${n}ms`);
 const pctText = (n) => (n == null ? '-' : `${n}%`);
 
-// AI quality: AIQ-01 to AIQ-06 and AIQ-09 to AIQ-12.
+// AI quality: AIQ-01 to AIQ-13.
 export default function AiQuality({ me }) {
   const [days, setDays] = useState(7);
   const [review, setReview] = useState(null);
+  const [scoredAt, setScoredAt] = useState(0);
   const q = useApi(`/ai-quality?days=${days}`);
   const provider = useApi('/ai-quality/provider');
   const canOpen = me?.permissions?.open_chats === true;
-  const open = canOpen ? (conversationId, why) => setReview({ conversationId, why }) : null;
+  const open = canOpen ? (conversationId, why, sample = null) => setReview({ conversationId, why, sample }) : null;
   return (
     <>
       <div className="hq-head">
@@ -41,7 +42,9 @@ export default function AiQuality({ me }) {
       </div>
       <Queue canRetry={me?.permissions?.pause === true} />
       <Loaded q={q} rows={8}>{(d) => <Body d={d} days={days} onOpen={open} />}</Loaded>
-      {review && <Review {...review} onClose={() => setReview(null)} />}
+      <Extras days={days} />
+      <WeeklyReview canScore={canOpen} onOpen={open} refresh={scoredAt} />
+      {review && <Review {...review} onClose={() => setReview(null)} onScored={() => { setReview(null); setScoredAt(Date.now()); }} />}
     </>
   );
 }
@@ -331,8 +334,9 @@ function HandoffExamples({ bucket, days, onOpen, onClose }) {
 }
 
 // AIQ-12: ask why, then show the chat with the trace of each AI reply.
-function Review({ conversationId, why, onClose }) {
+function Review({ conversationId, why, sample = null, onScored, onClose }) {
   const [reason, setReason] = useState(why || REASONS[0]);
+  const [wrong, setWrong] = useState(sample?.score === 'wrong');
   const [note, setNote] = useState('');
   const [chat, setChat] = useState(null);
   const act = useAction();
@@ -370,13 +374,14 @@ function Review({ conversationId, why, onClose }) {
                 {m.text || m.media.map((a) => (a.transcript ? `Voice: ${a.transcript}` : a.type === 'image' ? '[photo]' : `[${a.type}]`)).join(' ') || '(empty)'}
                 <span className="meta">{m.who === 'ai' ? 'AI' : m.who === 'team' ? 'Team' : m.who === 'saved' ? 'Saved reply' : m.who === 'automation' ? 'Automation' : 'Customer'} · {when(m.at)}</span>
               </div>
-              {t && <Trace t={t} />}
+              {t && <Trace key={`${t.id}-${wrong}`} t={t} open={wrong} />}
             </div>
           );
         })}
         {unlinked.length > 0 && <h3 className="hq-sub">AI attempts that didn't send</h3>}
         {unlinked.map((t) => <Trace key={t.id} t={t} open />)}
       </div>
+      {sample && <ScoreBox sample={sample} onScored={onScored} onWrong={setWrong} />}
       <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Close</button></div>
     </Dialog>
   );
@@ -391,5 +396,141 @@ function Trace({ t, open = false }) {
       {t.sources.length > 0 && <><b>Shop data used</b><ul>{t.sources.map((s, i) => <li key={i}>{s.type ? `${s.type}: ` : ''}{s.label ?? step(s)}{s.note ? ` (${s.note})` : ''}</li>)}</ul></>}
       <p className="muted">Outcome {t.outcome || '-'} · tokens in {t.tokens.input ?? 0}, cached {t.tokens.cached ?? 0}, out {t.tokens.output ?? 0}{t.language ? ` · ${t.language}` : ''}{t.error ? ` · error: ${t.error}` : ''}</p>
     </details>
+  );
+}
+
+// AIQ-07 and AIQ-08: self-test pass rate and the language mix.
+const LANG_TONE = { bn: 'var(--accent)', banglish: '#5B8DEF', en: '#7BC67E', other: 'var(--border)' };
+
+function Extras({ days }) {
+  const q = useApi(`/ai-quality/extras?days=${days}`);
+  return (
+    <Loaded q={q} rows={6}>
+      {(d) => (
+        <div className="hq-grid-2" style={{ marginTop: 20 }}>
+          <SelfTest s={d.selftest} />
+          <Languages l={d.languages} days={d.days} />
+        </div>
+      )}
+    </Loaded>
+  );
+}
+
+function SelfTest({ s }) {
+  const [open, setOpen] = useState(null);
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Weekly self-test</h2><p>Each shop's AI is asked everything it was taught. {s.testedThisWeek} shops tested this week{s.average != null ? `, ${s.average}% passed on average` : ''}; {s.dropped} got worse than last time.</p></div></div>
+      {s.below.length === 0 ? <Empty title={`Every shop is at ${s.bar}% or more`} /> : (
+        <div>
+          <p className="muted" style={{ margin: '0 20px 8px', fontSize: 12.5 }}>Below {s.bar}%, worst first</p>
+          {s.below.slice(0, 12).map((x) => (
+            <div key={x.id}>
+              <div className="hq-list-row">
+                <div className="t"><Link to={`/shops/${x.id}`}><strong>{x.name || `Shop ${x.id}`}</strong></Link><span className="sub">{x.passed} of {x.tested} answers right · {ago(x.at)}</span></div>
+                <Pill tone={x.score < 50 ? 'red' : 'yellow'}>{x.score}%</Pill>
+                <span className="muted" style={{ fontSize: 12.5, minWidth: 90, textAlign: 'right' }}>{x.change == null ? 'first test' : `${x.change > 0 ? '+' : ''}${x.change} pts`}</span>
+                {x.failed.length > 0 && <button type="button" className="hq-btn sm" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{open === x.id ? 'Hide' : 'What failed'}</button>}
+              </div>
+              {open === x.id && (
+                <ul className="hq-timeline" style={{ margin: '0 20px 14px' }}>
+                  {x.failed.map((f, i) => <li key={i}><span><strong className="bn" lang="bn">{f.question}</strong>{f.newlyBroken && <> <Pill tone="red">Newly broken</Pill></>}<span className="sub bn" lang="bn">Should say: {f.expected}</span>{f.note && <span className="sub">{f.note}</span>}</span></li>)}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Languages({ l, days }) {
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Language mix</h2><p>{l.total.toLocaleString('en-IN')} AI replies in {l.chats.toLocaleString('en-IN')} chats, last {days} days, by the customer's language</p></div></div>
+      {l.total === 0 ? <Empty title="No AI replies yet" /> : (
+        <div className="hq-card-body">
+          <div className="hq-langbar" role="img" aria-label={l.languages.map((x) => `${x.label} ${x.share}%`).join(', ')}>
+            {l.languages.filter((x) => x.share).map((x) => <span key={x.key} style={{ width: `${x.share}%`, background: LANG_TONE[x.key] }} title={`${x.label} ${x.share}%`} />)}
+          </div>
+          <div className="hq-table hq-table-flat" style={{ '--cols': 'minmax(110px, 1.4fr) 64px 64px 88px', '--min': '0px', marginTop: 12 }}>
+            <div className="hq-tr th" role="row"><span>Language</span><span>Share</span><span>Chats</span><span>Handed over</span></div>
+            {l.languages.map((x) => (
+              <div className="hq-tr" role="row" key={x.key}>
+                <span><i className="hq-dot" style={{ background: LANG_TONE[x.key] }} /> {x.label}</span>
+                <span className="num">{pctText(x.share)}</span>
+                <span className="num">{x.chats.toLocaleString('en-IN')}</span>
+                <span className="num">{pctText(x.handoffRate)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// AIQ-13: this week's 20 random AI conversations for staff to score, and % Good by week.
+const SCORE = { good: ['green', 'Good'], okay: ['yellow', 'Okay'], wrong: ['red', 'Wrong'] };
+
+function WeeklyReview({ canScore, onOpen, refresh }) {
+  const q = useApi(`/ai-quality/reviews?r=${refresh}`);
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <Loaded q={q} rows={6}>
+        {(d) => {
+          const scored = d.sample.filter((x) => x.score).length;
+          const last = d.history.filter((h) => h.goodPct != null);
+          return (
+            <>
+              <div className="hq-card-head"><div className="t"><h2>Weekly review</h2><p>{d.sample.length} random AI chats picked on Monday {d.week} from shops that allow review. {scored} of {d.sample.length} scored. Open one, read it, then score it.</p></div></div>
+              {last.length > 0 && (
+                <div className="hq-weeks" aria-label="% Good by week">
+                  {last.map((h) => <div key={h.week} title={`${h.week}: ${h.good} good, ${h.okay} okay, ${h.wrong} wrong of ${h.scored} scored`}><i style={{ height: `${Math.max(4, h.goodPct)}%` }} /><span>{h.goodPct}%</span><small>{h.week.slice(5)}</small></div>)}
+                </div>
+              )}
+              {d.sample.length === 0 ? <Empty title="No AI chats to sample this week">Shops that turned off chat review are left out.</Empty> : (
+                <div className="hq-table" style={{ '--cols': '40px minmax(180px, 2fr) 90px minmax(160px, 1.5fr) 120px' }}>
+                  <div className="hq-tr th" role="row"><span>#</span><span>Shop</span><span>AI replies</span><span>Score</span><span /></div>
+                  {d.sample.map((x, i) => (
+                    <div className="hq-tr" role="row" key={x.id}>
+                      <span className="muted">{i + 1}</span>
+                      <span><Link to={`/shops/${x.shopId}`}>{x.shop || `Shop ${x.shopId}`}</Link></span>
+                      <span className="num">{x.aiReplies}</span>
+                      <span>{x.score ? <><Pill tone={SCORE[x.score][0]}>{SCORE[x.score][1]}</Pill> <span className="muted" style={{ fontSize: 12 }}>{x.scoredBy}</span>{x.note && <span className="sub">{x.note}</span>}</> : <span className="muted">Not scored</span>}</span>
+                      <span>{canScore && <button type="button" className="hq-btn sm" onClick={() => onOpen(x.conversationId, 'Weekly review', x)}>{x.score ? 'Open again' : 'Open and score'}</button>}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </section>
+  );
+}
+
+function ScoreBox({ sample, onScored, onWrong }) {
+  const [score, setScore] = useState(sample.score);
+  const [note, setNote] = useState(sample.note ?? '');
+  const act = useAction();
+  const pick = (k) => { setScore(k); onWrong(k === 'wrong'); };
+  const save = () => act.run(async () => {
+    await api(`/ai-quality/reviews/${sample.id}`, { method: 'POST', body: { score, note } });
+    toast(`Scored ${SCORE[score][1].toLowerCase()}`);
+    onScored();
+  });
+  return (
+    <div className="hq-scorebox">
+      <h3 className="hq-sub" style={{ marginTop: 0 }}>How did the AI do?</h3>
+      {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+      <div className="hq-seg three" role="radiogroup" aria-label="Score">
+        {Object.entries(SCORE).map(([k, [, t]]) => <button key={k} type="button" role="radio" aria-checked={score === k} onClick={() => pick(k)}>{t}</button>)}
+      </div>
+      {score && <label className="hq-field"><span>{score === 'wrong' ? 'What was wrong (the AI\'s reasons are opened above)' : 'Note (optional)'}</span><textarea className="hq-textarea" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>}
+      <button type="button" className="hq-btn dark" disabled={act.busy || !score || (score === 'wrong' && !note.trim())} onClick={save}>Save score</button>
+    </div>
   );
 }

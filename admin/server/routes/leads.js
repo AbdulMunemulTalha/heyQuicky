@@ -104,7 +104,7 @@ export function leadRoutes(db) {
       id: l._id, name: l.name, business: l.business_name, phone: l.phone, email: l.email, stage: l.stage ?? 'captured', step: stepOf(l.last_onboarding_step),
       source: sourceOf(l.first_attribution), firstAttribution: l.first_attribution, lastAttribution: l.last_attribution,
       consent: { marketing: l.marketing_consent !== false, version: l.consent_text_version, at: l.consent_at }, dnc: Boolean(l.do_not_contact), optedOutAt: l.opted_out_at,
-      createdAt: l.created_at, lastSeen: l.last_activity_at ?? l.updated_at, survey: l.survey ?? {}, tags: l.tags ?? [], lostReason: l.lost_reason,
+      createdAt: l.created_at, lastSeen: l.last_activity_at ?? l.updated_at, survey: l.survey ?? {}, tags: l.tags ?? [], lostReason: l.lost_reason, lostNote: l.lost_note ?? '',
       owner: owner ? { id: owner._id, name: owner.name } : null, lastCall: l.last_call ? { ...l.last_call, label: CALL_OUTCOMES[l.last_call.outcome] } : null, nextCallback: l.next_callback_at ?? null,
       callOutcomes: CALL_OUTCOMES, lostReasons: LOST_REASONS,
       notes: activities.filter((a) => a.type === 'note').map((a) => ({ text: a.meta?.text ?? '', at: a.at, by: staffName.get(a.staff_id) ?? 'Staff' })),

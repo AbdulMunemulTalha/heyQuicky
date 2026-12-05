@@ -262,10 +262,10 @@ export function definePlatformModels(conn) {
 
   // AB-01 / AB-03: a flag raised by the abuse scan. key is unique, so a signal flags once; a new spike or a bigger group is a new key.
   const abuseFlag = ev({
-    kind: { type: String, enum: ['spam', 'duplicate'], required: true }, key: { type: String, required: true },
+    kind: { type: String, enum: ['spam', 'duplicate', 'restricted'], required: true }, key: { type: String, required: true },
     shop_ids: { type: [Number], default: [] }, signal: { type: String, required: true }, detail: { type: Mixed, default: null },
     since: { type: Date, required: true }, last_seen: { type: Date, default: () => new Date() },
-    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'suspended'], default: 'open' },
+    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'ai_paused', 'suspended'], default: 'open' },
     handled_by: { type: String, default: '' }, handled_at: { type: Date, default: null }, note: { type: String, default: '' },
   }, [{ status: 1, created_at: -1 }]);
   abuseFlag.index({ key: 1 }, { unique: true });
@@ -325,10 +325,73 @@ export function definePlatformModels(conn) {
     source: { type: String, default: 'funnel' }, notes: { type: [Mixed], default: [] }, updated_at: { type: Date, default: () => new Date() },
   }, [{ status: 1, created_at: -1 }, { shop_id: 1 }]);
 
+  // FA-01: uses of each seller feature, one row per shop, feature and Dhaka day (counted in memory, flushed every 30 s).
+  const featureEvent = new Schema({ shop_id: { type: Number, required: true }, feature: { type: String, required: true }, day: { type: String, required: true }, n: { type: Number, default: 0 }, e: { type: Number, default: 0 } }, { versionKey: false });
+  featureEvent.index({ shop_id: 1, feature: 1, day: 1 }, { unique: true });
+  featureEvent.index({ day: 1, feature: 1 });
+
+  // AIQ-13: one AI conversation in a week's random review sample, and the staff score.
+  const aiReview = new Schema({
+    week: { type: String, required: true }, // the Monday (Dhaka) the sample was picked for, YYYY-MM-DD
+    conversation_id: { type: Number, required: true },
+    shop_id: { type: Number, required: true },
+    brand_id: { type: Number, default: null },
+    ai_replies: { type: Number, default: 0 },
+    score: { type: String, enum: ['good', 'okay', 'wrong', null], default: null },
+    note: { type: String, default: '' },
+    scored_by: { type: Number, default: null },
+    scored_by_name: { type: String, default: '' },
+    scored_at: { type: Date, default: null },
+    created_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  aiReview.index({ week: 1, conversation_id: 1 }, { unique: true });
+
+  // SUP-02: a help video to make, started from help bot questions nobody could answer.
+  const helpVideoTask = new Schema({
+    title: { type: String, required: true },
+    keys: { type: [String], default: [] }, // the grouped questions it covers
+    example: { type: String, default: '' },
+    asked: { type: Number, default: 0 },
+    status: { type: String, enum: ['todo', 'done'], default: 'todo' },
+    created_by: { type: Number, default: null },
+    created_by_name: { type: String, default: '' },
+    done_at: { type: Date, default: null },
+    created_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+
+  // FN-05: what a visitor did in the Sandbox demo shop (ONB-09). `session` is the sign-up page's lead id, so a
+  // later sign-up links to it. kind: start | step (a tour step) | finish (tour done) | leave.
+  const demoEvent = new Schema({
+    session: { type: String, required: true },
+    kind: { type: String, enum: ['start', 'step', 'finish', 'leave'], required: true },
+    step: { type: Number, default: null },
+    at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  demoEvent.index({ at: -1 });
+  demoEvent.index({ session: 1, at: 1 });
+
+  // AC-03: a per-shop feature flag for one seller feature id (see src/dashboard/featureFlags.js).
+  const featureFlag = new Schema({
+    feature: { type: String, required: true, unique: true },
+    mode: { type: String, enum: ['off', 'shops', 'percent', 'types', 'everyone'], default: 'off' },
+    shops: { type: [Number], default: [] },
+    percent: { type: Number, default: 0 },
+    types: { type: [String], default: [] },
+    resume_mode: { type: String, default: null }, // the rollout to go back to when the switch is turned on again
+    note: { type: String, default: '' },
+    updated_by: { type: Number, default: null },
+    created_at: { type: Date, default: () => new Date() },
+    updated_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
     adminActions: conn.model('AdminAction', adminAction, 'admin_actions'),
+    featureFlags: conn.model('FeatureFlag', featureFlag, 'feature_flags'),
+    aiReviews: conn.model('AiReview', aiReview, 'ai_reviews'),
+    helpVideoTasks: conn.model('HelpVideoTask', helpVideoTask, 'help_video_tasks'),
+    demoEvents: conn.model('DemoEvent', demoEvent, 'demo_events'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
     platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
     subscriptions: conn.model('Subscription', subscription, 'subscriptions'),
@@ -350,6 +413,7 @@ export function definePlatformModels(conn) {
     abuseFlags: conn.model('AbuseFlag', abuseFlag, 'abuse_flags'),
     supportTickets: conn.model('SupportTicket', supportTicket, 'support_tickets'),
     errorReports: conn.model('ErrorReport', errorReport, 'error_reports'),
+    featureEvents: conn.model('FeatureEvent', featureEvent, 'feature_events'),
     dataExports: conn.model('DataExport', dataExport, 'data_exports'),
     fraudEntries: conn.model('FraudEntry', fraudEntry, 'fraud_entries'),
     fraudDisputes: conn.model('FraudDispute', fraudDispute, 'fraud_disputes'),

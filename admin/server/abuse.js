@@ -1,4 +1,5 @@
 import { bdPhone } from '../../src/dashboard/util.js';
+import { scanRestricted } from './restricted.js';
 import { STOP_WORDS } from './routes/commerce.js';
 
 // AB-01 and AB-03: the abuse scan. Runs every hour and when staff open the Flags tab; each signal raises one flag.
@@ -114,5 +115,5 @@ let lastScan = 0;
 export async function scanAbuse(db, { now = new Date(), force = false } = {}) {
   if (!force && now - lastScan < 5 * 60_000) return 0;
   lastScan = +now;
-  return (await scanSpam(db, now)) + (await scanDuplicates(db, now));
+  return (await scanSpam(db, now)) + (await scanDuplicates(db, now)) + (await scanRestricted(db, { now, raise })); // AB-04
 }

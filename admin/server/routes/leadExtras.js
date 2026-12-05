@@ -11,7 +11,8 @@ import { sourceOf } from './leads.js';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const TAG = /^[\p{L}\p{N} _-]{1,30}$/u;
-export const LOST_REASONS = ['Too expensive', 'Chose another tool', 'Not ready yet', 'No Facebook page', 'Didn\'t understand the product', 'No reply', 'Other'];
+// LD-21: why a lead was lost. Older leads may carry earlier reasons; the report shows those as they are.
+export const LOST_REASONS = ['Not a seller / testing', 'No Facebook page', 'Too expensive', 'Using a competitor', 'No reply after 3 tries', 'Other'];
 const idOf = (v) => (Number.isInteger(Number(v)) ? Number(v) : -1);
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 
@@ -79,15 +80,18 @@ export function leadExtraRoutes(db, { adapters = null, config = {}, env = proces
     res.json({ tags: rows.map((r) => ({ tag: r._id, count: r.n })) });
   });
 
-  // LD-11: mark lost with a reason.
+  // LD-11 and LD-21: mark lost with a reason and a note. The lead leaves every stage automation (they follow the
+  // stage) and its call-back reminder is cleared; the reason feeds the lost-reasons chart in the Lead report.
   router.post('/leads/:id/lost', need('view'), async (req, res) => {
     const l = await leadOf(req, res);
     if (!l) return;
     const reason = String(req.body?.reason ?? '');
+    const note = String(req.body?.note ?? '').trim().slice(0, 500);
     if (!LOST_REASONS.includes(reason)) return res.status(400).json({ error: 'Pick a reason' });
-    await db.leads.updateOne({ _id: l._id }, { $set: { lost_reason: reason, next_callback_at: null } });
-    await advance(db, { leadKey: l._id }, 'lost', { reason, staff_id: req.staff.id });
-    await log(req, l, 'lead_lost', `Lost (${reason})`);
+    if (reason === 'Other' && !note) return res.status(400).json({ error: 'Say why in the note' });
+    await db.leads.updateOne({ _id: l._id }, { $set: { lost_reason: reason, lost_note: note, next_callback_at: null } });
+    await advance(db, { leadKey: l._id }, 'lost', { reason, note, staff_id: req.staff.id });
+    await log(req, l, 'lead_lost', `Lost (${reason})`, { reason: note });
     res.json({ stage: 'lost' });
   });
 

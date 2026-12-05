@@ -10,7 +10,7 @@ export const NAV = [
   ['Growth', [['leads', 'Leads', '/leads', 'leads'], ['shops', 'Shops', '/shops', 'shops'], ['funnel', 'Activation funnel', '/funnel', 'funnel']]],
   ['Money', [['billing', 'Billing & credits', '/billing', 'billing'], ['revenue', 'Revenue', '/revenue', 'revenue']]],
   ['AI & platform', [['dollar', 'AI cost & margin', '/ai-cost', 'ai-cost'], ['spark', 'AI quality', '/ai-quality', 'ai-quality'], ['pulse', 'Connection health', '/health', 'health']]],
-  ['Insights', [['cart', 'Commerce & messaging', '/commerce', 'commerce'], ['layers', 'Feature adoption', '/adoption', null]]],
+  ['Insights', [['cart', 'Commerce & messaging', '/commerce', 'commerce'], ['layers', 'Feature adoption', '/adoption', 'adoption']]],
   ['Trust', [['shield', 'Abuse & compliance', '/abuse', 'abuse'], ['help', 'Support', '/support', 'support']]],
   ['System', [['flag', 'Announcements & flags', '/flags', 'flags'], ['gear', 'Platform settings', '/settings', 'settings'], ['users', 'Staff & roles', '/staff', 'staff'], ['file', 'Admin audit log', '/audit', 'audit']]],
 ];

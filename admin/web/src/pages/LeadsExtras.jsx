@@ -87,9 +87,9 @@ export function LeadWork({ l, me, reload }) {
         </ul>
       )}
       {can && !['lost', 'paid', 'repeat_paid'].includes(l.stage) && <button type="button" className="hq-btn sm block" style={{ marginTop: 16 }} onClick={() => setLost(true)}>Mark lost</button>}
-      {l.lostReason && <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>Lost: {l.lostReason}</p>}
+      {l.lostReason && <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>Lost: {l.lostReason}{l.lostNote ? `. ${l.lostNote}` : ''}</p>}
       {callback && <CallbackDialog onClose={() => setCallback(false)} onSave={(at, n) => { setCallback(false); post('call', { outcome: 'call_back', callbackAt: at, note: n }, 'Call back saved'); }} />}
-      {lost && <LostDialog reasons={l.lostReasons} onClose={() => setLost(false)} onSave={(r) => { setLost(false); post('lost', { reason: r }, 'Marked lost'); }} />}
+      {lost && <LostDialog reasons={l.lostReasons} onClose={() => setLost(false)} onSave={(r, note) => { setLost(false); post('lost', { reason: r, note }, 'Marked lost'); }} />}
     </>
   );
 }
@@ -113,13 +113,16 @@ function CallbackDialog({ onClose, onSave }) {
   );
 }
 
+// LD-21
 function LostDialog({ reasons, onClose, onSave }) {
   const [r, setR] = useState('');
+  const [note, setNote] = useState('');
   return (
-    <Dialog title="Mark lost" intro="They leave the pipeline. A later step they take (signing up, connecting a page) brings them back." onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave(r); }}>
+    <Dialog title="Mark lost" intro="They leave the pipeline and every stage nudge stops. A later step they take (signing up, connecting a page) brings them back. The reason shows in the Lead report." onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); onSave(r, note.trim()); }}>
         <label className="hq-field"><span>Why</span><select className="hq-select" required value={r} onChange={(e) => setR(e.target.value)}><option value="">Pick a reason</option>{reasons.map((x) => <option key={x}>{x}</option>)}</select></label>
-        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn danger" disabled={!r}>Mark lost</button></div>
+        <label className="hq-field"><span>Note{r === 'Other' ? '' : ' (optional)'}</span><textarea className="hq-input" rows={2} maxLength={500} required={r === 'Other'} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Sells only offline, maybe after Eid" /></label>
+        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn danger" disabled={!r || (r === 'Other' && !note.trim())}>Mark lost</button></div>
       </form>
     </Dialog>
   );
@@ -300,7 +303,7 @@ function NudgeDialog({ a, onClose, onDone }) {
     });
   };
   return (
-    <Dialog wide title={a.id ? 'Edit nudge' : 'New nudge'} intro="Placeholders: {name}, {shop}, {link} (their own setup link). Each delay counts from the step before; the first from entering the stage." onClose={onClose}>
+    <Dialog wide title={a.id ? 'Edit nudge' : 'New nudge'} intro="Placeholders: {name}, {shop}, {link} (their own setup link), {offer} (the win-back credit, Churned stage only: sending it adds the credit). Each delay counts from the step before; the first from entering the stage." onClose={onClose}>
       <form onSubmit={save}>
         {act.error && <p className="hq-error" role="alert">{act.error}</p>}
         <div className="hq-cond" style={{ gridTemplateColumns: 'minmax(0, 1fr) 200px' }}>

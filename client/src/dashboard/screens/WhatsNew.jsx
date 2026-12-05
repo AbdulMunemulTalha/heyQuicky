@@ -22,6 +22,9 @@ export function VideoModal({ t, item, onClose }) {
   );
 }
 
+// AC-06: HeyQuicky counts clicks on the announcements its team adds.
+const clicked = (a) => { dash(`/whats-new/${a.id}/click`, { method: 'POST' }).catch(() => {}); };
+
 const length = (t, s) => (s >= 60 ? t('wn.min', { n: t.num(Math.round(s / 60)) }) : t('wn.sec', { n: t.num(s) }));
 
 export function WhatsNewList({ t, onGo }) {
@@ -48,8 +51,8 @@ export function WhatsNewList({ t, onGo }) {
             {a.body && <p className="small muted bn-ok">{a.body}</p>}
             {a.asked && <p className="small wn-asked">{t('wn.asked')}</p>}
             <div className="wn-actions">
-              {a.video && <button type="button" className="btn btn-sm" onClick={() => setVideo(a)}>▶ {t('wn.watch')} {a.seconds ? <span className="muted">{length(t, a.seconds)}</span> : null}</button>}
-              {a.link && <button type="button" className="btn btn-sm" onClick={() => onGo(a.link)}>{t('wn.show')}</button>}
+              {a.video && <button type="button" className="btn btn-sm" onClick={() => { clicked(a); setVideo(a); }}>▶ {t('wn.watch')} {a.seconds ? <span className="muted">{length(t, a.seconds)}</span> : null}</button>}
+              {a.link && <button type="button" className="btn btn-sm" onClick={() => { clicked(a); onGo(a.link); }}>{t('wn.show')}</button>}
             </div>
           </li>
         ))}
@@ -78,8 +81,8 @@ export function WhatsNewBar() {
     <div className="sys-banner tone-blue wn-bar" role="status">
       <span className={`wn-tag tone-${TONE[bar.kind]}`}>{t(`wn.kind.${bar.kind}`)}</span>
       <div className="grow"><strong className="bn-ok">{bar.title}</strong>{bar.body && <span className="bn-ok">{bar.body}</span>}</div>
-      {bar.video ? <Button size="sm" onClick={() => setVideo(bar)}>▶ {t('wn.watch')}{bar.seconds ? ` · ${length(t, bar.seconds)}` : ''}</Button>
-        : bar.link ? <Button size="sm" onClick={() => navigate(bar.link)}>{t('wn.show')}</Button> : null}
+      {bar.video ? <Button size="sm" onClick={() => { clicked(bar); setVideo(bar); }}>▶ {t('wn.watch')}{bar.seconds ? ` · ${length(t, bar.seconds)}` : ''}</Button>
+        : bar.link ? <Button size="sm" onClick={() => { clicked(bar); navigate(bar.link); }}>{t('wn.show')}</Button> : null}
       <Button size="sm" variant="ghost" onClick={() => openOverlay('help', { tab: 'new' })}>{t('wn.seeAll')}</Button>
       <button type="button" className="wn-x" onClick={dismiss} aria-label={t('wn.dismiss')}>×</button>
       {video && <VideoModal t={t} item={video} onClose={() => setVideo(null)} />}

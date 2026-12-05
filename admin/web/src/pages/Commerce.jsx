@@ -15,7 +15,7 @@ const secs = (s) => (s == null ? '-' : s < 90 ? `${Math.round(s)}s` : `${Math.ro
 const mins = (m) => (m == null ? '-' : m < 90 ? `${Math.round(m)} min` : `${Math.round(m / 60)} h`);
 const n = (x) => (x ?? 0).toLocaleString('en-IN');
 
-// Commerce & messaging (CM-01, 02, 03, 05, 06, 08, 09, 10, 12).
+// Commerce & messaging (CM-01 to CM-13).
 export default function Commerce() {
   const [range, setRange] = useState('30d');
   const q = useApi(`/commerce?range=${range}`);
@@ -33,6 +33,7 @@ export default function Commerce() {
         </div>
       </div>
       <Loaded q={q} rows={10}>{(d) => <Body d={d} />}</Loaded>
+      <Extras range={range} />
     </>
   );
 }
@@ -257,5 +258,50 @@ function Broadcasts({ b }) {
         </>
       )}
     </Card>
+  );
+}
+
+// CM-04, CM-07, CM-11, CM-13
+function Extras({ range }) {
+  const q = useApi(`/commerce/extras?range=${range}`);
+  return <Loaded q={q} rows={6}>{(x) => <ExtrasBody x={x} />}</Loaded>;
+}
+
+function Row({ label, value, sub }) {
+  return <div className="hq-list-row"><div className="t"><span>{label}</span>{sub && <span className="sub">{sub}</span>}</div><strong className="num">{value}</strong></div>;
+}
+
+function ExtrasBody({ x }) {
+  const { value: v, risk: r, comments: c, followups: f } = x;
+  return (
+    <>
+      <div className="hq-grid-2" style={{ marginTop: 20 }}>
+        <Card title="Order value & upsells" intro={`${n(v.orders)} orders, cancelled ones left out`}>
+          <Row label="Average order value" value={v.aov == null ? '-' : taka(v.aov)} sub={v.aiAov == null ? null : `AI orders ${taka(v.aiAov)} · others ${v.otherAov == null ? '-' : taka(v.otherAov)}`} />
+          <Row label="Items per order" value={v.itemsPerOrder ?? '-'} />
+          <Row label="Upsells accepted" value={p(v.upsell.rate)} sub={`${n(v.upsell.accepted)} of ${n(v.upsell.offers)} AI orders for a product with add-ons also took an add-on`} />
+        </Card>
+        <Card title="Fraud & COD-risk checks" intro="The return-risk check on every new order, and advances asked because of it or the shop's rules"
+          right={<Link to="/abuse?view=fraud" className="hq-btn sm">Fraud list{r.openDisputes ? ` · ${r.openDisputes} disputes` : ''}</Link>}>
+          <Row label="Orders checked" value={n(r.checks)} sub={`${n(r.medium)} medium risk`} />
+          <Row label="Flagged high risk" value={p(r.highPct)} sub={`${n(r.high)} orders, held for a look`} />
+          <Row label="Advances paid" value={p(r.paidPct)} sub={`${n(r.advancesPaid)} of ${n(r.advancesAsked)} asked`} />
+          <Row label="Returns avoided (estimate)" value={r.returnsAvoided == null ? '-' : n(r.returnsAvoided)}
+            sub={r.returnsAvoided == null ? 'Needs 5 finished high-risk orders without an advance to estimate' : `High-risk orders that paid an advance × the ${r.highReturnRate}% return rate of those that didn't`} />
+        </Card>
+      </div>
+      <div className="hq-grid-2" style={{ marginTop: 20 }}>
+        <Card title="Comments to DM" intro={`Facebook and Instagram comments in ${n(c.shops)} shops`}>
+          <Row label="Comments" value={n(c.total)} />
+          <Row label="Replied to" value={p(c.repliedPct)} sub={`${n(c.replied)} replied, ${n(c.byAi)} by the AI`} />
+          <Row label="Moved to a private message" value={p(c.dmPct)} sub={`${n(c.dm)} comments got a DM`} />
+        </Card>
+        <Card title="Follow-up conversions" intro={`Follow-ups shops sent to customers who didn't order, ${n(f.shops)} shops`}>
+          <Row label="Follow-ups sent" value={n(f.sent)} />
+          <Row label="Led to an order within 7 days" value={p(f.settled.rate)} sub={`${n(f.settled.ordered)} of ${n(f.settled.sent)} whose 7 days are over or that already ordered`} />
+          <Row label="With an offer / without" value={`${p(f.withOffer.rate)} / ${p(f.noOffer.rate)}`} sub={`${n(f.withOffer.sent)} with a discount, ${n(f.noOffer.sent)} without`} />
+        </Card>
+      </div>
+    </>
   );
 }

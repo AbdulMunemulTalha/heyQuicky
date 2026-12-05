@@ -2,7 +2,10 @@
 // bar above the app for the newest one. Release notes ship with the code (RELEASES) so every deploy carries
 // its own; HeyQuicky's team can add more from the admin API (stored in announcements, with "You asked for this").
 
+import { shopType } from './featureFlags.js';
+
 export const KINDS = ['new', 'improved', 'fixed'];
+export const AUDIENCES = ['all', 'plan', 'type', 'courier'];
 
 // Newest first. seconds: the short video's length (shown when video is set).
 export const RELEASES = [
@@ -48,27 +51,68 @@ export function cleanAnnouncement(b) {
   if (!title.en && !title.bn) throw Object.assign(new Error('Give it a title'), { status: 400 });
   const link = /^\/[a-z0-9/?=&_.-]*$/i.test(String(b?.link ?? '')) ? b.link : '';
   const video = /^https:\/\//.test(String(b?.video ?? '')) ? String(b.video).slice(0, 500) : '';
+  // AC-06: audience, publish now or at a set time (no more than a year ahead), and the dot on Help.
+  const kindOf = AUDIENCES.includes(b?.audience?.kind) ? b.audience.kind : 'all';
+  const values = kindOf === 'all' || kindOf === 'courier' ? [] : (Array.isArray(b?.audience?.values) ? b.audience.values : []).map((v) => String(v).slice(0, 40)).filter(Boolean).slice(0, 20);
+  if ((kindOf === 'plan' || kindOf === 'type') && !values.length) throw Object.assign(new Error(kindOf === 'plan' ? 'Pick at least one plan' : 'Pick at least one business type'), { status: 400 });
+  const when = b?.publishAt ?? b?.date;
+  const date = when && !Number.isNaN(new Date(when).getTime()) ? new Date(when) : new Date();
+  if (date - Date.now() > 366 * 86_400_000) throw Object.assign(new Error('Schedule it within a year'), { status: 400 });
   return { kind, title, body, link, video, seconds: Math.max(0, Math.min(600, Math.round(Number(b?.seconds) || 0))), bar: Boolean(b?.bar),
-    date: b?.date && !Number.isNaN(new Date(b.date).getTime()) ? new Date(b.date) : new Date(), asked_by: (Array.isArray(b?.askedBy) ? b.askedBy : []).map(Number).filter(Boolean) };
+    date, asked_by: (Array.isArray(b?.askedBy) ? b.askedBy : []).map(Number).filter(Boolean),
+    audience: { kind: kindOf, values }, help_dot: b?.helpDot !== false && b?.help_dot !== false };
+}
+
+// AC-06: the shop facts an audience is matched on (plan and type from the main shop; courier from this brand).
+async function shopFacts(db, user) {
+  const ws = await db.workspaces.findById(user.workspace_id, { created_at: 1, brand_group: 1, plan: 1, category: 1 }).lean();
+  const root = ws?.brand_group && ws.brand_group !== ws._id ? await db.workspaces.findById(ws.brand_group, { plan: 1, category: 1 }).lean() : ws;
+  const courier = await db.courierAccounts.exists({ workspace_id: user.workspace_id, connected: true });
+  const type = shopType(root?.category);
+  return { created_at: ws?.created_at, plan: root?.plan ?? 'starter', type, courier: Boolean(courier) };
+}
+
+export function inAudience(a, shop) {
+  const kind = a.audience?.kind ?? 'all';
+  if (kind === 'plan') return a.audience.values.includes(shop.plan);
+  if (kind === 'type') return a.audience.values.includes(shop.type);
+  if (kind === 'courier') return shop.courier;
+  return true;
 }
 
 // Everything this person can see, newest first, in their language, with what's unread.
 export async function announcementsFor(db, user, { lang = 'en', modules = {} } = {}) {
   const [u, extra, ws] = await Promise.all([
     db.users.findById(user.id, { whats_new_seen_at: 1, dismissed_bars: 1, created_at: 1 }).lean(),
-    db.announcements.find({ published: { $ne: false } }).sort({ date: -1 }).limit(50).lean(),
-    db.workspaces.findById(user.workspace_id, { created_at: 1 }).lean(),
+    db.announcements.find({ published: { $ne: false }, date: { $lte: new Date() } }).sort({ date: -1 }).limit(50).lean(), // scheduled ones wait
+    shopFacts(db, user),
   ]);
   const pick = (x) => x?.[lang] || x?.en || x?.bn || '';
   const all = [
-    ...extra.map((a) => ({ id: `a-${a._id}`, kind: a.kind, date: a.date, title: a.title, body: a.body, link: a.link, video: a.video, seconds: a.seconds, bar: a.bar, module: null, asked: (a.asked_by ?? []).includes(user.workspace_id) })),
-    ...RELEASES.map((r) => ({ ...r, date: dayOf(r.date), asked: false })),
+    ...extra.filter((a) => inAudience(a, ws)).map((a) => ({ id: `a-${a._id}`, kind: a.kind, date: a.date, title: a.title, body: a.body, link: a.link, video: a.video, seconds: a.seconds, bar: a.bar, module: null, asked: (a.asked_by ?? []).includes(user.workspace_id), dot: a.help_dot !== false })),
+    ...RELEASES.map((r) => ({ ...r, date: dayOf(r.date), asked: false, dot: true })),
   ].filter((a) => !a.module || modules[a.module] !== false).sort((a, b) => b.date - a.date);
   // A new person isn't greeted by a pile of "new": only things from the week before they joined count as unread.
   const joined = u?.created_at ?? ws?.created_at ?? new Date(0);
   const since = new Date(Math.max((u?.whats_new_seen_at ?? new Date(0)).getTime(), joined.getTime() - 7 * 86_400_000));
   const dismissed = new Set(u?.dismissed_bars ?? []);
-  const items = all.map((a) => ({ id: a.id, kind: a.kind, date: a.date, title: pick(a.title), body: pick(a.body), link: a.link || '', video: a.video || '', seconds: a.seconds || 0, asked: a.asked, unread: a.date > since }));
+  const items = all.map((a) => ({ id: a.id, kind: a.kind, date: a.date, title: pick(a.title), body: pick(a.body), link: a.link || '', video: a.video || '', seconds: a.seconds || 0, asked: a.asked, unread: a.date > since, dot: a.dot }));
   const bar = all.find((a) => a.bar && a.date > since && !dismissed.has(a.id));
-  return { items, unread: items.filter((i) => i.unread).length, bar: bar ? items.find((i) => i.id === bar.id) : null };
+  // Only announcements with the Help dot on count for the dot; the others still show as new in the list.
+  return { items, unread: items.filter((i) => i.unread && i.dot).length, bar: bar ? items.find((i) => i.id === bar.id) : null };
+}
+
+// AC-06: seen and clicked, for added announcements only (ids "a-<n>"); release notes in code aren't counted.
+const addedId = (id) => (/^a-\d+$/.test(String(id)) ? Number(String(id).slice(2)) : null);
+export async function markSeen(db, user, ids) {
+  const nums = [...new Set(ids.map(addedId).filter(Boolean))];
+  if (!nums.length) return;
+  await db.announcementViews.bulkWrite(nums.map((n) => ({ updateOne: { filter: { announcement_id: n, user_id: user.id },
+    update: { $setOnInsert: { shop_id: user.team_id ?? user.workspace_id, seen_at: new Date() } }, upsert: true } })), { ordered: false });
+}
+export async function markClicked(db, user, id) {
+  const n = addedId(id);
+  if (!n) return;
+  await db.announcementViews.updateOne({ announcement_id: n, user_id: user.id },
+    { $set: { clicked_at: new Date() }, $setOnInsert: { shop_id: user.team_id ?? user.workspace_id, seen_at: new Date() } }, { upsert: true });
 }

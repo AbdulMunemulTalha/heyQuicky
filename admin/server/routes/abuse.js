@@ -7,7 +7,7 @@ import { sharedList } from '../../../src/dashboard/sharedRisk.js';
 import { bdPhone } from '../../../src/dashboard/util.js';
 import { EXPORT_LINK_DAYS } from '../../../src/dashboard/dataExport.js';
 
-// Abuse & compliance, beyond the deletion queue: flags (AB-01, AB-03), Meta-restricted shops (AB-02),
+// Abuse & compliance, beyond the deletion queue: flags (AB-01, AB-03, AB-04), Meta-restricted shops (AB-02),
 // data exports (AB-06), the conversation access log (AB-07) and the shared fraud list (AB-09).
 const DAY = 86_400_000;
 const clean = (s, n = 300) => String(s ?? '').trim().slice(0, n);
@@ -20,6 +20,7 @@ export function abuseRoutes(db, { notify = null, config = {} } = {}) {
   const shopState = (w, now) => {
     const a = w?.admin_state ?? {};
     if (a.suspended_at) return 'suspended';
+    if (a.ai_paused_until && new Date(a.ai_paused_until) > now) return 'AI paused';
     if (a.broadcasts_paused_until && new Date(a.broadcasts_paused_until) > now) return 'broadcasts paused';
     return 'active';
   };
@@ -33,8 +34,10 @@ export function abuseRoutes(db, { notify = null, config = {} } = {}) {
     const now = new Date();
     const counts = Object.fromEntries((await db.abuseFlags.aggregate([{ $group: { _id: { k: '$kind', open: { $eq: ['$status', 'open'] } }, n: { $sum: 1 } } }])).map((c) => [`${c._id.k}${c._id.open ? '' : '_handled'}`, c.n]));
     res.json({
-      counts: { spam: counts.spam ?? 0, duplicate: counts.duplicate ?? 0, handled: (counts.spam_handled ?? 0) + (counts.duplicate_handled ?? 0) },
+      counts: { spam: counts.spam ?? 0, duplicate: counts.duplicate ?? 0, restricted: counts.restricted ?? 0,
+        handled: (counts.spam_handled ?? 0) + (counts.duplicate_handled ?? 0) + (counts.restricted_handled ?? 0) },
       flags: list.map((f) => ({ id: f._id, kind: f.kind, signal: f.signal, since: f.since, status: f.status, handledBy: f.handled_by, handledAt: f.handled_at, note: f.note,
+        item: f.kind === 'restricted' ? { type: f.detail?.itemType, id: f.detail?.itemId, category: f.detail?.category, match: f.detail?.match, excerpt: f.detail?.excerpt } : null,
         shops: f.shop_ids.map((id) => ({ id, name: shops.get(id)?.name ?? `Shop ${id}`, state: shopState(shops.get(id), now) })) })),
     });
   });
@@ -89,6 +92,28 @@ export function abuseRoutes(db, { notify = null, config = {} } = {}) {
     }
     await close(f, req, 'paused', reason);
     res.json({ status: 'paused' });
+  });
+
+  // AB-04: pause the shop's AI so it stops selling the flagged item, for some hours or until resumed from the shop page.
+  router.post('/abuse/flags/:id/pause-ai', need('pause'), async (req, res) => {
+    const f = await flagged(req, res);
+    if (!f) return;
+    const reason = clean(req.body?.reason);
+    if (!reason) return res.status(400).json({ error: 'Write why, the shop sees it' });
+    const hours = req.body?.hours ? Number(req.body.hours) : null;
+    if (hours !== null && !(hours > 0 && hours <= 24 * 30)) return res.status(400).json({ error: 'Pause for 1 hour to 30 days, or until resumed' });
+    const until = hours ? new Date(Date.now() + hours * 3_600_000) : new Date('9999-12-31T00:00:00Z');
+    const shops = await names(f.shop_ids);
+    for (const id of f.shop_ids) {
+      const before = shops.get(id)?.admin_state ?? {};
+      const set = { ...before, ai_paused_until: until, pause_reason: reason, by_staff_id: req.staff.id };
+      await db.workspaces.updateOne({ _id: id }, { $set: { admin_state: set } });
+      await notify?.({ workspaceId: id, event: 'handoff', title: 'HeyQuicky paused the AI', body: reason, link: '/', ref: `pause:${id}:${Date.now()}` });
+      await record(db, req, { action: 'paused', shopId: id, shopName: shops.get(id)?.name ?? '', targetType: 'workspace', targetId: id,
+        summary: `AI on → paused${hours ? ` for ${hours}h` : ' until resumed'} (restricted product flag)`, before, after: set, reason });
+    }
+    await close(f, req, 'ai_paused', reason);
+    res.json({ status: 'ai_paused' });
   });
 
   // Suspend every shop in the flag (Founder).

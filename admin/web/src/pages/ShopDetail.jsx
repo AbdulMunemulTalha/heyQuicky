@@ -181,7 +181,36 @@ function Overview({ d, me, onNote, onBrand }) {
         </div>
       </div>
       <Setup setup={d.setup} />
+      <ShopFlags id={d.shop.id} canEdit={me.permissions.flags === true} />
     </>
+  );
+}
+
+// AC-03: the feature flags and whether each is on for this shop. Founder can put the shop in or take it out of a
+// chosen-shops flag; other rollouts are changed on the Flags page.
+function ShopFlags({ id, canEdit }) {
+  const q = useApi(`/shops/${id}/flags`);
+  const act = useAction();
+  if (!q.data?.flags?.length) return null;
+  const set = (f, on) => act.run(async () => {
+    await api(`/shops/${id}/flags/${f.feature}`, { method: 'POST', body: { on } });
+    toast(`${f.feature} ${on ? 'on' : 'off'} for this shop`);
+    q.reload();
+  });
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <div className="hq-card-head"><div className="t"><h2>Feature flags</h2><p>Seller features HeyQuicky is rolling out, and whether this shop has them.</p></div><Link className="hq-btn sm" to="/flags?view=flags">All flags</Link></div>
+      {act.error && <div className="hq-error" role="alert" style={{ margin: '0 20px 14px' }}>{act.error}</div>}
+      <div>
+        {q.data.flags.map((f) => (
+          <div className="hq-list-row" key={f.feature}>
+            <div className="t"><strong>{f.name ?? f.feature}</strong><span className="sub">{f.feature} · {f.rollout}</span></div>
+            <Pill tone={f.on ? 'green' : ''}>{f.on ? 'On' : 'Off'}</Pill>
+            {canEdit && ['off', 'shops'].includes(f.mode) && <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => set(f, !f.on)}>{f.on ? 'Take out' : 'Give this shop'}</button>}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
