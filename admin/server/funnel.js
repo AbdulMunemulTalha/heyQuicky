@@ -34,7 +34,7 @@ export function weekOf(d) {
 
 // Each root shop with the time it reached each step (null when it hasn't).
 export async function shopSteps(db, { since }) {
-  const roots = await db.workspaces.find({ brand_group: null, created_at: { $gte: since } }, { name: 1, category: 1, created_at: 1, went_live_at: 1, admin_state: 1 }).lean();
+  const roots = await db.workspaces.find({ brand_group: null, created_at: { $gte: since } }, { name: 1, category: 1, created_at: 1, went_live_at: 1, admin_state: 1, signup_survey: 1 }).lean();
   if (!roots.length) return [];
   const rootIds = roots.map((r) => r._id);
   const brands = await db.workspaces.find({ brand_group: { $in: rootIds } }, { brand_group: 1 }).lean();
@@ -74,7 +74,8 @@ export async function shopSteps(db, { since }) {
     // Reaching a later step means the earlier ones were passed, even when one wasn't recorded.
     let furthest = 0;
     KEYS.forEach((k, i) => { if (at[k]) furthest = i; });
-    return { id: r._id, name: r.name, category: r.category ?? '', createdAt: r.created_at, at, furthest, admin: r.admin_state ?? {}, source: sourceOf(l?.first_attribution), leadId: l?._id ?? null };
+    return { id: r._id, name: r.name, category: r.category ?? '', createdAt: r.created_at, at, furthest, admin: r.admin_state ?? {}, source: sourceOf(l?.first_attribution), leadId: l?._id ?? null,
+      campaign: l?.first_attribution?.utm_campaign ?? '', survey: { ...(r.signup_survey ?? {}), ...(l?.survey ?? {}) } };
   });
 }
 

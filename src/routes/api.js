@@ -7,6 +7,7 @@ import { InboxError } from '../inbox.js';
 import { ordersCsv, normalizeBdPhone } from '../orders.js';
 import { encryptSecret } from '../secrets.js';
 import { aiModeOf, aiModes, practiceOn, stampAiMode, stampChannelAi } from '../dashboard/aiMode.js';
+import { applyTemplate } from '../dashboard/templates.js';
 import { onboardingEvent } from '../telemetry.js';
 import { lead } from '../leads.js';
 import { leadRoutes } from './leads.js';
@@ -177,6 +178,18 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     // A lead that already became an account isn't changed by the form any more.
     await db.leads.updateOne({ _id: id, converted_at: null }, { $set: { ...fields, updated_at: new Date() } }, { upsert: true })
       .catch((err) => { if (!isDuplicateKey(err)) throw err; });
+    res.sendStatus(204);
+  });
+
+  // FN-05: the Sandbox demo shop (ONB-09) reports what the visitor did, keyed by the sign-up page's lead id.
+  const demoLimit = rateLimiter({ max: 120, windowMs: 10 * 60_000 });
+  router.post('/demo-events', async (req, res) => {
+    if (!demoLimit(req.ip)) throw new InboxError(429, 'Too many requests');
+    const session = String(req.body?.session ?? '');
+    const kind = String(req.body?.kind ?? '');
+    if (!LEAD_ID.test(session) || !['start', 'step', 'finish', 'leave'].includes(kind)) throw new InboxError(400, 'Invalid demo event');
+    const step = Number(req.body?.step);
+    await db.demoEvents.create({ session, kind, step: kind === 'step' && Number.isInteger(step) && step >= 1 && step <= 30 ? step : null });
     res.sendStatus(204);
   });
 
@@ -407,6 +420,11 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     if (body.aiSales !== undefined) updates.ai_sales = oneOf(body.aiSales, AI_SALES, 'Unknown sales style');
     // Field names come from the fixed lists above, never from the request.
     if (Object.keys(updates).length) await db.workspaces.updateOne({ _id: req.user.workspace_id }, { $set: updates });
+    // ST-05: the first business type a shop picks in onboarding brings its starter template (shops already set up are never changed).
+    if (updates.category) {
+      const ws = await db.workspaces.findById(req.user.workspace_id, { onboarding_step: 1 }).lean();
+      if (ws && ws.onboarding_step !== 'done') await applyTemplate(db, req.user.workspace_id, updates.category).catch((err) => console.warn('template:', err.message));
+    }
     if (updates.name) lead.syncContact(db, req.user.id, { shop_name: updates.name }, { source: body.onboardingStep ? `onboarding_step_${ONBOARDING_STEPS.indexOf(body.onboardingStep) + 1}` : 'settings' });
     res.json(publicWorkspace(await getWorkspace(req.user.workspace_id)));
   });

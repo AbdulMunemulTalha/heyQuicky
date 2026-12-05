@@ -359,6 +359,17 @@ export function definePlatformModels(conn) {
     created_at: { type: Date, default: () => new Date() },
   }, { versionKey: false });
 
+  // FN-05: what a visitor did in the Sandbox demo shop (ONB-09). `session` is the sign-up page's lead id, so a
+  // later sign-up links to it. kind: start | step (a tour step) | finish (tour done) | leave.
+  const demoEvent = new Schema({
+    session: { type: String, required: true },
+    kind: { type: String, enum: ['start', 'step', 'finish', 'leave'], required: true },
+    step: { type: Number, default: null },
+    at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  demoEvent.index({ at: -1 });
+  demoEvent.index({ session: 1, at: 1 });
+
   // AC-03: a per-shop feature flag for one seller feature id (see src/dashboard/featureFlags.js).
   const featureFlag = new Schema({
     feature: { type: String, required: true, unique: true },
@@ -380,6 +391,7 @@ export function definePlatformModels(conn) {
     featureFlags: conn.model('FeatureFlag', featureFlag, 'feature_flags'),
     aiReviews: conn.model('AiReview', aiReview, 'ai_reviews'),
     helpVideoTasks: conn.model('HelpVideoTask', helpVideoTask, 'help_video_tasks'),
+    demoEvents: conn.model('DemoEvent', demoEvent, 'demo_events'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
     platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
     subscriptions: conn.model('Subscription', subscription, 'subscriptions'),

@@ -422,6 +422,7 @@ function defineModels(conn) {
     owner_staff_id: { type: Number, default: null },
     tags: { type: [String], default: [] },
     lost_reason: { type: String, default: null },
+    lost_note: { type: String, default: '' }, // LD-21
     paid_months: { type: [String], default: [] },
     // LD-13: the latest call outcome and when to call back; LD-12: leads staff said are not the same person.
     last_call: { type: Object, default: null },

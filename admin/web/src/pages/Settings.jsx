@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { taka, when } from '../format.js';
-import { Empty, Loaded, NoAccess, Pill, toast, useAction, useApi } from '../ui.jsx';
+import { Dialog, Empty, Loaded, NoAccess, Pill, toast, useAction, useApi } from '../ui.jsx';
 
-// Platform settings (ST-01 credit pricing, ST-02 AI models, ST-03 starter credit). Founder only; every save is in the audit log.
+// Platform settings (ST-01 credit pricing, ST-02 AI models, ST-03 starter credit, ST-04 alerts, ST-05 business-type templates,
+// AB-08 data retention). Founder only; every save is in the audit log.
 const TYPES = [['text', 'Text reply'], ['voice', 'Voice note reply'], ['photo', 'Photo reply']];
 const paisa = (n) => `৳${Number(n).toFixed(2)}`; // per-reply amounts need paisa
 const today = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
@@ -20,7 +21,7 @@ function SettingsBody() {
       <div className="hq-head">
         <div className="t">
           <h1>Platform settings</h1>
-          <p>What sellers pay, which AI answers, and the free credit new shops get. Changes are versioned and saved in the audit log.</p>
+          <p>What sellers pay, which AI answers, the free credit and templates new shops get, alerts and how long data is kept. Every change is saved in the audit log.</p>
         </div>
       </div>
       <Loaded q={q} rows={8}>{(d) => (
@@ -30,6 +31,9 @@ function SettingsBody() {
           <Starter d={d.starter} onSaved={q.reload} />
         </>
       )}</Loaded>
+      <Templates />
+      <AlertRules />
+      <Retention />
     </>
   );
 }
@@ -185,5 +189,168 @@ function Versions({ rows, render, current }) {
         </div>
       ))}
     </details>
+  );
+}
+
+// ST-04: where alerts go and the numbers behind each one.
+const URGENCY = [['now', 'Now'], ['same_day', 'Same day'], ['digest', 'Digest']];
+function AlertRules() {
+  const q = useApi('/settings/alerts');
+  return <Loaded q={q} rows={6}>{(d) => <AlertRulesBody d={d} onSaved={q.reload} />}</Loaded>;
+}
+function AlertRulesBody({ d, onSaved }) {
+  const [delivery, setDelivery] = useState(d.delivery);
+  const [rules, setRules] = useState(() => Object.fromEntries(d.rules.map((r) => [r.id, { on: r.on, urgency: r.urgency, v: Object.fromEntries(r.fields.map((f) => [f.key, String(f.value)])) }])));
+  const act = useAction();
+  const set = (id, patch) => setRules((x) => ({ ...x, [id]: { ...x[id], ...patch } }));
+  const setV = (id, k, val) => setRules((x) => ({ ...x, [id]: { ...x[id], v: { ...x[id].v, [k]: val } } }));
+  const save = (e) => { e.preventDefault(); act.run(async () => { const r = await api('/settings/alerts', { method: 'PUT', body: { delivery, rules } }); toast(r.changed.length ? `Saved: ${r.changed.join(', ')}` : 'Saved'); onSaved(); }); };
+  // The rule's sentence with an input where each number goes.
+  const sentence = (r) => r.text.split(/(\{\w+\})/).map((part, i) => {
+    const m = part.match(/^\{(\w+)\}$/);
+    if (!m) return <span key={i}>{part}</span>;
+    const f = r.fields.find((x) => x.key === m[1]);
+    return <input key={i} className="hq-input num hq-inline-num" inputMode="numeric" aria-label={`${r.id} ${f.label}`} title={`${f.min} to ${f.max.toLocaleString('en-IN')}`}
+      value={rules[r.id].v[f.key]} disabled={!rules[r.id].on} onChange={(e) => setV(r.id, f.key, e.target.value)} />;
+  });
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Alerts</h2><p>Where alerts go and when each one fires. Digest alerts wait for the morning summary instead of going out straight away.</p></div></div>
+      <form className="hq-card-body" onSubmit={save}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <div className="hq-two">
+          <label className="hq-field"><span>Send alerts to</span>
+            <select className="hq-select" value={delivery} onChange={(e) => setDelivery(e.target.value)}>
+              <option value="slack">Slack</option><option value="whatsapp">Team WhatsApp group</option><option value="both">Both</option>
+            </select></label>
+          <div className="hq-lock" style={{ alignSelf: 'end' }}>
+            Slack: {d.slackReady ? 'set up' : 'not set up (ADMIN_ALERT_SLACK_WEBHOOK on the server)'}. WhatsApp group: {d.whatsappReady ? 'set up' : 'no provider yet, so nothing is sent there'}. Alerts always show in the console.
+          </div>
+        </div>
+        <div className="hq-scroll"><div className="hq-table hq-table-flat" style={{ '--cols': '64px minmax(170px, 1fr) minmax(320px, 2.4fr) 130px', '--min': '820px' }}>
+          <div className="hq-tr th" role="row"><span>On</span><span>Alert</span><span>Fires when</span><span>Urgency</span></div>
+          {d.rules.map((r) => (
+            <div className="hq-tr" role="row" key={r.id}>
+              <span><input type="checkbox" aria-label={`${r.id} on`} checked={rules[r.id].on} onChange={(e) => set(r.id, { on: e.target.checked })} /></span>
+              <span><strong>{r.id}</strong><span className="sub">{r.name}</span></span>
+              <span className="hq-rule-text">{sentence(r)}</span>
+              <span>{r.report ? <Pill>Morning report</Pill> : (
+                <select className="hq-select sm" aria-label={`${r.id} urgency`} value={rules[r.id].urgency} disabled={!rules[r.id].on} onChange={(e) => set(r.id, { urgency: e.target.value })}>
+                  {URGENCY.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>)}</span>
+            </div>
+          ))}
+        </div></div>
+        <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>Numbers are checked when you save. Changes apply within a minute.</span><button className="hq-btn dark" disabled={act.busy}>Save alerts</button></div>
+      </form>
+    </section>
+  );
+}
+
+// AB-08: how long data is kept.
+function Retention() {
+  const q = useApi('/settings/retention');
+  return <Loaded q={q} rows={3}>{(d) => <RetentionBody d={d} onSaved={q.reload} />}</Loaded>;
+}
+function RetentionBody({ d, onSaved }) {
+  const [form, setForm] = useState(() => Object.fromEntries(d.fields.map((f) => [f.key, d[f.key] == null ? '' : String(d[f.key])])));
+  const [note, setNote] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  const act = useAction();
+  const check = (e) => { e.preventDefault(); act.run(async () => { const r = await api('/settings/retention/preview', { method: 'POST', body: form }); setPreview(r.wouldDelete); setConfirm(true); }); };
+  const save = () => act.run(async () => { await api('/settings/retention', { method: 'PUT', body: { ...form, note } }); setConfirm(false); toast('Retention saved. The next nightly run applies it.'); onSaved(); });
+  const w = d.wouldDelete;
+  const last = d.lastRun;
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Data retention</h2>
+        <p>How long chats, voice notes and photos, and leads who never signed up are kept. Empty means kept. A nightly run after 3 AM Dhaka deletes what is older. Keep this in line with the privacy policy.</p></div></div>
+      <form className="hq-card-body" onSubmit={check}>
+        {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+        <div className="hq-price-grid">
+          {d.fields.map((f) => (
+            <label className="hq-field" key={f.key}><span>{f.label} (days)</span>
+              <input className="hq-input num" inputMode="numeric" aria-label={`${f.label} (days)`} placeholder="Kept" value={form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+              <span className="muted" style={{ fontSize: 12 }}>{f.min} to {f.max.toLocaleString('en-IN')} days</span></label>
+          ))}
+        </div>
+        <label className="hq-field"><span>Why (for the log)</span><input className="hq-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Matches privacy policy v3" /></label>
+        <p className="muted" style={{ fontSize: 12.5 }}>
+          With what is saved now, tonight would delete {w.messages.toLocaleString('en-IN')} messages, {w.comments.toLocaleString('en-IN')} comments, the media on {w.media.toLocaleString('en-IN')} messages and {w.leads.toLocaleString('en-IN')} leads.
+          {last ? ` Last run ${when(last.at)}${last.off ? ' (nothing set)' : `: ${last.messages ?? 0} messages, ${last.media ?? 0} media, ${last.leads ?? 0} leads`}.` : ' No run yet.'}
+          {' '}Orders, payments, invoices and the admin log are never deleted here. Whole-account deletions follow the deletion runs (within 30 days).
+        </p>
+        <div className="row"><span /><button className="hq-btn dark" disabled={act.busy}>Review and save</button></div>
+      </form>
+      {confirm && preview && (
+        <Dialog title="Save data retention?" intro="Deleted data can't be brought back." onClose={() => setConfirm(false)}>
+          <p style={{ fontSize: 14 }}>The next nightly run will delete {preview.messages.toLocaleString('en-IN')} messages, {preview.comments.toLocaleString('en-IN')} comments, the voice notes and photos on {preview.media.toLocaleString('en-IN')} messages and {preview.leads.toLocaleString('en-IN')} leads, and keep doing so every night.</p>
+          <div className="row"><button type="button" className="hq-btn" onClick={() => setConfirm(false)}>Cancel</button><button type="button" className="hq-btn danger" disabled={act.busy} onClick={save}>Save</button></div>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+// ST-05: starter templates per business type.
+const MODULE_LABEL = { courier: 'Courier & delivery', catalog: 'Catalog & size charts', growth: 'Follow-ups & broadcasts', coupons: 'Coupons', payments: 'bKash / Nagad checks', tickets: 'Support tickets', bookings: 'Bookings', quotes: 'Quotes', content: 'Content studio' };
+function Templates() {
+  const q = useApi('/settings/templates');
+  const [type, setType] = useState('clothing');
+  return (
+    <section className="hq-card">
+      <div className="hq-card-head"><div className="t"><h2>Business-type templates</h2>
+        <p>What a new shop starts with when it picks its business type in onboarding: starter answers for the AI, AI rules and modules on. Shops that already started are not changed.</p></div></div>
+      <Loaded q={q} rows={5}>{(d) => {
+        const t = d.types.find((x) => x.key === type) ?? d.types[0];
+        return (
+          <div className="hq-card-body">
+            <div className="hq-chips" role="tablist" aria-label="Business type" style={{ marginBottom: 14 }}>
+              {d.types.map((x) => <button key={x.key} type="button" role="tab" aria-selected={x.key === t.key} className={`hq-chip${x.key === t.key ? ' on' : ''}`} onClick={() => setType(x.key)}>{x.label}{x.saved ? ` · ${x.answers.length}` : ''}</button>)}
+            </div>
+            <TemplateForm key={t.key} t={t} modules={d.modules} onSaved={q.reload} />
+          </div>
+        );
+      }}</Loaded>
+    </section>
+  );
+}
+function TemplateForm({ t, modules, onSaved }) {
+  const [answers, setAnswers] = useState(t.answers.length ? t.answers : [{ q: '', a: '' }]);
+  const [rules, setRules] = useState(t.rules.length ? t.rules.join('\n') : '');
+  const [mods, setMods] = useState(t.modules);
+  const act = useAction();
+  const setA = (i, patch) => setAnswers(answers.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const save = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      await api(`/settings/templates/${t.key}`, { method: 'PUT', body: { answers: answers.filter((x) => x.q.trim() || x.a.trim()), rules: rules.split('\n').map((r) => r.trim()).filter(Boolean), modules: mods } });
+      toast(`${t.label} template saved`); onSaved();
+    });
+  };
+  return (
+    <form onSubmit={save}>
+      {act.error && <div className="hq-error" role="alert">{act.error}</div>}
+      <p className="muted" style={{ fontSize: 12.5, marginTop: 0 }}>{t.saved ? `Saved${t.updatedBy ? ` by ${t.updatedBy}` : ''}${t.updatedAt ? ` ${when(t.updatedAt)}` : ''}. ${t.shops} shop${t.shops === 1 ? '' : 's'} started from it.` : 'Not saved yet: new shops of this type start empty, with the recommended modules.'}</p>
+      <h3 className="hq-mini-h">Starter answers</h3>
+      {answers.map((x, i) => (
+        <div className="hq-two" key={i} style={{ marginBottom: 8, alignItems: 'start' }}>
+          <input className="hq-input" aria-label={`Question ${i + 1}`} maxLength={200} value={x.q} onChange={(e) => setA(i, { q: e.target.value })} placeholder="Customer asks, e.g. Delivery charge koto?" />
+          <div style={{ display: 'flex', gap: 6 }}>
+            <textarea className="hq-input" aria-label={`Answer ${i + 1}`} rows={1} maxLength={1000} value={x.a} onChange={(e) => setA(i, { a: e.target.value })} placeholder="The answer the AI starts from" />
+            <button type="button" className="hq-btn sm" aria-label={`Remove answer ${i + 1}`} onClick={() => setAnswers(answers.length > 1 ? answers.filter((_, j) => j !== i) : [{ q: '', a: '' }])}>Remove</button>
+          </div>
+        </div>
+      ))}
+      {answers.length < 30 && <button type="button" className="hq-btn sm" onClick={() => setAnswers([...answers, { q: '', a: '' }])}>Add an answer</button>}
+      <h3 className="hq-mini-h" style={{ marginTop: 18 }}>AI rules <span className="muted">· one per line</span></h3>
+      <textarea className="hq-input" rows={4} value={rules} onChange={(e) => setRules(e.target.value)} placeholder={'Call women customers apu\nNever promise delivery the same day outside Dhaka'} />
+      <h3 className="hq-mini-h" style={{ marginTop: 18 }}>Modules on</h3>
+      <div className="hq-checks-row" style={{ marginLeft: 0 }}>
+        {modules.map((m) => <label className="hq-check" key={m}><input type="checkbox" checked={mods.includes(m)} onChange={(e) => setMods(e.target.checked ? [...mods, m] : mods.filter((x) => x !== m))} /> {MODULE_LABEL[m] ?? m}</label>)}
+      </div>
+      <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>Inbox, Orders and Analytics are always on.</span><button className="hq-btn dark" disabled={act.busy}>Save {t.label} template</button></div>
+    </form>
   );
 }

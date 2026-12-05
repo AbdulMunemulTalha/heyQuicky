@@ -31,6 +31,13 @@ import { aiQualityExtraRoutes, pickSample, weekOf } from './routes/aiQualityExtr
 import { supportGapRoutes } from './routes/supportGaps.js';
 import { commerceExtraRoutes } from './routes/commerceExtras.js';
 import { integrationHealthRoutes } from './routes/integrationHealth.js';
+import { leadGrowthRoutes } from './routes/leadsGrowth.js';
+import { funnelExtraRoutes } from './routes/funnelExtras.js';
+import { settingsExtraRoutes } from './routes/settingsExtras.js';
+import { runLeadAlerts } from './leadAlerts.js';
+import { markChurnedLeads, automationOffer } from './winback.js';
+import { runRetention } from './retention.js';
+import { loadAlertRules } from './alertRules.js';
 import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
@@ -55,6 +62,7 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   const cfg = loadAdminConfig(env);
   for (const p of cfg.problems) console.error(`Admin console is off: ${p}`);
   const distDir = cfg.distDir ?? DIST;
+  const team = teamChannel(env, fetchImpl);
 
   const api = Router();
   api.use(express.json({ limit: '100kb' }));
@@ -83,6 +91,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(alertRoutes(db, { notify }));
   api.use(healthRoutes(db, { notify, graphVersion: config?.meta?.graphVersion || env.META_GRAPH_VERSION || 'v23.0', meta: config?.meta ?? null,
     tokenKey: config?.tokenKey ?? null, dryRun: config?.dryRun ?? true, fetchImpl }));
+  // Before leadRoutes, so /leads/winback isn't read as a lead id.
+  api.use(leadGrowthRoutes(db, { notify, team }));
   api.use(leadRoutes(db));
   api.use(leadExtraRoutes(db, { adapters, config: config ?? {}, env, fetchImpl }));
   api.use(funnelRoutes(db, { notify }));
@@ -97,6 +107,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(supportGapRoutes(db));
   api.use(commerceExtraRoutes(db));
   api.use(integrationHealthRoutes(db));
+  api.use(funnelExtraRoutes(db));
+  api.use(settingsExtraRoutes(db, { team }));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
@@ -139,7 +151,6 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   // that ended (BC-09), the automatic AI fallback switch (AIQ-11), invoices for new payments (BC-08) and, between 2 and 6 AM
   // Dhaka, approved data deletions (AB-05). Off in tests and when ADMIN_JOBS_ENABLED=0.
   if (cfg.enabled && !env.NODE_TEST_CONTEXT && env.ADMIN_JOBS_ENABLED !== '0') {
-    const team = teamChannel(env);
     let running = false;
     setInterval(async () => {
       if (running) return;
@@ -152,7 +163,11 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         if (config) await issueInvoices(db, { email: adapters?.email ?? null, config });
         if (config) await runDeletions(db, { config });
         // Lead nudges (LD-17) and daily Meta audience syncs (LD-16).
-        await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '' });
+        await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '', offer: automationOffer(db, notify) });
+        // New lead alerts (LD-20), churned leads (LD-19, hourly) and the nightly retention run (AB-08, from 3 AM Dhaka).
+        await runLeadAlerts(db, { team, delivery: (await loadAlertRules(db)).delivery });
+        if (new Date().getUTCMinutes() === 13) await markChurnedLeads(db);
+        await runRetention(db);
         // Abuse flags (AB-01, AB-03) once an hour.
         if (new Date().getUTCMinutes() === 7) await scanAbuse(db, { force: true });
         // AIQ-13: the week's random review sample, picked once each Monday (Dhaka).
