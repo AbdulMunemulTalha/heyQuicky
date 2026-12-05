@@ -75,4 +75,11 @@ export function searchArticles(question, lang = 'en', limit = 3) {
   }).filter((x) => x.score > 0).sort((x, y) => y.score - x.score).slice(0, limit).map((x) => x.a);
 }
 
+// SUP-02: how many different words of the question an article has. One shared word ("sell", "order") is a weak match.
+const COMMON = new Set(['can', 'how', 'what', 'why', 'when', 'where', 'which', 'the', 'and', 'for', 'you', 'your', 'does', 'are', 'not', 'with', 'this', 'that', 'there', 'have', 'from', 'will', 'want', 'need', 'help', 'please', 'কিভাবে', 'কেন', 'আমি', 'আমার', 'করব', 'করতে']);
+export function matchStrength(question, a) {
+  const text = new Set(words(`${a.en.join(' ')} ${a.bn.join(' ')} ${a.id.replace(/-/g, ' ')}`));
+  return new Set(words(question).filter((w) => !COMMON.has(w) && text.has(w))).size;
+}
+
 export const articleView = (a, lang) => ({ id: a.id, title: (a[lang] ?? a.en)[0], body: (a[lang] ?? a.en)[1], minutes: a.minutes, link: a.link });

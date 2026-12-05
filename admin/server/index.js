@@ -27,6 +27,8 @@ import { supportRoutes } from './routes/support.js';
 import { settingsRoutes } from './routes/settings.js';
 import { adoptionRoutes } from './routes/adoption.js';
 import { flagRoutes } from './routes/flags.js';
+import { aiQualityExtraRoutes, pickSample, weekOf } from './routes/aiQualityExtras.js';
+import { supportGapRoutes } from './routes/supportGaps.js';
 import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
@@ -89,6 +91,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(settingsRoutes(db, { config: config ?? {} }));
   api.use(adoptionRoutes(db));
   api.use(flagRoutes(db));
+  api.use(aiQualityExtraRoutes(db));
+  api.use(supportGapRoutes(db));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
@@ -147,6 +151,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '' });
         // Abuse flags (AB-01, AB-03) once an hour.
         if (new Date().getUTCMinutes() === 7) await scanAbuse(db, { force: true });
+        // AIQ-13: the week's random review sample, picked once each Monday (Dhaka).
+        if (new Date().getUTCMinutes() === 11) await pickSample(db, weekOf());
         await dailyAudienceSync(db, { token: config?.dryRun ? null : env.META_ADS_TOKEN, graphVersion: config?.meta?.graphVersion, fetchImpl });
       } catch (err) { console.warn('admin jobs:', err.message); } finally { running = false; }
     }, 60_000).unref();

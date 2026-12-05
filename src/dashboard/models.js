@@ -495,6 +495,15 @@ export function defineDashboardModels(conn) {
     status: { type: String, enum: ['open', 'ignored', 'taught'], default: 'open' },
   });
   unanswered.index({ workspace_id: 1, key: 1 }, { unique: true });
+
+  // SUP-02: a question the seller help bot couldn't answer from the help articles. workspace_id is the main shop.
+  const helpGap = S({
+    user_id: { type: Number, default: null },
+    question: { type: String, required: true },
+    key: { type: String, required: true, index: true },
+    lang: { type: String, default: 'en' },
+  });
+  helpGap.index({ created_at: -1 });
   const aiVersion = S({
     number: { type: Number, required: true },
     summary: { type: String, required: true },
@@ -637,6 +646,7 @@ export function defineDashboardModels(conn) {
     offers: conn.model('Offer', offer, 'offers'),
     contentPosts: conn.model('ContentPost', contentPost, 'content_posts'),
     selfTestRuns: conn.model('SelfTestRun', selfTestRun, 'selftest_runs'),
+    helpGaps: conn.model('HelpGap', helpGap, 'help_gaps'),
     webhookDeliveries: conn.model('WebhookDelivery', webhookDelivery, 'webhook_deliveries'),
     apiKeys: conn.model('ApiKey', apiKey, 'api_keys'),
     bookings: conn.model('Booking', booking, 'bookings'),

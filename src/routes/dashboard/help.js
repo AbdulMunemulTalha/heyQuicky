@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { InboxError } from '../../inbox.js';
-import { ARTICLES, articleView, searchArticles } from '../../dashboard/helpArticles.js';
+import { ARTICLES, articleView, matchStrength, searchArticles } from '../../dashboard/helpArticles.js';
 import { openTicket } from '../../dashboard/support.js';
 import { teamId } from '../../dashboard/brands.js';
+import { normalize } from '../../dashboard/autoAnswer.js';
 
 // The page a path belongs to, for "Popular on this page".
 export function pageOf(path) {
@@ -37,13 +38,23 @@ export function helpRoutes(db, config, { auth, agent, adapters }) {
     const lang = req.body?.lang === 'bn' ? 'bn' : 'en';
     if (!question) throw new InboxError(400, 'Ask a question');
     const found = searchArticles(question, lang, 3);
+    // SUP-02: no help article covers it (staff look at these to plan help videos). Staff viewing a shop don't count.
+    const gap = () => {
+      const key = normalize(question).slice(0, 120);
+      if (!key || req.user.impersonation) return;
+      teamId(db, req.user.workspace_id).then((root) => db.insert(db.helpGaps, { workspace_id: root, user_id: req.user.id, question, key, lang })).catch(() => {});
+    };
     if (agent?.status().available) {
       try {
         const out = await agent.helpAnswer(question, (found.length ? found : ARTICLES).map((a) => articleView(a, lang)), lang);
-        if (out?.answer) return res.json({ answer: out.answer, link: out.link || found[0]?.link || '', ai: true });
+        if (out?.answer) {
+          if (!out.link) gap(); // the AI says the articles don't cover it
+          return res.json({ answer: out.answer, link: out.link || found[0]?.link || '', ai: true });
+        }
       } catch { /* fall back to the articles */ }
     }
     const best = found[0];
+    if (!best || matchStrength(question, best) < 2) gap();
     res.json(best ? { answer: articleView(best, lang).body, link: best.link, title: articleView(best, lang).title, ai: false }
       : { answer: '', link: '', ai: false, none: true });
   });

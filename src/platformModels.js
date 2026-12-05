@@ -330,6 +330,35 @@ export function definePlatformModels(conn) {
   featureEvent.index({ shop_id: 1, feature: 1, day: 1 }, { unique: true });
   featureEvent.index({ day: 1, feature: 1 });
 
+  // AIQ-13: one AI conversation in a week's random review sample, and the staff score.
+  const aiReview = new Schema({
+    week: { type: String, required: true }, // the Monday (Dhaka) the sample was picked for, YYYY-MM-DD
+    conversation_id: { type: Number, required: true },
+    shop_id: { type: Number, required: true },
+    brand_id: { type: Number, default: null },
+    ai_replies: { type: Number, default: 0 },
+    score: { type: String, enum: ['good', 'okay', 'wrong', null], default: null },
+    note: { type: String, default: '' },
+    scored_by: { type: Number, default: null },
+    scored_by_name: { type: String, default: '' },
+    scored_at: { type: Date, default: null },
+    created_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  aiReview.index({ week: 1, conversation_id: 1 }, { unique: true });
+
+  // SUP-02: a help video to make, started from help bot questions nobody could answer.
+  const helpVideoTask = new Schema({
+    title: { type: String, required: true },
+    keys: { type: [String], default: [] }, // the grouped questions it covers
+    example: { type: String, default: '' },
+    asked: { type: Number, default: 0 },
+    status: { type: String, enum: ['todo', 'done'], default: 'todo' },
+    created_by: { type: Number, default: null },
+    created_by_name: { type: String, default: '' },
+    done_at: { type: Date, default: null },
+    created_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+
   // AC-03: a per-shop feature flag for one seller feature id (see src/dashboard/featureFlags.js).
   const featureFlag = new Schema({
     feature: { type: String, required: true, unique: true },
@@ -349,6 +378,8 @@ export function definePlatformModels(conn) {
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
     adminActions: conn.model('AdminAction', adminAction, 'admin_actions'),
     featureFlags: conn.model('FeatureFlag', featureFlag, 'feature_flags'),
+    aiReviews: conn.model('AiReview', aiReview, 'ai_reviews'),
+    helpVideoTasks: conn.model('HelpVideoTask', helpVideoTask, 'help_video_tasks'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
     platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
     subscriptions: conn.model('Subscription', subscription, 'subscriptions'),

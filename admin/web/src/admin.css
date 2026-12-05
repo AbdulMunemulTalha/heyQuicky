@@ -615,3 +615,17 @@ a.hq-list-row:hover { background: #FAFAF8; }
 /* Announcements & flags (Phase 3 piece 2) */
 .hq-pick.inline { flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
 .hq-pick.inline button { padding: 6px 12px; border-radius: 999px; }
+
+/* AI quality P2 (Phase 3 piece 3): language bar, weekly review chart and score box */
+.hq-langbar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--bg); }
+.hq-langbar span { display: block; height: 100%; }
+.hq-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.hq-weeks { display: flex; align-items: flex-end; gap: 10px; height: 110px; padding: 0 20px 14px; }
+.hq-weeks div { flex: 1; max-width: 48px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; font-size: 11px; }
+.hq-weeks i { display: block; width: 100%; background: var(--accent); border-radius: 6px 6px 2px 2px; max-height: 70px; }
+.hq-weeks span { font-weight: 600; }
+.hq-weeks small { color: var(--muted); }
+.hq-scorebox { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+.hq-seg.three { grid-template-columns: repeat(3, 1fr); }
+.hq-table-flat .hq-tr { padding: 0 4px; }
+.hq-seg button[aria-selected="true"] { background: var(--ink); color: #fff; }

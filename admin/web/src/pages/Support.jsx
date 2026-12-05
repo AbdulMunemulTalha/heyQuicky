@@ -6,8 +6,8 @@ import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx
 import { PLAN } from './Shops.jsx';
 import { CreditDialog, ViewAsDialog } from './ShopDetail.jsx';
 
-// Support (SUP-01, SUP-04, SUP-05): help requests from shops, assisted setup calls, and the errors sellers hit.
-const VIEWS = [['tickets', 'Help requests'], ['setup', 'Setup calls'], ['errors', 'Errors sellers hit']];
+// Support (SUP-01, SUP-02, SUP-04, SUP-05): help requests from shops, assisted setup calls, the errors sellers hit and help bot gaps.
+const VIEWS = [['tickets', 'Help requests'], ['setup', 'Setup calls'], ['errors', 'Errors sellers hit'], ['gaps', 'Help bot gaps']];
 export const CHANNEL = { help_bot: 'Help bot', callback: 'Call me back', cancel_flow: 'Cancel flow', staff: 'Staff' };
 const SETUP_STATUS = { new: ['New', 'red'], call_booked: ['Call booked', 'blue'], done: ['Done', 'green'] };
 const changed = () => window.dispatchEvent(new Event('admin:changed'));
@@ -20,7 +20,7 @@ export default function Support({ me }) {
       <div className="hq-head">
         <div className="t">
           <h1>Support</h1>
-          <p>Help requests from shops, setup calls before they go live, and the errors sellers see.</p>
+          <p>Help requests from shops, setup calls before they go live, the errors sellers see, and what the help bot couldn't answer.</p>
         </div>
       </div>
       <div className="hq-seg inline hq-view-tabs hq-wrap" role="tablist" aria-label="Support view">
@@ -29,6 +29,7 @@ export default function Support({ me }) {
       {view === 'tickets' && <Tickets me={me} />}
       {view === 'setup' && <SetupCalls me={me} />}
       {view === 'errors' && <Errors />}
+      {view === 'gaps' && <HelpGaps me={me} />}
     </>
   );
 }
@@ -270,5 +271,87 @@ function Errors() {
         )}
       </section>
     )}</Loaded>
+  );
+}
+
+// SUP-02: questions the help bot couldn't answer, grouped by wording, and the help videos planned from them.
+function HelpGaps({ me }) {
+  const [days, setDays] = useState(7);
+  const [picked, setPicked] = useState([]);
+  const [making, setMaking] = useState(false);
+  const q = useApi(`/support/gaps?days=${days}`);
+  const act = useAction();
+  const canAct = me.permissions.view === true;
+  const toggle = (k) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
+  const setState = (v, state) => act.run(async () => { await api(`/support/videos/${v.id}/${state}`, { method: 'POST' }); toast(state === 'done' ? 'Marked made' : 'Back on the list'); q.reload(); });
+  return (
+    <Loaded q={q} rows={6}>{(d) => (
+      <>
+        <section className="hq-card">
+          <div className="hq-card-head">
+            <div className="t"><h2>Help bot gaps</h2><p>{d.total} questions in the last {days} days that no help article answered, grouped by wording. Tick the ones one video could answer, then Make a video.</p></div>
+            <div className="hq-actions-row" style={{ marginTop: 0 }}>
+              <div className="hq-seg inline" role="radiogroup" aria-label="Period">
+                {[7, 30].map((n) => <button key={n} type="button" role="radio" aria-checked={days === n} onClick={() => { setDays(n); setPicked([]); }}>{n} days</button>)}
+              </div>
+              {canAct && <button type="button" className="hq-btn dark sm" disabled={!picked.length} onClick={() => setMaking(true)}>Make a video{picked.length ? ` (${picked.length})` : ''}</button>}
+            </div>
+          </div>
+          {act.error && <div className="hq-error" role="alert" style={{ margin: '0 20px 14px' }}>{act.error}</div>}
+          {d.gaps.length === 0 ? <Empty title="No gaps">The help bot found an article for every question.</Empty> : (
+            <div className="hq-scroll">
+              <div className="hq-table" style={{ '--cols': '36px minmax(260px, 3fr) 80px 80px 90px 110px minmax(150px, 1.2fr)', '--min': '880px' }}>
+                <div className="hq-tr th" role="row"><span /><span>Question</span><span>Asked</span><span>Shops</span><span>Language</span><span>Last asked</span><span>Video</span></div>
+                {d.gaps.map((g) => (
+                  <div className="hq-tr" role="row" key={g.key}>
+                    <span>{canAct && !g.video && <input type="checkbox" aria-label={`Pick "${g.question}"`} checked={picked.includes(g.key)} onChange={() => toggle(g.key)} />}</span>
+                    <span className="bn" lang="bn"><strong>{g.question}</strong></span>
+                    <span className="num">{g.count}</span>
+                    <span className="num">{g.shops}</span>
+                    <span className="muted">{g.langs.map((l) => (l === 'bn' ? 'Bangla' : 'English')).join(', ')}</span>
+                    <span className="muted">{ago(g.last)}</span>
+                    <span>{g.video ? <Pill tone={g.video.status === 'done' ? 'green' : 'blue'}>{g.video.status === 'done' ? 'Video made' : 'Video planned'}</Pill> : <span className="muted">-</span>}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+        <section className="hq-card" style={{ marginTop: 20 }}>
+          <div className="hq-card-head"><div className="t"><h2>Help videos to make</h2><p>Planned from the gaps above. Mark one made once it's in the help articles.</p></div></div>
+          {d.videos.length === 0 ? <Empty title="No videos planned" /> : (
+            <div>
+              {d.videos.map((v) => (
+                <div className="hq-list-row" key={v.id}>
+                  <div className="t"><strong>{v.title}</strong><span className="sub bn" lang="bn">"{v.example}" · asked {v.asked} times · {v.questions} question{v.questions === 1 ? '' : 's'} · {v.by}, {when(v.at)}</span></div>
+                  <Pill tone={v.status === 'done' ? 'green' : 'blue'}>{v.status === 'done' ? 'Made' : 'To make'}</Pill>
+                  {canAct && <button type="button" className="hq-btn sm" disabled={act.busy} onClick={() => setState(v, v.status === 'done' ? 'todo' : 'done')}>{v.status === 'done' ? 'Not made yet' : 'Mark made'}</button>}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        {making && <VideoDialog keys={picked} gaps={d.gaps.filter((g) => picked.includes(g.key))} onClose={() => setMaking(false)} onDone={() => { setMaking(false); setPicked([]); q.reload(); }} />}
+      </>
+    )}</Loaded>
+  );
+}
+
+function VideoDialog({ keys, gaps, onClose, onDone }) {
+  const [title, setTitle] = useState('');
+  const act = useAction();
+  const save = (e) => {
+    e.preventDefault();
+    act.run(async () => { await api('/support/gaps/video', { method: 'POST', body: { keys, title } }); toast('Added to Help videos to make'); onDone(); });
+  };
+  return (
+    <Dialog title="Make a help video" intro={`For ${gaps.reduce((t, g) => t + g.count, 0)} questions sellers asked.`} onClose={onClose}>
+      <form onSubmit={save}>
+        {act.error && <p className="hq-error" role="alert">{act.error}</p>}
+        <ul className="hq-timeline" style={{ marginBottom: 14 }}>{gaps.map((g) => <li key={g.key} className="bn" lang="bn">{g.question} <span className="muted">· {g.count}</span></li>)}</ul>
+        <label className="hq-field"><span>Video title</span><input className="hq-input" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. How to connect a courier" /></label>
+        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button type="submit" className="hq-btn dark" disabled={act.busy || !title.trim()}>Add to the list</button></div>
+      </form>
+    </Dialog>
   );
 }
