@@ -124,23 +124,7 @@ function Body({ d, me, reload }) {
 
       <Couriers />
 
-      <section className="hq-card" style={{ marginTop: 20 }}>
-        <div className="hq-card-head"><div className="t"><h2>Store sync</h2><p>WooCommerce and Shopify stock sync errors.</p></div></div>
-        {d.stores.length === 0 ? <Empty title="No sync errors">Every connected store synced cleanly.</Empty> : (
-          <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.2fr) 110px minmax(200px, 2fr) 100px 110px', '--min': '700px' }}>
-            <div className="hq-tr th" role="row"><span>Shop</span><span>Store</span><span>Error</span><span>Since</span><span /></div>
-            {d.stores.map((s) => (
-              <div className="hq-tr" role="row" key={`${s.shopId}${s.kind}`}>
-                <strong>{s.shop}</strong>
-                <span>{s.kind === 'woo' ? 'WooCommerce' : 'Shopify'}</span>
-                <span className="muted">{s.error}</span>
-                <span className="muted">{s.at ? ago(s.at) : '-'}</span>
-                <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => go(`/shops/${s.shopId}`)}>Open shop</button></span>
-              </div>
-            ))}
-          </div></div>
-        )}
-      </section>
+      <Integrations />
     </>
   );
 }
@@ -255,6 +239,46 @@ function Couriers() {
           </div></div>
         </>
       ))}</Loaded>
+    </section>
+  );
+}
+
+// CH-10: every shop's store, Conversions API, webhooks and website widget, worst first.
+const SYNC = { failing: ['red', 'Failing'], warning: ['yellow', 'Warning'], ok: ['green', 'OK'] };
+function Integrations() {
+  const q = useApi('/health/integrations');
+  const [show, setShow] = useState('problems');
+  return (
+    <section className="hq-card" style={{ marginTop: 20 }}>
+      <Loaded q={q} rows={5}>{(d) => {
+        const rows = show === 'problems' ? d.rows.filter((r) => r.status !== 'ok') : d.rows;
+        return (
+          <>
+            <div className="hq-card-head">
+              <div className="t"><h2>Store & integration sync</h2><p>WooCommerce, Shopify, Meta Conversions API, shop webhooks and the website widget. {d.counts.failing} failing, {d.counts.warning} warnings, {d.counts.ok} OK.</p></div>
+              <div className="hq-seg inline" role="radiogroup" aria-label="Which">
+                <button type="button" role="radio" aria-checked={show === 'problems'} onClick={() => setShow('problems')}>Problems · {d.counts.failing + d.counts.warning}</button>
+                <button type="button" role="radio" aria-checked={show === 'all'} onClick={() => setShow('all')}>All · {d.rows.length}</button>
+              </div>
+            </div>
+            {rows.length === 0 ? <Empty title={d.rows.length ? 'No problems' : 'No integrations yet'}>{d.rows.length ? 'Every connected store and integration is working.' : 'Shops show here once they connect a store, the Conversions API or a webhook.'}</Empty> : (
+              <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.2fr) minmax(170px, 1.2fr) 100px minmax(240px, 2.2fr) 110px 110px', '--min': '960px' }}>
+                <div className="hq-tr th" role="row"><span>Shop</span><span>Integration</span><span>Status</span><span>Detail</span><span>Last sync</span><span /></div>
+                {rows.map((r, i) => (
+                  <div className="hq-tr" role="row" key={`${r.shopId}${r.kind}${r.target}${i}`}>
+                    <strong>{r.shop}</strong>
+                    <span>{r.label}<span className="sub">{r.target}</span></span>
+                    <span><Pill tone={SYNC[r.status][0]}>{SYNC[r.status][1]}</Pill></span>
+                    <span className="muted" style={{ whiteSpace: 'normal' }}>{r.detail}</span>
+                    <span className="muted">{r.last ? ago(r.last) : '-'}</span>
+                    <span className="cell-actions"><button type="button" className="hq-btn sm" onClick={() => go(`/shops/${r.shopId}`)}>Open shop</button></span>
+                  </div>
+                ))}
+              </div></div>
+            )}
+          </>
+        );
+      }}</Loaded>
     </section>
   );
 }

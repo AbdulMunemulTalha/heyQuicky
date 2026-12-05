@@ -262,10 +262,10 @@ export function definePlatformModels(conn) {
 
   // AB-01 / AB-03: a flag raised by the abuse scan. key is unique, so a signal flags once; a new spike or a bigger group is a new key.
   const abuseFlag = ev({
-    kind: { type: String, enum: ['spam', 'duplicate'], required: true }, key: { type: String, required: true },
+    kind: { type: String, enum: ['spam', 'duplicate', 'restricted'], required: true }, key: { type: String, required: true },
     shop_ids: { type: [Number], default: [] }, signal: { type: String, required: true }, detail: { type: Mixed, default: null },
     since: { type: Date, required: true }, last_seen: { type: Date, default: () => new Date() },
-    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'suspended'], default: 'open' },
+    status: { type: String, enum: ['open', 'dismissed', 'warned', 'paused', 'ai_paused', 'suspended'], default: 'open' },
     handled_by: { type: String, default: '' }, handled_at: { type: Date, default: null }, note: { type: String, default: '' },
   }, [{ status: 1, created_at: -1 }]);
   abuseFlag.index({ key: 1 }, { unique: true });

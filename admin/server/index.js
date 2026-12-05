@@ -29,6 +29,8 @@ import { adoptionRoutes } from './routes/adoption.js';
 import { flagRoutes } from './routes/flags.js';
 import { aiQualityExtraRoutes, pickSample, weekOf } from './routes/aiQualityExtras.js';
 import { supportGapRoutes } from './routes/supportGaps.js';
+import { commerceExtraRoutes } from './routes/commerceExtras.js';
+import { integrationHealthRoutes } from './routes/integrationHealth.js';
 import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
 import { deletionRoutes } from './routes/deletions.js';
@@ -93,6 +95,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
   api.use(flagRoutes(db));
   api.use(aiQualityExtraRoutes(db));
   api.use(supportGapRoutes(db));
+  api.use(commerceExtraRoutes(db));
+  api.use(integrationHealthRoutes(db));
   api.use(deletionRoutes(db));
   api.use(impersonateRoutes(db, { notify, config: config ?? {} }));
   // HOME-01 to HOME-09.
