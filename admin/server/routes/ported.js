@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { approveTopup, rejectTopup } from '../../../src/dashboard/credit.js';
-import { cleanAnnouncement, RELEASES } from '../../../src/dashboard/announcements.js';
+import { cleanAnnouncement, inAudience, RELEASES } from '../../../src/dashboard/announcements.js';
+import { PLAN_KEYS } from '../../../src/dashboard/plans.js';
+import { BUSINESS_TYPES } from '../../../src/dashboard/settings.js';
+import { shopType } from '../../../src/dashboard/featureFlags.js';
 import { mergeRequests, updateRequest } from '../../../src/dashboard/requests.js';
 import { FEATURE_IDS } from '../../../src/dashboard/featureCatalog.js';
 import { record } from '../audit.js';
@@ -90,14 +93,32 @@ export function portedRoutes(db, { notify = null } = {}) {
   });
 
   // UX-04 / AC-06: announcements shown in the seller's What's new.
+  // AC-06: each added one with its audience size (live shops it reaches) and the shops that saw and clicked it.
   router.get('/announcements', need('view', 'see'), async (_req, res) => {
-    res.json({ added: await db.announcements.find().sort({ date: -1 }).limit(100).lean(), releases: RELEASES.map((r) => ({ id: r.id, date: r.date, title: r.title.en })) });
+    const added = await db.announcements.find().sort({ date: -1 }).limit(100).lean();
+    const [views, roots, couriers] = await Promise.all([
+      db.announcementViews.aggregate([{ $match: { announcement_id: { $in: added.map((a) => a._id) } } },
+        { $group: { _id: '$announcement_id', seen: { $addToSet: '$shop_id' }, clicked: { $addToSet: { $cond: [{ $ne: ['$clicked_at', null] }, '$shop_id', null] } } } }]),
+      db.workspaces.find({ $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }], 'admin_state.suspended_at': null }, { plan: 1, category: 1 }).lean(),
+      db.courierAccounts.distinct('workspace_id', { connected: true }),
+    ]);
+    const withCourier = new Set(couriers);
+    const shops = roots.map((r) => ({ plan: r.plan ?? 'starter', type: shopType(r.category), courier: withCourier.has(r._id) }));
+    const byId = new Map(views.map((v) => [v._id, v]));
+    const now = new Date();
+    res.json({
+      added: added.map((a) => { const v = byId.get(a._id); return { ...a, scheduled: a.date > now, reach: shops.filter((s) => inAudience(a, s)).length,
+        seen: v?.seen.length ?? 0, clicked: v ? v.clicked.filter((x) => x != null).length : 0 }; }),
+      releases: RELEASES.map((r) => ({ id: r.id, date: r.date, title: r.title.en })),
+      plans: PLAN_KEYS, types: BUSINESS_TYPES,
+    });
   });
   router.post('/announcements', need('flags'), async (req, res) => {
     let a;
     try { a = cleanAnnouncement(req.body); } catch (err) { return res.status(400).json({ error: err.message }); }
-    const added = await db.insert(db.announcements, a);
-    await record(db, req, { action: 'announcement_published', targetType: 'announcement', targetId: added.id, summary: `Published "${a.title?.en || a.title?.bn}"`, after: a });
+    const added = await db.insert(db.announcements, { ...a, created_by: req.staff?.id ?? null });
+    const later = a.date > new Date();
+    await record(db, req, { action: later ? 'announcement_scheduled' : 'announcement_published', targetType: 'announcement', targetId: added.id, summary: `${later ? `Scheduled for ${a.date.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'Published'} "${a.title?.en || a.title?.bn}"`, after: a });
     res.status(201).json(await db.announcements.findById(added.id).lean());
   });
   router.delete('/announcements/:id', need('flags'), async (req, res) => {
@@ -105,6 +126,7 @@ export function portedRoutes(db, { notify = null } = {}) {
     const before = await db.announcements.findById(id).lean();
     if (!before) return res.status(404).json({ error: 'No such announcement' });
     await db.announcements.deleteOne({ _id: id });
+    await db.announcementViews.deleteMany({ announcement_id: id });
     await record(db, req, { action: 'announcement_removed', targetType: 'announcement', targetId: id, summary: `Removed "${before.title?.en || before.title?.bn}"`, before });
     res.json({ ok: true });
   });

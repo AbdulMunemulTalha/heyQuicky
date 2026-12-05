@@ -148,8 +148,23 @@ export function defineDashboardModels(conn) {
     date: { type: Date, default: () => new Date(), index: true },
     asked_by: { type: [Number], default: [] }, // shops that asked for it ("You asked for this")
     published: { type: Boolean, default: true },
+    // AC-06: who sees it (all shops, some plans, some business types, or shops with a courier connected), whether it
+    // lights the dot on Help, and who wrote it. `date` is when it goes out; a future date means scheduled.
+    audience: { kind: { type: String, enum: ['all', 'plan', 'type', 'courier'], default: 'all' }, values: { type: [String], default: [] } },
+    help_dot: { type: Boolean, default: true },
+    created_by: { type: Number, default: null },
     created_at: createdAt,
   }, { versionKey: false });
+
+  // AC-06: a person saw an added announcement (opened What's new, or closed its bar) and maybe clicked it.
+  const announcementView = new Schema({
+    announcement_id: { type: Number, required: true },
+    shop_id: { type: Number, required: true },
+    user_id: { type: Number, required: true },
+    seen_at: { type: Date, default: () => new Date() },
+    clicked_at: { type: Date, default: null },
+  }, { versionKey: false });
+  announcementView.index({ announcement_id: 1, user_id: 1 }, { unique: true });
 
   // UX-05: a feature request; shared between shops (voters), workspace_id is the shop that asked first.
   const featureRequest = S({
@@ -608,6 +623,7 @@ export function defineDashboardModels(conn) {
     checkouts: conn.model('Checkout', checkout, 'checkouts'),
     extensionCodes: conn.model('ExtensionCode', extensionCode, 'extension_codes'),
     announcements: conn.model('Announcement', announcement, 'announcements'),
+    announcementViews: conn.model('AnnouncementView', announcementView, 'announcement_views'),
     featureRequests: conn.model('FeatureRequest', featureRequest, 'feature_requests'),
     aiReplies: conn.model('AiReply', aiReply, 'ai_replies'),
     credit: conn.model('CreditEntry', creditEntry, 'credit_ledger'),

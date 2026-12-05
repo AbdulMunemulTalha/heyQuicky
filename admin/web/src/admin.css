@@ -611,3 +611,7 @@ a.hq-list-row:hover { background: #FAFAF8; }
 .hq-modheat .t em { font-style: normal; font-size: 11.5px; color: var(--muted-2); }
 .hq-modheat .c { text-align: center; border-radius: 6px; font-variant-numeric: tabular-nums; background: rgba(47, 111, 237, var(--a)); color: var(--ink); align-self: stretch; display: flex; align-items: center; justify-content: center; }
 @media (max-width: 1200px) { .hq-watch { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Announcements & flags (Phase 3 piece 2) */
+.hq-pick.inline { flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.hq-pick.inline button { padding: 6px 12px; border-radius: 999px; }

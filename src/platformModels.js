@@ -326,14 +326,29 @@ export function definePlatformModels(conn) {
   }, [{ status: 1, created_at: -1 }, { shop_id: 1 }]);
 
   // FA-01: uses of each seller feature, one row per shop, feature and Dhaka day (counted in memory, flushed every 30 s).
-  const featureEvent = new Schema({ shop_id: { type: Number, required: true }, feature: { type: String, required: true }, day: { type: String, required: true }, n: { type: Number, default: 0 } }, { versionKey: false });
+  const featureEvent = new Schema({ shop_id: { type: Number, required: true }, feature: { type: String, required: true }, day: { type: String, required: true }, n: { type: Number, default: 0 }, e: { type: Number, default: 0 } }, { versionKey: false });
   featureEvent.index({ shop_id: 1, feature: 1, day: 1 }, { unique: true });
   featureEvent.index({ day: 1, feature: 1 });
+
+  // AC-03: a per-shop feature flag for one seller feature id (see src/dashboard/featureFlags.js).
+  const featureFlag = new Schema({
+    feature: { type: String, required: true, unique: true },
+    mode: { type: String, enum: ['off', 'shops', 'percent', 'types', 'everyone'], default: 'off' },
+    shops: { type: [Number], default: [] },
+    percent: { type: Number, default: 0 },
+    types: { type: [String], default: [] },
+    resume_mode: { type: String, default: null }, // the rollout to go back to when the switch is turned on again
+    note: { type: String, default: '' },
+    updated_by: { type: Number, default: null },
+    created_at: { type: Date, default: () => new Date() },
+    updated_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
 
   const models = {
     adminUsers: conn.model('AdminUser', adminUser, 'admin_users'),
     adminSessions: conn.model('AdminSession', adminSession, 'admin_sessions'),
     adminActions: conn.model('AdminAction', adminAction, 'admin_actions'),
+    featureFlags: conn.model('FeatureFlag', featureFlag, 'feature_flags'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
     platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
     subscriptions: conn.model('Subscription', subscription, 'subscriptions'),
