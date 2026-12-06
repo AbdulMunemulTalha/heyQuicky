@@ -7,8 +7,9 @@ import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx
 const STATUS = { healthy: ['green', 'Healthy'], degraded: ['yellow', 'Degraded'], down: ['red', 'Down'], quiet: [undefined, 'No traffic'] };
 const ESC = { waiting: ['red', 'Waiting'], taken: ['green', 'Team took over'], calmed: ['', 'Calmed down'] };
 const TEACH = { teach: ['blue', 'Teach'], rule: ['', 'Rule'], publish: ['green', 'Publish'], rollback: ['red', 'Rollback'] };
-const GUARD = { credit: 'Out of credit', cap: 'Spend cap reached', daily_limit: 'Daily reply limit', window_closed: "Meta's 24h window closed" };
-const REASONS = ['Support ticket', 'Weekly review', 'Shop asked', 'Investigating a handoff', 'Investigating an escalation'];
+const GUARD = { credit: 'Out of credit', cap: 'Spend cap reached', daily_limit: 'Daily reply limit', window_closed: "Meta's 24h window closed",
+  invented_price: 'Made-up price', invented_discount: 'Made-up discount', invented_stock: 'Made-up stock' };
+const REASONS = ['Support ticket', 'Weekly review', 'Shop asked', 'Investigating a handoff', 'Investigating an escalation', 'Checking a made-up figure'];
 const ms = (n) => (n == null ? '-' : n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${n}ms`);
 const pctText = (n) => (n == null ? '-' : `${n}%`);
 
@@ -281,10 +282,23 @@ function Body({ d, days, onOpen, canTemplate = false }) {
                 <div className="hq-kv">{d.guardrails.byType.map((g) => <div key={g.type}><span>{GUARD[g.type] ?? g.type}</span><b>{g.count}</b></div>)}</div>
                 <h3 className="hq-sub">Top shops</h3>
                 <div className="hq-kv">{d.guardrails.shops.map((s) => <div key={s.id}><span><Link to={`/shops/${s.id}`}>{s.name || `Shop ${s.id}`}</Link> <span className="muted">{s.types.map((t) => GUARD[t] ?? t).join(', ')}</span></span><b>{s.count}</b></div>)}</div>
+                {d.guardrails.invented?.length > 0 && (
+                  <>
+                    <h3 className="hq-sub">Latest made-up figures held back</h3>
+                    <ul className="hq-list">
+                      {d.guardrails.invented.map((x) => (
+                        <li key={`${x.conversationId}-${x.at}`}>
+                          <span><Link to={`/shops/${x.shopId}`}>{x.name || `Shop ${x.shopId}`}</Link> · {GUARD[x.type] ?? x.type}{x.claim ? <> · <b lang="bn">{x.claim}</b></> : null}<span className="muted"> · {ago(x.at)}</span></span>
+                          {onOpen && x.conversationId && <button type="button" className="hq-btn sm" onClick={() => onOpen(x.conversationId, 'Checking a made-up figure')}>Open</button>}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
               </>
             )}
           </div>
-          <div className="hq-foot">A spike in one shop usually means its catalog or settings need fixing. The invented price, stock or discount check (seller AI-10) isn't in the AI yet; it shows here once it is.</div>
+          <div className="hq-foot">Made-up price, discount and stock: the AI's reply stated a figure that isn't in the shop's catalog, delivery charges, coupons or the chat, so it waited as a draft for a person. A spike in one shop usually means its catalog or settings need fixing.</div>
         </section>
       </div>
 

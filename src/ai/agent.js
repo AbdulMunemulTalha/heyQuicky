@@ -15,6 +15,7 @@ import { teamSettings, matchRule, applyRule, anyoneOnDuty, shopHoursNow } from '
 import { productCards, quickReplies } from '../platforms/rich.js';
 import { placeAiOrder, openAiOrder, changeAiOrder } from '../dashboard/aiOrder.js';
 import { offersFor } from '../dashboard/offers.js';
+import { checkReply } from './factCheck.js';
 import { availability, availabilityContext, createBooking, confirmationText, dhakaParts, ACTIVE as BOOKING_ACTIVE } from '../dashboard/bookings.js';
 import { sendSizeChart } from '../dashboard/postbacks.js';
 import { InboxError } from '../inbox.js';
@@ -260,6 +261,8 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
         { kind, conversationId: ctx.conversation._id, customerName: contactName, summary: kind === 'draft' ? 'Drafted a reply' : 'Answered the customer' });
       lastError = null;
       const answer = normalize(data);
+      // AI-10: what the AI was given, for the check on prices, discounts and stock before the reply goes out.
+      answer.given = [system, ctx.context, ...ctx.messages.map((m) => m.text)];
       answer.meterId = meterId;
       answer.tookMs = tookMs;
       return answer;
@@ -357,6 +360,21 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
     // The customer may have written again, or a person replied, while the model was working.
     const [latest] = await db.messages.find({ conversation_id: conversationId }).sort({ _id: -1 }).limit(1).lean();
     if (latest?._id !== messageId) return 'stale';
+
+    // AI-10 / AIQ-06: a price, discount or stock count that isn't in what the AI was given never reaches the
+    // customer. The reply waits as a draft that says what looked made up, and a person takes over.
+    const invented = checkReply(answer.reply, answer.given ?? []);
+    if (invented) {
+      const reason = `${invented.reason} Check the draft before sending it.`;
+      const flag = { guardrail_hit: true, guardrail_type: invented.type, guardrail_detail: invented.claim };
+      await saveDraft(conversationId, { ...answer, handoff: true, handoff_reason: reason }, messageId);
+      if (auto) await setHandoff(conversationId, reason, { intent: answer.intent });
+      await inbox.refresh(conversationId);
+      if (answer.meterId) replyFacts(ctx, answer.meterId, auto ? 'handed_off' : 'drafted', flag);
+      else attempt(ctx.conversation.workspace_id, { conversationId, kind: auto ? 'reply' : 'draft', summary: 'Held back a made-up figure' }, { outcome: auto ? 'handed_off' : 'drafted', ...flag,
+        channel: ctx.channel?.platform ?? null, language: languageOf(ctx.lastInbound?.text), message_type: messageTypeOf(ctx.lastInbound) });
+      return auto ? 'blocked_invented' : 'drafted';
+    }
 
     if (!auto) {
       await saveDraft(conversationId, answer, messageId);
