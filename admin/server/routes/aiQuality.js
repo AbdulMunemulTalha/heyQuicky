@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { BUSINESS_TYPES } from '../../../src/dashboard/settings.js';
+import { TYPE_LABEL } from './settingsExtras.js';
 import { dhakaDayStart } from '../../../src/dashboard/util.js';
 import { setting } from '../../../src/dashboard/settings.js';
 import { fallbackState, setFallback } from '../../../src/ai/fallback.js';
@@ -33,6 +35,10 @@ export function handoffBucket(reason = '', escalation = false) {
   return HANDOFF_BUCKETS.find(([, , re]) => re.test(reason))?.[0] ?? 'other';
 }
 const BUCKET_LABEL = Object.fromEntries([...HANDOFF_BUCKETS.map(([k, l]) => [k, l]), ['other', 'Other']]);
+
+// AIQ-05: a shop's category as a business type key for Add to template (old names mapped, unknown → other).
+const OLD_TYPE = { fashion: 'clothing', beauty: 'cosmetics', home: 'other', kids: 'other' };
+const typeKeyOf = (c) => { const k = OLD_TYPE[String(c ?? '').toLowerCase()] ?? String(c ?? '').toLowerCase(); return BUSINESS_TYPES.includes(k) ? k : 'other'; };
 
 // Names and phone numbers out of a question before it is shown across shops (AIQ-05).
 export const scrub = (t = '') => String(t)
@@ -183,7 +189,9 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
       handoffs: { total: handoffs.length, buckets: [...bucketCount.entries()].map(([key, n]) => ({ key, label: BUCKET_LABEL[key], count: n, share: pct(n, handoffs.length) })).sort((a, b) => b.count - a.count) },
       escalations: { today: escRows.map((e) => ({ ...e, shop: names.get(e.shopId) ?? '' })), week: weekEsc, slaMin: ESCALATION_SLA_MIN },
       teach: teach.map((t) => ({ id: t._id, kind: t.kind, shopId: t.shop_id, shop: names.get(t.shop_id) ?? '', version: t.ai_version, summary: t.detail?.summary ?? '', byStaff: Boolean(t.staff_id), at: t.created_at })),
-      unanswered: unanswered.map((u) => ({ key: u._id, question: scrub(u.question), count: u.count, shops: u.shops.length, types: [...new Set(u.shops.map((s) => cats.get(s) ?? 'Other'))].slice(0, 3), last: u.last })),
+      unanswered: unanswered.map((u) => ({ key: u._id, question: scrub(u.question), count: u.count, shops: u.shops.length, types: [...new Set(u.shops.map((s) => cats.get(s) ?? 'Other'))].slice(0, 3),
+        typeKeys: [...new Set(u.shops.map((s) => typeKeyOf(cats.get(s))))], last: u.last })),
+      templateTypes: BUSINESS_TYPES.map((k) => ({ key: k, label: TYPE_LABEL[k] ?? k })),
       guardrails: { total: guard.reduce((s, g) => s + g.n, 0), byType: guard.map((g) => ({ type: g._id, count: g.n })), shops: guardShops.map((g) => ({ id: g._id, name: names.get(g._id) ?? '', count: g.n, types: g.types.filter(Boolean) })) },
     });
   });

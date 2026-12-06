@@ -370,6 +370,37 @@ export function definePlatformModels(conn) {
   demoEvent.index({ at: -1 });
   demoEvent.index({ session: 1, at: 1 });
 
+  // Rollups (admin/server/rollups.js): one row per workspace (brands included) and Dhaka day, rebuilt hourly for
+  // today and yesterday and nightly for the last 35 days. _id is "<workspace>:<YYYY-MM-DD>".
+  const shopDailyStat = new Schema({
+    _id: { type: String },
+    workspace_id: { type: Number, required: true },
+    day: { type: String, required: true },
+    orders: { type: Number, default: 0 },        // every order, cancelled included
+    orders_kept: { type: Number, default: 0 },   // not cancelled
+    ai_replies: { type: Number, default: 0 },
+    ai_cost: { type: Number, default: 0 },       // ৳, every AI reply
+    ai_charged: { type: Number, default: 0 },    // credit taken for AI replies (credit ledger)
+    meta_fees: { type: Number, default: 0 },
+    cash: { type: Number, default: 0 },          // paid platform payments (main shops only)
+    updated_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  shopDailyStat.index({ day: 1 });
+  shopDailyStat.index({ workspace_id: 1, day: 1 });
+
+  // SHP-12: each main shop's health score, one snapshot a day (written in the night run). _id "<shop>:<day>".
+  const healthScore = new Schema({
+    _id: { type: String },
+    shop_id: { type: Number, required: true },
+    day: { type: String, required: true },
+    score: { type: Number, required: true },
+    parts: { type: Schema.Types.Mixed, default: {} }, // { connections: points, ... }
+    weakest: { type: String, default: '' },
+    created_at: { type: Date, default: () => new Date() },
+  }, { versionKey: false });
+  healthScore.index({ shop_id: 1, day: -1 });
+  healthScore.index({ day: 1 });
+
   // AC-03: a per-shop feature flag for one seller feature id (see src/dashboard/featureFlags.js).
   const featureFlag = new Schema({
     feature: { type: String, required: true, unique: true },
@@ -392,6 +423,8 @@ export function definePlatformModels(conn) {
     aiReviews: conn.model('AiReview', aiReview, 'ai_reviews'),
     helpVideoTasks: conn.model('HelpVideoTask', helpVideoTask, 'help_video_tasks'),
     demoEvents: conn.model('DemoEvent', demoEvent, 'demo_events'),
+    shopDailyStats: conn.model('ShopDailyStat', shopDailyStat, 'shop_daily_stats'),
+    healthScores: conn.model('HealthScore', healthScore, 'health_scores'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),
     platformPayments: conn.model('PlatformPayment', platformPayment, 'platform_payments'),
     subscriptions: conn.model('Subscription', subscription, 'subscriptions'),

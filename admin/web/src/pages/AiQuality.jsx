@@ -41,7 +41,7 @@ export default function AiQuality({ me }) {
         <Fallback canSwitch={me?.permissions?.settings === true} />
       </div>
       <Queue canRetry={me?.permissions?.pause === true} />
-      <Loaded q={q} rows={8}>{(d) => <Body d={d} days={days} onOpen={open} />}</Loaded>
+      <Loaded q={q} rows={8}>{(d) => <Body d={d} days={days} onOpen={open} canTemplate={me?.permissions?.settings === true} />}</Loaded>
       <Extras days={days} />
       <WeeklyReview canScore={canOpen} onOpen={open} refresh={scoredAt} />
       {review && <Review {...review} onClose={() => setReview(null)} onScored={() => { setReview(null); setScoredAt(Date.now()); }} />}
@@ -198,8 +198,9 @@ function Queue({ canRetry }) {
   );
 }
 
-function Body({ d, days, onOpen }) {
+function Body({ d, days, onOpen, canTemplate = false }) {
   const [reason, setReason] = useState(null);
+  const [toTemplate, setToTemplate] = useState(null);
   const r = d.resolution;
   return (
     <>
@@ -290,8 +291,8 @@ function Body({ d, days, onOpen }) {
       <section className="hq-card" style={{ marginTop: 20 }}>
         <div className="hq-card-head"><div className="t"><h2>Questions the AI couldn't answer, across shops</h2><p>Grouped by wording, phone numbers and names taken out. Use them to improve the business-type templates.</p></div></div>
         {d.unanswered.length === 0 ? <Empty title="No open questions" /> : (
-          <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(240px, 3fr) 80px 70px minmax(130px, 1.2fr) 110px', '--min': '720px' }}>
-            <div className="hq-tr th" role="row"><span>Question</span><span>Asked</span><span>Shops</span><span>Business type</span><span>Last asked</span></div>
+          <div className="hq-scroll"><div className="hq-table" style={{ '--cols': `minmax(240px, 3fr) 80px 70px minmax(130px, 1.2fr) 110px${canTemplate ? ' 140px' : ''}`, '--min': canTemplate ? '860px' : '720px' }}>
+            <div className="hq-tr th" role="row"><span>Question</span><span>Asked</span><span>Shops</span><span>Business type</span><span>Last asked</span>{canTemplate && <span />}</div>
             {d.unanswered.map((u) => (
               <div className="hq-tr" role="row" key={u.key}>
                 <span lang="bn" style={{ whiteSpace: 'normal' }}>{u.question}</span>
@@ -299,13 +300,47 @@ function Body({ d, days, onOpen }) {
                 <span className="num">{u.shops}</span>
                 <span className="muted" style={{ textTransform: 'capitalize' }}>{u.types.join(', ').replace(/_/g, ' ')}</span>
                 <span className="muted">{ago(u.last)}</span>
+                {canTemplate && <span><button type="button" className="hq-btn sm" onClick={() => setToTemplate(u)}>Add to template</button></span>}
               </div>
             ))}
           </div></div>
         )}
-        <div className="hq-foot">Add to template comes with business-type templates in Platform settings. Never used to train a model.</div>
+        <div className="hq-foot">{canTemplate ? "Add to template gives the answer to shops of that type that start after this; shops already set up don't change." : 'Only the Founder can add answers to the business-type templates.'} Never used to train a model.</div>
+        {toTemplate && <AddToTemplate item={toTemplate} types={d.templateTypes} onClose={() => setToTemplate(null)} />}
       </section>
     </>
+  );
+}
+
+// AIQ-05: one starter answer for a business type's template, from a question the AI couldn't answer.
+function AddToTemplate({ item, types, onClose }) {
+  const [type, setType] = useState(item.typeKeys?.length === 1 ? item.typeKeys[0] : '');
+  const [question, setQuestion] = useState(item.question);
+  const [answer, setAnswer] = useState('');
+  const act = useAction();
+  const save = (e) => {
+    e.preventDefault();
+    act.run(async () => {
+      const r = await api(`/settings/templates/${type}/answers`, { method: 'POST', body: { q: question.trim(), a: answer.trim(), key: item.key } });
+      toast(`Added to the ${r.label} template (${r.answers} starter answer${r.answers === 1 ? '' : 's'})`);
+      onClose();
+    });
+  };
+  return (
+    <Dialog title="Add to template" intro="New shops of this type get the answer in their AI knowledge when they start. Shops already set up don't change. Write the answer as the shop would say it; the seller can edit it later." onClose={onClose}>
+      <form onSubmit={save}>
+        {act.error && <p className="hq-error" role="alert">{act.error}</p>}
+        <label className="hq-field"><span>Business type</span>
+          <select className="hq-select" required value={type} onChange={(e) => setType(e.target.value)}>
+            <option value="">Pick a type</option>
+            {types.map((t) => <option key={t.key} value={t.key}>{t.label}{item.typeKeys?.includes(t.key) ? ' · asked here' : ''}</option>)}
+          </select>
+        </label>
+        <label className="hq-field"><span>Question</span><input className="hq-input" lang="bn" required maxLength={200} value={question} onChange={(e) => setQuestion(e.target.value)} /></label>
+        <label className="hq-field"><span>Answer</span><textarea className="hq-input" lang="bn" rows={4} required maxLength={1000} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="e.g. Delivery inside Dhaka takes 1 to 2 days, outside Dhaka 3 to 5 days." /></label>
+        <div className="row"><button type="button" className="hq-btn" onClick={onClose}>Cancel</button><button className="hq-btn dark" disabled={act.busy || !type || !question.trim() || !answer.trim()}>Add</button></div>
+      </form>
+    </Dialog>
   );
 }
 

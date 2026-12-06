@@ -131,6 +131,7 @@ function Overview({ d, me, onNote, onBrand }) {
             <h2>Health score · {d.health.score} of 100</h2>
             <p>Worked out when you open the page</p>
           </div></div>
+          <HealthTrend points={d.healthTrend ?? []} />
           <div className="hq-parts">
             {d.health.parts.map((p) => (
               <div key={p.key} className="hq-part">
@@ -810,5 +811,26 @@ export function ViewAsDialog({ shop, me, onClose }) {
         </div>
       </form>
     </Dialog>
+  );
+}
+
+// SHP-12: the daily health snapshots for the last 30 days as a small line, 0 to 100, with the 50 at-risk line.
+function HealthTrend({ points }) {
+  if (points.length < 2) return <p className="hq-trend-empty muted">The 30-day trend fills in from one snapshot a day.</p>;
+  const w = 300;
+  const h = 56;
+  const x = (i) => (i / (points.length - 1)) * w;
+  const y = (v) => h - (v / 100) * h;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const low = points.reduce((m, p) => (p.score < m.score ? p : m), first);
+  return (
+    <div className="hq-trend">
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={`Health over ${points.length} days: ${first.score} on ${first.day}, ${last.score} on ${last.day}, lowest ${low.score}`}>
+        <line x1="0" x2={w} y1={y(50)} y2={y(50)} className="floor" />
+        <polyline points={points.map((p, i) => `${x(i)},${y(p.score)}`).join(' ')} />
+      </svg>
+      <div className="hq-trend-legend"><span>{points.length} days: {first.score} → {last.score} · dashed line: at risk under 50</span><span>Lowest {low.score}{low.weakest ? ` · ${low.weakest}` : ''}</span></div>
+    </div>
   );
 }

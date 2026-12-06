@@ -3,9 +3,30 @@ import { addCredit } from '../../../src/dashboard/credit.js';
 import { record, maskIp } from '../audit.js';
 import { level, need } from '../permissions.js';
 import { listShops, shopOverview } from '../shops.js';
+import { dayKey, healthTrend, perDay, rollupsFrom } from '../rollups.js';
+import { dhakaDayStart } from '../../../src/dashboard/util.js';
 
 const taka = (n) => `৳${Number(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const DAY = 86_400_000;
+const DAY_KEY = { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Dhaka' } };
+
+// Shop detail › AI: replies and AI cost per Dhaka day since `since`, as [{ _id: day, n, cost }]. Finished days come
+// from the rollups when they reach back that far; today (or everything, without rollups) is read live.
+async function aiByDay(db, ids, since) {
+  const now = new Date();
+  const fromDay = dayKey(since);
+  const covered = await rollupsFrom(db, { now });
+  if (!covered || covered > fromDay) {
+    return db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: since } } },
+      { $group: { _id: DAY_KEY, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }, { $sort: { _id: 1 } }]);
+  }
+  const [days, today] = await Promise.all([
+    perDay(db, { fromDay, fields: ['ai_replies', 'ai_cost'], ids, now }),
+    db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: dhakaDayStart(now) } } },
+      { $group: { _id: DAY_KEY, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
+  ]);
+  return [...[...days.values()].filter((d) => d.ai_replies > 0).map((d) => ({ _id: d._id, n: d.ai_replies, cost: d.ai_cost })), ...today].sort((a, b) => a._id.localeCompare(b._id));
+}
 // "Limit" in the Staff & roles frame: up to ৳1,000 without a second approval.
 export const CREDIT_LIMIT = 1000;
 export const GRANT_REASONS = ['Compensation for downtime', 'Goodwill', 'Trial extension', 'Promotion', 'Correction'];
@@ -42,7 +63,7 @@ export function shopRoutes(db, { notify = null } = {}) {
     if (!data) return res.status(404).json({ error: 'No such shop' });
     const notes = await db.adminNotes.find({ shop_id: data.shop.id }).sort({ pinned: -1, created_at: -1 }).limit(50).lean();
     const staff = new Map((await db.adminUsers.find({ _id: { $in: notes.map((n) => n.staff_id) } }, { name: 1 }).lean()).map((s) => [s._id, s.name]));
-    res.json({ ...data, notes: notes.map((n) => ({ id: n._id, text: n.text, pinned: n.pinned, by: staff.get(n.staff_id) ?? '', at: n.created_at })) });
+    res.json({ ...data, healthTrend: await healthTrend(db, data.shop.id), notes: notes.map((n) => ({ id: n._id, text: n.text, pinned: n.pinned, by: staff.get(n.staff_id) ?? '', at: n.created_at })) });
   });
 
   // SHP-05: the team and where they're logged in.
@@ -102,8 +123,7 @@ export function shopRoutes(db, { notify = null } = {}) {
     const since = new Date(Date.now() - 30 * DAY);
     const [byOutcome, byDay, versions, unanswered, recent] = await Promise.all([
       db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: since } } }, { $group: { _id: '$outcome', n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
-      db.aiReplies.aggregate([{ $match: { workspace_id: { $in: ids }, created_at: { $gte: since } } },
-        { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Dhaka' } }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }, { $sort: { _id: 1 } }]),
+      aiByDay(db, ids, since),
       db.aiVersions.find({ workspace_id: { $in: ids } }, { workspace_id: 1, number: 1, summary: 1, by_name: 1, source: 1, created_at: 1 }).sort({ created_at: -1 }).limit(10).lean(),
       db.unanswered.find({ workspace_id: { $in: ids }, status: 'open' }, { question: 1, count: 1, last_asked_at: 1 }).sort({ count: -1 }).limit(20).lean(),
       db.aiReplies.find({ workspace_id: { $in: ids }, outcome: { $in: ['failed', 'blocked'] } }, { outcome: 1, error: 1, guardrail_type: 1, provider: 1, created_at: 1 }).sort({ created_at: -1 }).limit(10).lean(),

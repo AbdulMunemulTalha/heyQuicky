@@ -37,6 +37,7 @@ import { settingsExtraRoutes } from './routes/settingsExtras.js';
 import { runLeadAlerts } from './leadAlerts.js';
 import { markChurnedLeads, automationOffer } from './winback.js';
 import { runRetention } from './retention.js';
+import { rollupsDue, runRollups } from './rollups.js';
 import { loadAlertRules } from './alertRules.js';
 import { scanAbuse } from './abuse.js';
 import { runNudges } from './nudges.js';
@@ -170,6 +171,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         await runRetention(db);
         // Abuse flags (AB-01, AB-03) once an hour.
         if (new Date().getUTCMinutes() === 7) await scanAbuse(db, { force: true });
+        // Rollups: daily totals and the health snapshot, once an hour from :05 (the first run fills the last 120 days).
+        if (await rollupsDue(db)) await runRollups(db);
         // AIQ-13: the week's random review sample, picked once each Monday (Dhaka).
         if (new Date().getUTCMinutes() === 11) await pickSample(db, weekOf());
         await dailyAudienceSync(db, { token: config?.dryRun ? null : env.META_ADS_TOKEN, graphVersion: config?.meta?.graphVersion, fetchImpl });
