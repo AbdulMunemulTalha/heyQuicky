@@ -85,5 +85,26 @@ export function settingsExtraRoutes(db, { team = null } = {}) {
     res.json(tpl);
   });
 
+  // AIQ-05: Add to template, from AI quality's questions the AI couldn't answer. Adds one starter answer to a type's
+  // template (made from the recommended modules if it has none); only shops that start after this get it.
+  router.post('/settings/templates/:type/answers', founder, async (req, res) => {
+    const type = req.params.type;
+    if (!BUSINESS_TYPES.includes(type)) return res.status(404).json({ error: 'No such business type' });
+    const q = String(req.body?.q ?? '').trim().slice(0, 200);
+    const a = String(req.body?.a ?? '').trim().slice(0, 1000);
+    if (!q || !a) return res.status(400).json({ error: 'Write the question and the answer' });
+    const all = (await readSetting(db, TEMPLATES_KEY, { fresh: true })) ?? {};
+    const before = all[type] ?? null;
+    const tpl = before ?? { ...blankTemplate(type), answers: [] };
+    if (tpl.answers.length >= 30) return res.status(400).json({ error: 'This template has 30 starter answers already. Remove one in Platform settings first.' });
+    if (tpl.answers.some((x) => x.q.trim().toLowerCase() === q.toLowerCase())) return res.status(409).json({ error: 'This template already has that question' });
+    const next = { ...tpl, answers: [...tpl.answers, { q, a }], by: req.staff.name, at: new Date() };
+    await writeSetting(db, TEMPLATES_KEY, { ...all, [type]: next }, req.staff.name);
+    await record(db, req, { action: 'template_changed', targetType: 'business_template', targetId: type,
+      summary: `${TYPE_LABEL[type]} template: added "${q.slice(0, 80)}" from unanswered questions`,
+      before: before ? { answers: before.answers.length } : null, after: { answers: next.answers.length }, reason: String(req.body?.key ?? '').slice(0, 120) });
+    res.json({ type, label: TYPE_LABEL[type], answers: next.answers.length });
+  });
+
   return router;
 }

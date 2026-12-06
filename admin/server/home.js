@@ -2,9 +2,10 @@ import { dhakaDayStart } from '../../src/dashboard/util.js';
 import { plansFrom } from '../../src/dashboard/plans.js';
 import { STAGES } from '../../src/leads.js';
 import { AT_RISK_BELOW, shopRows } from './shops.js';
+import { dayKey, perDay, rollupsFrom } from './rollups.js';
 
 // Home (HOME-01 to HOME-09): today's money, cost, shops, activation and what needs a person.
-// Numbers are read live from the seller collections; the rollup jobs come later if this gets slow.
+// Period numbers are read live; the 14-day chart and the shop list read the daily rollups for finished days.
 
 const DAY = 86_400_000;
 export const RANGES = { today: 'Today', '7d': '7 days', '30d': '30 days' };
@@ -149,14 +150,18 @@ export async function homeData(db, { range = 'today', now = new Date(), env = pr
 // Cash in and AI + Meta cost per Dhaka day, the last 14 days.
 async function cashAndCost(db, now) {
   const from = dhakaDayStart(now, -13);
+  // Finished days from the rollups when they cover the 14 days; today (or every day, without rollups) live.
+  const covered = await rollupsFrom(db, { now });
+  const rolled = covered && covered <= dayKey(from) ? await perDay(db, { fromDay: dayKey(from), fields: ['cash', 'ai_cost', 'meta_fees'], now }) : null;
+  const liveFrom = rolled ? dhakaDayStart(now) : from;
   const key = { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Dhaka' } };
   const [cash, ai, meta] = await Promise.all([
-    db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: { $gte: from } } }, { $group: { _id: key, n: { $sum: '$amount_bdt' } } }]),
-    db.aiReplies.aggregate([{ $match: { created_at: { $gte: from } } }, { $group: { _id: key, n: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
-    db.messages.aggregate([{ $match: { created_at: { $gte: from }, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: key, n: { $sum: '$meta_fee_bdt' } } }]),
+    db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: { $gte: liveFrom } } }, { $group: { _id: key, n: { $sum: '$amount_bdt' } } }]),
+    db.aiReplies.aggregate([{ $match: { created_at: { $gte: liveFrom } } }, { $group: { _id: key, n: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
+    db.messages.aggregate([{ $match: { created_at: { $gte: liveFrom }, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: key, n: { $sum: '$meta_fee_bdt' } } }]),
   ]);
-  const m = (rows) => new Map(rows.map((r) => [r._id, r.n]));
-  const [c, a, f] = [m(cash), m(ai), m(meta)];
+  const m = (rows, field) => new Map([...(rolled ? [...rolled.values()].map((r) => [r._id, r[field]]) : []), ...rows.map((r) => [r._id, r.n])]);
+  const [c, a, f] = [m(cash, 'cash'), m(ai, 'ai_cost'), m(meta, 'meta_fees')];
   return Array.from({ length: 14 }, (_, i) => {
     const d = new Date(from.getTime() + i * DAY + 6 * 3_600_000).toISOString().slice(0, 10);
     return { day: d, cash: round(c.get(d) ?? 0), cost: round((a.get(d) ?? 0) + (f.get(d) ?? 0)) };

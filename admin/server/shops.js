@@ -4,6 +4,8 @@
 
 import { aiModeOf, practiceOn } from '../../src/dashboard/aiMode.js';
 import { modulesFor } from '../../src/dashboard/settings.js';
+import { dhakaDayStart } from '../../src/dashboard/util.js';
+import { dayKey, rollupsFrom, sumDays } from './rollups.js';
 
 const DAY = 86_400_000;
 export const TABS = ['all', 'active', 'trial', 'at-risk', 'losing-money', 'ai-off', 'churned'];
@@ -55,13 +57,14 @@ async function facts(db, g, now) {
   const d14 = ago(now, 14 * DAY);
   const d30 = ago(now, 30 * DAY);
   const roll = (rows, key = 'n') => { const m = new Map(); for (const r of rows) add(m, g.rootOf.get(r._id), r[key]); return m; };
+  const rolled = await fromRollups(db, g, now);
   const [orders30, orders7, ordersPrev7, charged30, cost30, charged7, replies7, handoffs7, escalations7, channels, openGaps, taught7, users, lastIn, paid] = await Promise.all([
-    db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d30 }, status: { $ne: 'cancelled' } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
-    db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
-    db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d14, $lt: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
-    db.credit.aggregate([{ $match: { workspace_id: ws, type: 'ai_reply', created_at: { $gte: d30 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $abs: '$amount' } } } }]),
-    db.aiReplies.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d30 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
-    db.credit.aggregate([{ $match: { workspace_id: ws, type: 'ai_reply', created_at: { $gte: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $abs: '$amount' } } } }]),
+    rolled ? rolled.orders30 : db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d30 }, status: { $ne: 'cancelled' } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
+    rolled ? rolled.orders7 : db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
+    rolled ? rolled.ordersPrev7 : db.orders.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d14, $lt: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
+    rolled ? rolled.charged30 : db.credit.aggregate([{ $match: { workspace_id: ws, type: 'ai_reply', created_at: { $gte: d30 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $abs: '$amount' } } } }]),
+    rolled ? rolled.cost30 : db.aiReplies.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d30 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
+    rolled ? rolled.charged7 : db.credit.aggregate([{ $match: { workspace_id: ws, type: 'ai_reply', created_at: { $gte: d7 } } }, { $group: { _id: '$workspace_id', n: { $sum: { $abs: '$amount' } } } }]),
     db.aiReplies.aggregate([{ $match: { workspace_id: ws, created_at: { $gte: d7 }, outcome: { $in: ['sent', 'handed_off'] } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
     db.handoffEvents.aggregate([{ $match: { shop_id: { $in: g.roots.map((r) => r._id) }, created_at: { $gte: d7 }, from_actor: 'ai' } }, { $group: { _id: '$shop_id', n: { $sum: 1 } } }]),
     db.handoffEvents.aggregate([{ $match: { shop_id: { $in: g.roots.map((r) => r._id) }, created_at: { $gte: d7 }, escalation: true } }, { $group: { _id: '$shop_id', n: { $sum: 1 } } }]),
@@ -86,6 +89,40 @@ async function facts(db, g, now) {
     orders30: roll(orders30), orders7: roll(orders7), ordersPrev7: roll(ordersPrev7), charged30: roll(charged30), cost30: roll(cost30), charged7: roll(charged7),
     replies7: roll(replies7), handoffs7: sumBy(handoffs7), escalations7: sumBy(escalations7), openGaps: roll(openGaps), taught7: sumBy(taught7),
     paid: sumBy(paid), chans, team, lastInbound,
+  };
+}
+
+// With rollups built: the 30-day and week numbers as finished Dhaka days from shop_daily_stats plus today live, in
+// the same [{ _id: workspace, n }] shape as the live queries. "30 days" is then today and the 29 days before it, and
+// the week comparison is by whole days. Null while the rollups don't reach back 30 days (live queries are used).
+async function fromRollups(db, g, now) {
+  const from = await rollupsFrom(db, { now });
+  const d30 = dayKey(new Date(now - 29 * DAY));
+  if (!from || from > d30) return null;
+  const d7 = dayKey(new Date(now - 6 * DAY));
+  const d14 = dayKey(new Date(now - 13 * DAY));
+  const ids = g.wsIds;
+  const today = { $gte: dhakaDayStart(now) };
+  const ws = { $in: ids };
+  const [m30, m7, mPrev, oToday, aiToday, chToday] = await Promise.all([
+    sumDays(db, { fromDay: d30, fields: ['orders_kept', 'ai_cost', 'ai_charged'], ids, now }),
+    sumDays(db, { fromDay: d7, fields: ['orders', 'ai_charged'], ids, now }),
+    sumDays(db, { fromDay: d14, toDay: d7, fields: ['orders'], ids, now }),
+    db.orders.aggregate([{ $match: { workspace_id: ws, created_at: today } }, { $group: { _id: '$workspace_id', n: { $sum: 1 }, kept: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 0, 1] } } } }]),
+    db.aiReplies.aggregate([{ $match: { workspace_id: ws, created_at: today } }, { $group: { _id: '$workspace_id', n: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
+    db.credit.aggregate([{ $match: { workspace_id: ws, type: 'ai_reply', created_at: today } }, { $group: { _id: '$workspace_id', n: { $sum: { $abs: '$amount' } } } }]),
+  ]);
+  const live = (rows, key = 'n') => new Map(rows.map((r) => [r._id, r[key]]));
+  const [oN, oKept, ai, ch] = [live(oToday), live(oToday, 'kept'), live(aiToday), live(chToday)];
+  const list = (days, field, todayMap) => {
+    const out = new Map();
+    for (const [w, r] of days) out.set(w, r[field] ?? 0);
+    if (todayMap) for (const [w, n] of todayMap) out.set(w, (out.get(w) ?? 0) + (n ?? 0));
+    return [...out].map(([w, n]) => ({ _id: w, n }));
+  };
+  return {
+    orders30: list(m30, 'orders_kept', oKept), cost30: list(m30, 'ai_cost', ai), charged30: list(m30, 'ai_charged', ch),
+    orders7: list(m7, 'orders', oN), charged7: list(m7, 'ai_charged', ch), ordersPrev7: list(mPrev, 'orders', null),
   };
 }
 
@@ -224,7 +261,7 @@ const IN_TAB = {
 };
 
 // Every main shop as a directory row, plus its weakest health part (for Home and AI cost).
-export async function shopRows(db, now = new Date()) {
+export async function shopRows(db, now = new Date(), { parts: withParts = false } = {}) {
   const g = await groups(db);
   const f = await facts(db, g, now);
   const broken = await brokenSince(db, g.roots.map((r) => r._id));
@@ -232,7 +269,8 @@ export async function shopRows(db, now = new Date()) {
     const row = shopRow(r, f, broken, now, g.brands.get(r._id).length);
     const parts = healthOf(r, f, broken, now).parts;
     const weak = [...parts].sort((a, b) => a.points / a.max - b.points / b.max)[0];
-    return { ...row, weakest: weak && weak.points < weak.max ? weak.detail : '', charged30: f.charged30.get(r._id) ?? 0, cost30: f.cost30.get(r._id) ?? 0, lastInbound: f.lastInbound.get(r._id) ?? null };
+    return { ...row, weakest: weak && weak.points < weak.max ? weak.detail : '', charged30: f.charged30.get(r._id) ?? 0, cost30: f.cost30.get(r._id) ?? 0, lastInbound: f.lastInbound.get(r._id) ?? null,
+      ...(withParts ? { healthParts: parts } : {}) };
   });
 }
 
