@@ -15,7 +15,7 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
 export const ESCALATION_SLA_MIN = 15;
 // AIQ-10: a voice note or photo with no AI answer after this long is stuck.
 export const STUCK_MIN = 5;
-export const REVIEW_REASONS = ['Support ticket', 'Weekly review', 'Shop asked', 'Investigating a handoff', 'Investigating an escalation'];
+export const REVIEW_REASONS = ['Support ticket', 'Weekly review', 'Shop asked', 'Investigating a handoff', 'Investigating an escalation', 'Checking a made-up figure'];
 
 // AIQ-02: handoff reasons are free text (the AI writes its own); these rules put them in buckets.
 export const HANDOFF_BUCKETS = [
@@ -35,6 +35,9 @@ export function handoffBucket(reason = '', escalation = false) {
   return HANDOFF_BUCKETS.find(([, , re]) => re.test(reason))?.[0] ?? 'other';
 }
 const BUCKET_LABEL = Object.fromEntries([...HANDOFF_BUCKETS.map(([k, l]) => [k, l]), ['other', 'Other']]);
+
+// AIQ-06: guardrail types for a reply that stated a figure the AI wasn't given (seller AI-10).
+const INVENTED = ['invented_price', 'invented_discount', 'invented_stock'];
 
 // AIQ-05: a shop's category as a business type key for Add to template (old names mapped, unknown → other).
 const OLD_TYPE = { fashion: 'clothing', beauty: 'cosmetics', home: 'other', kids: 'other' };
@@ -161,6 +164,9 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
       db.aiReplies.aggregate([{ $match: { created_at: at, guardrail_hit: true } }, { $group: { _id: { $ifNull: ['$guardrail_type', 'other'] }, n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
       db.aiReplies.aggregate([{ $match: { created_at: at, guardrail_hit: true } }, { $group: { _id: { $ifNull: ['$shop_id', '$workspace_id'] }, n: { $sum: 1 }, types: { $addToSet: '$guardrail_type' } } }, { $sort: { n: -1 } }, { $limit: 8 }]),
     ]);
+    // AIQ-06: the latest replies held back for a made-up price, discount or stock count, with the figure.
+    const invented = await db.aiReplies.find({ created_at: at, guardrail_type: { $in: INVENTED } }, { shop_id: 1, workspace_id: 1, conversation_id: 1, guardrail_type: 1, guardrail_detail: 1, created_at: 1 })
+      .sort({ created_at: -1 }).limit(10).lean();
 
     // Escalations: the customer's message and where it stands now.
     const escConvs = new Map((await db.conversations.find({ _id: { $in: escalations.map((e) => e.conversation_id) } }, { workspace_id: 1 }).lean()).map((c) => [c._id, c]));
@@ -177,7 +183,7 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
     const bucketCount = new Map();
     for (const h of handoffs) { const k = handoffBucket(h.reason, h.escalation); bucketCount.set(k, (bucketCount.get(k) ?? 0) + 1); }
 
-    const shopIds = [...cur.shops.map((s) => s.id), ...escRows.map((e) => e.shopId), ...teach.map((t) => t.shop_id), ...unanswered.flatMap((u) => u.shops), ...guardShops.map((g) => g._id)];
+    const shopIds = [...invented.map((x) => x.shop_id ?? x.workspace_id), ...cur.shops.map((s) => s.id), ...escRows.map((e) => e.shopId), ...teach.map((t) => t.shop_id), ...unanswered.flatMap((u) => u.shops), ...guardShops.map((g) => g._id)];
     const names = await shopNames(db, shopIds);
     const cats = new Map((await db.workspaces.find({ _id: { $in: [...new Set(unanswered.flatMap((u) => u.shops))] } }, { category: 1 }).lean()).map((w) => [w._id, w.category || 'Other']));
     const ranked = cur.shops.filter((s) => s.chats >= 5).sort((a, b) => a.rate - b.rate);
@@ -192,7 +198,8 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
       unanswered: unanswered.map((u) => ({ key: u._id, question: scrub(u.question), count: u.count, shops: u.shops.length, types: [...new Set(u.shops.map((s) => cats.get(s) ?? 'Other'))].slice(0, 3),
         typeKeys: [...new Set(u.shops.map((s) => typeKeyOf(cats.get(s))))], last: u.last })),
       templateTypes: BUSINESS_TYPES.map((k) => ({ key: k, label: TYPE_LABEL[k] ?? k })),
-      guardrails: { total: guard.reduce((s, g) => s + g.n, 0), byType: guard.map((g) => ({ type: g._id, count: g.n })), shops: guardShops.map((g) => ({ id: g._id, name: names.get(g._id) ?? '', count: g.n, types: g.types.filter(Boolean) })) },
+      guardrails: { total: guard.reduce((s, g) => s + g.n, 0), byType: guard.map((g) => ({ type: g._id, count: g.n })), shops: guardShops.map((g) => ({ id: g._id, name: names.get(g._id) ?? '', count: g.n, types: g.types.filter(Boolean) })),
+        invented: invented.map((x) => ({ shopId: x.shop_id ?? x.workspace_id, name: names.get(x.shop_id ?? x.workspace_id) ?? '', type: x.guardrail_type, claim: x.guardrail_detail ?? '', conversationId: x.conversation_id, at: x.created_at })) },
     });
   });
 

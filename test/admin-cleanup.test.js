@@ -53,9 +53,10 @@ test('rollups: daily totals match the live numbers, late changes land in the nig
     assert.equal((await shopRows(db, later)).find((r) => r.id === ws).orders30, 6, 'in after the night run');
 
     // Due once an hour from :05; a job that hasn't run for 3 hours makes every screen read live again.
-    const at10 = new Date(later); at10.setUTCMinutes(10);
-    assert.equal(await rollupsDue(db, at10), false, 'ran within the hour');
-    assert.equal(await rollupsDue(db, new Date(at10.getTime() + 3_600_000)), true);
+    // Times after the last run (`later`), moved to :05 or later so the minute rule doesn't decide it.
+    const atOrAfter5 = (d) => { if (d.getUTCMinutes() < 5) d.setUTCMinutes(5); return d; };
+    assert.equal(await rollupsDue(db, atOrAfter5(new Date(later.getTime() + 30 * 60_000))), false, 'ran within the hour');
+    assert.equal(await rollupsDue(db, atOrAfter5(new Date(later.getTime() + 60 * 60_000))), true);
     const stale = new Date(later.getTime() + 4 * 3_600_000);
     clearSettingCache();
     assert.equal(await rollupsFrom(db, { now: stale }), null);

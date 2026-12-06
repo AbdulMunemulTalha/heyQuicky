@@ -232,7 +232,8 @@ export function defineDashboardModels(conn) {
     language: { type: String, default: null }, // bn | banglish | en
     message_type: { type: String, default: null }, // text | voice | photo
     guardrail_hit: { type: Boolean, default: false },
-    guardrail_type: { type: String, default: null }, // credit | cap | daily_limit | window_closed | ...
+    guardrail_type: { type: String, default: null }, // credit | cap | daily_limit | window_closed | invented_price | invented_discount | invented_stock
+    guardrail_detail: { type: String, default: '' }, // AI-10: the figure that looked made up, e.g. "৳1,999"
     error: { type: String, default: null },
   });
   aiReply.index({ workspace_id: 1, created_at: -1 });

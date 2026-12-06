@@ -38,11 +38,13 @@ test('AIQ-07, AIQ-08, AIQ-13 and SUP-02', async () => {
 
     // AIQ-08: language of each AI chat and how often it was handed over.
     const [c1, c2, c3] = [id(), id(), id()];
+    // Inside this week (between Monday 00:00 Dhaka and now), so these chats never fall into last week's review sample.
+    const thisWeek = new Date((+weekOf(now) + +now) / 2);
     await put(db.aiReplies, [
-      { workspace_id: ws, conversation_id: c1, kind: 'reply', outcome: 'sent', language: 'bn', created_at: new Date(now - DAY) },
-      { workspace_id: ws, conversation_id: c1, kind: 'reply', outcome: 'sent', language: 'bn', created_at: new Date(now - DAY) },
-      { workspace_id: ws, conversation_id: c2, kind: 'reply', outcome: 'sent', language: 'banglish', created_at: new Date(now - DAY) },
-      { workspace_id: ws, conversation_id: c3, kind: 'reply', outcome: 'failed', language: 'en', created_at: new Date(now - DAY) },
+      { workspace_id: ws, conversation_id: c1, kind: 'reply', outcome: 'sent', language: 'bn', created_at: thisWeek },
+      { workspace_id: ws, conversation_id: c1, kind: 'reply', outcome: 'sent', language: 'bn', created_at: thisWeek },
+      { workspace_id: ws, conversation_id: c2, kind: 'reply', outcome: 'sent', language: 'banglish', created_at: thisWeek },
+      { workspace_id: ws, conversation_id: c3, kind: 'reply', outcome: 'failed', language: 'en', created_at: thisWeek },
     ]);
     await put(db.handoffEvents, [{ shop_id: ws, conversation_id: c2, reason: 'asked for a person' }]);
     const lang = await languageData(db, { from: new Date(now - 7 * DAY), to: new Date() });
