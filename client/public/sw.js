@@ -1,6 +1,7 @@
 /* HeyQuicky dashboard service worker: install as an app, open offline, phone alerts (web push). */
 const SHELL = 'hq-shell-v1';
-const ASSETS = 'hq-assets-v1';
+// v2: drops v1, which could hold the app page stored under an old script's name.
+const ASSETS = 'hq-assets-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/app/', '/app/manifest.webmanifest', '/app/icons/icon-192.png'])).catch(() => {}));
@@ -39,7 +40,8 @@ self.addEventListener('fetch', (event) => {
       const hit = await caches.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res.ok) (await caches.open(ASSETS)).put(req, res.clone()).catch(() => {});
+      // Only real files: never a page that came back in place of a missing script.
+      if (res.ok && !/text\/html/i.test(res.headers.get('content-type') ?? '')) (await caches.open(ASSETS)).put(req, res.clone()).catch(() => {});
       return res;
     })());
   }

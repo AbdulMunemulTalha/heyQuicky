@@ -60,6 +60,11 @@ test('serves the built React dashboard at /app', async () => {
       assert.match(await res.text(), /id="root"/);
     }
     assert.equal((await fetch(`${url}/app/assets/app.js`)).status, 200);
+    // UX-12: an old screen file after a deploy is a 404, not the page, so the app offers a reload and nothing caches it.
+    const gone = await fetch(`${url}/app/assets/Orders-old123.js`);
+    assert.equal(gone.status, 404);
+    assert.doesNotMatch(await gone.text(), /id="root"/);
+    assert.equal((await fetch(`${url}/app/orders/1051`)).status, 200, 'page links still load the app');
     rmSync(join(dir, 'index.html'));
     assert.equal((await fetch(`${url}/app`)).status, 503, 'explains a missing build');
   } finally {

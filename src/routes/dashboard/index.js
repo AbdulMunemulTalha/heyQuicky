@@ -8,7 +8,7 @@ import { averageReplyCost } from '../../dashboard/credit.js';
 import { announcementsFor } from '../../dashboard/announcements.js';
 import { aiModeOf, practiceOn } from '../../dashboard/aiMode.js';
 import { holdBanner } from '../../dashboard/adminHold.js';
-import { recordError } from '../../dashboard/support.js';
+import { recordClientError, recordError } from '../../dashboard/support.js';
 import { featureTracker } from '../../dashboard/featureUse.js';
 import { gateFeatures, flagsFor } from '../../dashboard/featureFlags.js';
 
@@ -72,6 +72,13 @@ export function dashboardRoutes(db, config, ctx) {
     await ctx.notify?.({ workspaceId: req.user.workspace_id, event: 'access', title: `${req.user.name} asked for access`, body: `to ${what}. Change their role in Settings → Team.`,
       link: '/settings/team', ref: `access:${req.user.id}:${link || what}` });
     res.json({ ok: true });
+  });
+
+  // UX-12 / SUP-05: errors from the seller's browser, shown in the admin console with the server ones.
+  router.post('/client-errors', auth, async (req, res) => {
+    const r = await recordClientError(db, { user: req.user, body: req.body, ua: req.get('user-agent') });
+    if (!r.ok) return res.status(r.status).json({ error: r.error });
+    res.status(204).end();
   });
 
   router.get('/badges', auth, async (req, res) => {
