@@ -98,8 +98,8 @@ test('every onboarding step saves its settings, with validation', async () => {
       aiName: 'Nusrat', aiStyle: 'bangla', aiAddress: 'apu', aiSales: 'direct', onboardingStep: 'test',
     });
     assert.deepEqual(
-      { ...data, id: undefined, name: undefined, shopNotes: undefined },
-      { id: undefined, name: undefined, shopNotes: undefined, phone: '01712345678', category: 'clothing', onboardingStep: 'test',
+      { ...data, id: undefined, name: undefined, shopNotes: undefined, sandbox: undefined },
+      { id: undefined, name: undefined, shopNotes: undefined, sandbox: undefined, phone: '01712345678', category: 'clothing', onboardingStep: 'test',
         deliveryInsideDhaka: 70, deliveryOutsideDhaka: 130, aiMode: 'off',
         orderFields: [{ label: 'Size', hint: 'S, M, L' }, { label: 'Colour', hint: '' }],
         address: 'Mirpur 10, Dhaka', sellsOffline: true, audience: ['women', 'girls'], deliveryInsideDays: '1–2', deliveryOutsideDays: '2–3',

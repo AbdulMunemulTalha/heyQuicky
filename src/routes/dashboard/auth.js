@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { sandboxOn } from '../../dashboard/aiMode.js';
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto';
 import { hashPassword, verifyPassword, bearerToken } from '../../auth.js';
 import { normalizeEmail } from '../../db.js';
@@ -62,7 +63,7 @@ export function dashboardAuthRoutes(db, adapters) {
   const resetLimit = limiter(5, 15 * 60_000);
 
   router.get('/auth/config', (_req, res) => {
-    res.json({ googleClientId: adapters.google.clientId || null });
+    res.json({ googleClientId: adapters.google.clientId || null, demo: sandboxOn() });
   });
 
   router.post('/auth/login', async (req, res) => {

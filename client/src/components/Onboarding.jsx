@@ -96,7 +96,7 @@ const DEFAULT_SURVEY = { messages_per_day: '50_200', team_size: 'just_me', ad_sp
 // One id per visitor (the lead key), so every save updates the same lead. Falls back to memory
 // when storage is blocked.
 let memoryLeadId = null;
-function leadId() {
+export function leadId() {
   const make = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
   try {
     // A setup link from the HeyQuicky team (?lead=...) continues the same lead (admin LD-11, LD-17).
@@ -184,7 +184,7 @@ function useLeadCapture() {
 }
 
 // Step 1. Signed out it creates the account; signed in it edits the details given at sign-up.
-function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues, onField }) {
+function AccountForm({ initial, signedIn, onSubmit, onLogin, onDemo, onValues, onField }) {
   const t = useObT();
   const [survey, setSurvey] = useState({ ...DEFAULT_SURVEY, ...(initial?.survey ?? {}) });
   const [error, setError] = useState('');
@@ -229,7 +229,7 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues, onField }
           </div>
         ))}
         {!signedIn && (
-          <p className="muted small">{t('ob.leadNote')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.optOut')}</a>{t('ob.leadNoteEnd')} {t('ob.agree')} <a href="/terms" target="_blank" rel="noreferrer">{t('ob.terms')}</a> {t('ob.and')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.privacy')}</a>{t('ob.agreeEnd')}</p>
+          <p className="muted small">{t('ob.leadNote')} <a href="/privacy#opt-out" target="_blank" rel="noreferrer">{t('ob.optOut')}</a>{t('ob.leadNoteEnd')} {t('ob.agree')} <a href="/terms" target="_blank" rel="noreferrer">{t('ob.terms')}</a> {t('ob.and')} <a href="/privacy" target="_blank" rel="noreferrer">{t('ob.privacy')}</a>{t('ob.agreeEnd')}</p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="onb-actions">
@@ -247,18 +247,19 @@ function AccountForm({ initial, signedIn, onSubmit, onLogin, onValues, onField }
           <li>{t('ob.live6.4')}</li>
         </ol>
         <p>{t('ob.noCard')}</p>
+        {onDemo && <p><button type="button" className="link onb-demo-link" onClick={onDemo}>{t('ob.tryDemo')}</button></p>}
       </aside>
     </div>
   );
 }
 
-export function SignupStep({ onSubmit, onLogin, support }) {
+export function SignupStep({ onSubmit, onLogin, onDemo, support }) {
   const t = useObT();
   const captureField = useLeadCapture();
   return (
     <OnboardingShell current="account" support={support}>
       <StepHead title={t('ob.signupTitle')}>{t('ob.signupSub')}</StepHead>
-      <AccountForm onLogin={onLogin} onField={captureField}
+      <AccountForm onLogin={onLogin} onDemo={onDemo} onField={captureField}
         onSubmit={(v) => onSubmit({ ...v, leadId: leadId() }).then(() => localStorage.removeItem('quicky:lead-id'))} />
     </OnboardingShell>
   );

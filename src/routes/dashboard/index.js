@@ -11,11 +11,13 @@ import { holdBanner } from '../../dashboard/adminHold.js';
 import { recordClientError, recordError } from '../../dashboard/support.js';
 import { featureTracker } from '../../dashboard/featureUse.js';
 import { gateFeatures, flagsFor } from '../../dashboard/featureFlags.js';
+import { sandboxGuard, isSandbox } from '../../dashboard/sandbox.js';
 
 // Everything the dashboard needs, under /api/dash. Onboarding's routes in routes/api.js are untouched.
 export function dashboardRoutes(db, config, ctx) {
   const router = Router();
-  const auth = gateFeatures(db, requireAuth(db)); // AC-03: features flagged off for the shop are refused
+  // AC-03: features flagged off for the shop are refused; ONB-09: so are real-world actions in a demo shop.
+  const auth = sandboxGuard(db, gateFeatures(db, requireAuth(db)));
   const { adapters } = ctx;
 
   router.use(featureTracker(db)); // FA-01
@@ -42,7 +44,7 @@ export function dashboardRoutes(db, config, ctx) {
       },
       workspace: {
         id: workspace._id, name: workspace.name, category: workspace.category, aiMode: aiModeOf(workspace), practice: practiceOn(),
-        onboardingStep: workspace.onboarding_step, credit,
+        onboardingStep: workspace.onboarding_step, credit, sandbox: isSandbox(workspace),
         repliesLeft: Math.floor(credit / await averageReplyCost(db, workspace._id)), plan: workspace.plan ?? 'starter',
         wentLiveAt: workspace.went_live_at, modules: modulesFor(workspace),
         channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, needsReconnect: Boolean(c.needs_reconnect) })),

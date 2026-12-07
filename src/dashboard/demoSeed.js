@@ -295,7 +295,7 @@ export async function seedNokshi(db, { reset = false, sandbox = false, history =
   return { created: true, workspaceId: ws.id, ownerId: users.Talha };
 }
 
-async function wipe(db, workspaceId) {
+export async function wipe(db, workspaceId) {
   const convIds = await db.conversations.distinct('_id', { workspace_id: workspaceId });
   await db.messages.deleteMany({ conversation_id: { $in: convIds } });
   const userIds = await db.users.distinct('_id', { workspace_id: workspaceId });

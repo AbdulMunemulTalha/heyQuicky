@@ -27,11 +27,15 @@ export function Login({ onSignedIn }) {
   const [signup, setSignup] = useState(startsInSignup);
   const [lang, setLang] = useState(() => localStorage.getItem(LANG_KEY) || 'en');
   const t = useMemo(() => makeT(lang), [lang]);
+  // ONB-09: "Try a demo shop first" shows only while the Sandbox demo shop is switched on.
+  const [demoOn, setDemoOn] = useState(false);
+  useEffect(() => { if (signup) dash('/auth/config', { auth: false }).then((c) => setDemoOn(Boolean(c.demo))).catch(() => {}); }, [signup]);
 
   if (signup) {
     return (
       <SignupStep
         onLogin={() => setSignup(false)}
+        onDemo={demoOn ? () => window.location.assign('/app/demo') : undefined}
         onSubmit={async (body) => {
           const { token } = await api('/auth/signup', { method: 'POST', body });
           session.set(token);

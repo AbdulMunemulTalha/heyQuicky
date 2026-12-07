@@ -11,6 +11,7 @@ import { applyTemplate } from '../dashboard/templates.js';
 import { onboardingEvent } from '../telemetry.js';
 import { lead } from '../leads.js';
 import { leadRoutes } from './leads.js';
+import { startSandbox } from '../dashboard/sandbox.js';
 
 const PLATFORMS = ['messenger', 'instagram', 'whatsapp'];
 
@@ -44,6 +45,7 @@ const publicWorkspace = (w) => ({
   phone: w.phone,
   category: w.category,
   onboardingStep: w.onboarding_step,
+  sandbox: Boolean(w.settings?.sandbox), // ONB-09 demo shop
   deliveryInsideDhaka: w.delivery_inside_dhaka,
   deliveryOutsideDhaka: w.delivery_outside_dhaka,
   aiMode: aiModeOf(w),
@@ -191,6 +193,15 @@ export function apiRoutes(db, config, inbox, orders, importer, agent, { fetchImp
     const step = Number(req.body?.step);
     await db.demoEvents.create({ session, kind, step: kind === 'step' && Number.isInteger(step) && step >= 1 && step <= 30 ? step : null });
     res.sendStatus(204);
+  });
+
+  // ONB-09: a visitor opens their own demo shop and is signed in to it (5 an hour per address).
+  const demoStartLimit = rateLimiter({ max: 5, windowMs: 60 * 60_000 });
+  router.post('/demo/start', async (req, res) => {
+    if (!demoStartLimit(req.ip)) throw new InboxError(429, 'Too many demo shops from here. Try again in an hour.');
+    const leadId = String(req.body?.lead ?? '');
+    const { ownerId } = await startSandbox(db, { lead: LEAD_ID.test(leadId) ? leadId : null });
+    res.status(201).json({ token: await createSession(db, ownerId) });
   });
 
   router.post('/auth/signup', async (req, res) => {

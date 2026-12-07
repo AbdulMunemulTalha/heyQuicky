@@ -37,8 +37,8 @@ None new. Signed opt-out links use the existing `TOKEN_ENCRYPTION_KEY` (via `opt
 - **`payment_abandoned`:** no job checks payments still pending after 30 minutes yet. `lead.activity(db, who, 'payment_abandoned')` is ready for it.
 - **Card payments and plan payments:** these don't exist yet. Only manual bKash/Nagad top-ups call `paymentSucceeded`. Plan changes by staff aren't payments.
 - **Staff edits of a lead:** these come with the admin lead screens. They will use `syncContact(..., { source: 'staff', staffId })`.
-- **UTM tags from the landing page:** the landing links to `/app?signup=1` without its query string, so tags are only seen when the ad links straight to `/app`. Forwarding them needs a landing-page change, which is frozen.
-- **No opt-out form on the privacy page:** `/api/leads/opt-out` exists; a form for it needs a privacy page change.
+- **UTM tags from the landing page:** done. A script on / and /bn adds the page's utm_* and fbclid to every `/app?signup=1` link, so they reach `first_attribution` / `last_attribution`.
+- **Opt-out form on the privacy page:** done. /privacy#opt-out takes an email or mobile number; `/privacy?lead=<id>&token=<optOutToken>` opts out in one click (for links in our emails).
 
 ## Notes
 

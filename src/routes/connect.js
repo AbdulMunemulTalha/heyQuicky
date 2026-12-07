@@ -8,6 +8,7 @@ import { createMetaClient } from '../platforms/metaConnect.js';
 import { encryptSecret, decryptSecret } from '../secrets.js';
 import { connectionEvent } from '../telemetry.js';
 import { recordError } from '../dashboard/support.js';
+import { refuseSandbox } from '../dashboard/sandbox.js';
 
 const STATE_MINUTES = 15;
 const PENDING_MINUTES = 30;
@@ -72,7 +73,7 @@ async function upsertChannel(db, workspaceId, { platform, externalId, name, toke
 
 export function connectRoutes(db, config, { fetchImpl, emit = () => {}, importer = null } = {}) {
   const router = Router();
-  const auth = requireAuth(db);
+  const auth = [requireAuth(db), refuseSandbox(db)]; // ONB-09: never from a demo shop
   const meta = createMetaClient({ ...config.meta, fetchImpl });
 
   function requireMetaApp(_req, _res, next) {

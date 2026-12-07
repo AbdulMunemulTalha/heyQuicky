@@ -596,5 +596,11 @@ function calc(){var msgs=+m.value,sal=+s.value,h=Math.round(msgs*30/60),mods=h/2
 m.addEventListener('input',calc);s.addEventListener('input',calc);calc();
 })();
 </script>
+<script>
+// Ad tags (utm_*, fbclid) on this page go along to sign-up, where they're saved with the lead (LD-01).
+(function(){try{var q=new URLSearchParams(location.search),k=['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'],p=[];
+k.forEach(function(n){var v=q.get(n);if(v)p.push(n+'='+encodeURIComponent(v.slice(0,200)));});if(!p.length)return;
+document.querySelectorAll('a[href="/app?signup=1"]').forEach(function(a){a.setAttribute('href','/app?signup=1&'+p.join('&'));});}catch(e){}})();
+</script>
 </body>
 </html>

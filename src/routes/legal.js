@@ -34,6 +34,12 @@ function page(title, body, { operator }) {
   table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 8px 0; }
   th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
   th { font-weight: 600; }
+  .optout { margin: 12px 0 0; }
+  .optout label { display: block; font-weight: 600; font-size: 14.5px; margin-bottom: 6px; }
+  .optout-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .optout input { flex: 1 1 240px; font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+  .optout button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: 99px; background: var(--accent); color: #fff; cursor: pointer; }
+  .optout button:disabled { opacity: .55; cursor: default; }
   nav { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; }
   @media (max-width: 640px) { main { margin: 16px; padding: 24px; } h1 { font-size: 28px; } table { font-size: 13.5px; } }
 </style>
@@ -179,6 +185,47 @@ counts. We back up the database and limit who can reach the servers.</p>
 We respond within 30 days. See also <a href="/data-deletion">data deletion</a>. If you are a customer of a business that uses ${op},
 you can also contact that business directly; we will help it answer your request. A business can remove ${op}'s access to its Facebook account at any time
 from its Facebook settings.</p>
+
+<h2 id="opt-out">Stop hearing from us about sign-up</h2>
+<p>When you start signing up for ${op}, we save the details you type (your name, shop name, email and mobile number) as you go,
+so we can help you finish setup if you stop part way. We may contact you about finishing your sign-up. To stop that, enter the
+email or mobile number you used below. We will not contact you about sign-up again, and we keep only a note that you opted out so it
+keeps working if you come back.</p>
+<form id="opt-out-form" class="optout" novalidate>
+  <label for="opt-out-contact">Email or mobile number</label>
+  <div class="optout-row">
+    <input id="opt-out-contact" name="contact" autocomplete="email" maxlength="120" placeholder="you@example.com or 01712345678">
+    <button type="submit">Opt out</button>
+  </div>
+  <p id="opt-out-status" class="muted" role="status" aria-live="polite"></p>
+</form>
+<script>
+(function () {
+  var form = document.getElementById('opt-out-form');
+  var input = document.getElementById('opt-out-contact');
+  var status = document.getElementById('opt-out-status');
+  var q = new URLSearchParams(location.search);
+  function send(body) {
+    return fetch('/api/leads/opt-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  function done() { status.textContent = "Done. We won't contact you about sign-up again."; form.querySelector('button').disabled = true; }
+  // A link from one of our emails (?lead=...&token=...) opts out in one click.
+  if (q.get('lead') && q.get('token')) {
+    send({ lead: q.get('lead'), token: q.get('token') }).then(done, function () { status.textContent = 'Something went wrong. Enter your email or mobile number below.'; });
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = input.value.trim().replace(/[০-৯]/g, function (d) { return String('০১২৩৪৫৬৭৮৯'.indexOf(d)); });
+    var digits = v.replace(/[^0-9+]/g, '');
+    var body = null;
+    if (/@/.test(v)) body = { email: v };
+    else if (digits.replace(/[^0-9]/g, '').length >= 10) body = { phone: digits };
+    else { status.textContent = 'Enter the email or mobile number you used to sign up.'; input.focus(); return; }
+    status.textContent = 'Sending…';
+    send(body).then(done, function () { status.textContent = 'Something went wrong. Try again, or email us.'; });
+  });
+})();
+</script>
 
 <h2>Changes</h2>
 <p>We will post any changes to this policy on this page and update the date above. If a change is significant, we will tell businesses by email or in the app.</p>

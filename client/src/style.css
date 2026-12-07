@@ -487,3 +487,4 @@ button.dark-ghost:hover:not(:disabled) { background: #1C1F27; }
 .reveal { display: grid; gap: 16px; scroll-margin-top: 16px; animation: reveal-in .25s ease-out; }
 @keyframes reveal-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .right { text-align: right; margin: 0; }
+.onb-dark .onb-demo-link { color: #C9D2FF; padding: 0; text-align: left; }
