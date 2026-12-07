@@ -4,6 +4,7 @@ import { need } from '../permissions.js';
 import { record } from '../audit.js';
 import { scanAbuse } from '../abuse.js';
 import { sharedList } from '../../../src/dashboard/sharedRisk.js';
+import { courierSignals } from '../courierSignals.js';
 import { bdPhone } from '../../../src/dashboard/util.js';
 import { EXPORT_LINK_DAYS } from '../../../src/dashboard/dataExport.js';
 
@@ -216,10 +217,16 @@ export function abuseRoutes(db, { notify = null, config = {} } = {}) {
     const shopIds = [...new Set([...list.flatMap((r) => r.shops), ...disputes.map((d) => d.shop_id).filter(Boolean)])];
     const shops = await names(shopIds);
     const histOf = new Map((await sharedList(db, { limit: 500 })).map((r) => [r.phone, r]));
+    // What the couriers say: on the list's own rows, and phones only the couriers flag (not on the list yet).
+    const q = bdPhone(req.query.q);
+    const [onList, flaggedAll] = await Promise.all([courierSignals(db, { phones: list.map((r) => r.phone) }), courierSignals(db, q ? { phones: [q] } : {})]);
+    const listed = new Set(list.map((r) => r.phone));
+    const entries = new Map((await db.fraudEntries.find({ phone: { $in: [...flaggedAll.keys()] } }, { phone: 1, level: 1 }).lean()).map((e) => [e.phone, e.level]));
     res.json({
       actions: FRAUD_ACTIONS,
       list: list.map((r) => ({ phone: r.phone, shown: mask(r.phone), shops: r.shops.length, delivered: r.delivered, returned: r.returned, cancelled: r.cancelled, level: r.level, computed: r.computed,
-        decision: r.decision, resetAt: r.resetAt, note: r.note, by: r.by })),
+        decision: r.decision, resetAt: r.resetAt, note: r.note, by: r.by, courier: onList.get(r.phone) ?? null })),
+      courierOnly: [...flaggedAll.values()].filter((c) => !listed.has(c.phone)).map((c) => ({ ...c, shown: mask(c.phone), decision: entries.get(c.phone) ?? null })),
       disputes: await Promise.all(disputes.map(async (d) => {
         const h = histOf.get(d.phone) ?? (await sharedList(db, { q: d.phone }))[0];
         return { id: d._id, phone: d.phone, shown: mask(d.phone), from: d.from, shopId: d.shop_id, shop: d.shop_id ? shops.get(d.shop_id)?.name ?? '' : '', explanation: d.explanation, otherSide: d.other_side,

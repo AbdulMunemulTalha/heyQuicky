@@ -189,13 +189,30 @@ export function FraudList({ me }) {
             </form>
           )}>
           {d.list.length === 0 ? <Empty title={search ? 'That phone has no history' : 'Nothing on the list'}>Phones show here once several shops have returns from them.</Empty> : (
-            <div className="hq-scroll"><div className="hq-table" style={{ '--cols': '130px 60px 80px 80px 80px 100px minmax(180px, 1.5fr) 90px', '--min': '880px' }}>
-              <div className="hq-tr th" role="row"><span>Phone</span><span className="r">Shops</span><span className="r">Delivered</span><span className="r">Returned</span><span className="r">Cancelled</span><span>Level</span><span>Staff decision</span><span /></div>
+            <div className="hq-scroll"><div className="hq-table" style={{ '--cols': '130px 60px 80px 80px 80px 100px minmax(150px, 1fr) minmax(180px, 1.5fr) 90px', '--min': '1030px' }}>
+              <div className="hq-tr th" role="row"><span>Phone</span><span className="r">Shops</span><span className="r">Delivered</span><span className="r">Returned</span><span className="r">Cancelled</span><span>Level</span><span>Couriers say</span><span>Staff decision</span><span /></div>
               {d.list.map((r) => (
                 <div className="hq-tr" role="row" key={r.phone}>
                   <span className="num">{r.shown}</span><span className="r num">{r.shops}</span><span className="r num">{r.delivered}</span><span className="r num">{r.returned}</span><span className="r num">{r.cancelled}</span>
                   <span>{r.level ? <Pill tone={LEVEL[r.level][1]}>{LEVEL[r.level][0]}</Pill> : <span className="muted">Not flagged</span>}</span>
+                  <span>{r.courier ? <CourierSays c={r.courier} /> : <span className="muted">-</span>}</span>
                   <span className="muted">{r.decision || r.resetAt ? `${r.decision ? { medium: 'Lowered to medium', removed: 'Removed', suspicious: 'Suspicious' }[r.decision] : 'History reset'}${r.by ? ` by ${r.by}` : ''}${r.note ? `: ${r.note}` : ''}` : '-'}</span>
+                  <span>{canAct && <button type="button" className="hq-btn sm" onClick={() => setAct({ phone: r.phone, shown: r.shown })}>Change</button>}</span>
+                </div>
+              ))}
+            </div></div>
+          )}
+        </Card>
+        <Card title="Couriers flag these phones" style={{ marginTop: 20 }}
+          intro="Not on the shared list yet, but Steadfast has fraud reports or Pathao rates them a fraud customer. From shops' own courier lookups before shipping; sample data is left out. Shops don't see this as a shared risk level unless you mark the phone suspicious.">
+          {(d.courierOnly ?? []).length === 0 ? <Empty title="No courier flags">Phones show here when a shop's Steadfast or Pathao lookup reports fraud.</Empty> : (
+            <div className="hq-scroll"><div className="hq-table" style={{ '--cols': '130px minmax(220px, 2fr) 60px 110px 120px 90px', '--min': '760px' }}>
+              <div className="hq-tr th" role="row"><span>Phone</span><span>Couriers say</span><span className="r">Shops</span><span>Checked</span><span>Staff decision</span><span /></div>
+              {d.courierOnly.map((r) => (
+                <div className="hq-tr" role="row" key={r.phone}>
+                  <span className="num">{r.shown}</span><span><CourierSays c={r} /></span><span className="r num">{r.shops}</span>
+                  <span className="muted">{r.checkedAt ? ago(r.checkedAt) : '-'}</span>
+                  <span className="muted">{r.decision ? { medium: 'Lowered to medium', removed: 'Removed', suspicious: 'Suspicious' }[r.decision] ?? '-' : '-'}</span>
                   <span>{canAct && <button type="button" className="hq-btn sm" onClick={() => setAct({ phone: r.phone, shown: r.shown })}>Change</button>}</span>
                 </div>
               ))}
@@ -207,6 +224,17 @@ export function FraudList({ me }) {
       </>
     )}</Loaded>
   );
+}
+
+// AB-09: Steadfast fraud reports and Pathao's customer rating, from shops' courier lookups (seller CRM-02).
+const PATHAO_RATING = { excellent_customer: 'Excellent', good_customer: 'Good', regular_customer: 'Regular', new_customer: 'New', fraud_customer: 'Fraud customer' };
+function CourierSays({ c }) {
+  const parts = c.couriers.map((b) => {
+    if (b.reports > 0) return [`${b.courier}: ${b.reports} fraud report${b.reports === 1 ? '' : 's'}`, 'red'];
+    if (b.rating) return [`${b.courier}: ${PATHAO_RATING[b.rating] ?? b.rating}`, b.rating === 'fraud_customer' ? 'red' : ''];
+    return null;
+  }).filter(Boolean);
+  return <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{parts.map(([text, tone]) => <Pill key={text} tone={tone}>{text}</Pill>)}</span>;
 }
 
 function FraudAction({ act, actions, onClose, onDone }) {
