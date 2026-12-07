@@ -183,7 +183,10 @@ function Channels({ t }) {
       <ul className="set-list">
         {d.channels.map((c) => (
           <li key={c.id}>
-            <div className="grow"><strong>{t(`set.ch.${c.platform}`, { name: c.name })}</strong><small className="muted">{t(PLATFORM_HINT[c.platform] ?? 'set.ch.otherHint')}</small></div>
+            <div className="grow"><strong>{t(`set.ch.${c.platform}`, { name: c.name })}</strong><small className="muted">{t(PLATFORM_HINT[c.platform] ?? 'set.ch.otherHint')}</small>
+              {['YELLOW', 'RED'].includes(c.quality?.rating) && <small className="set-quality-warn" role="alert">{t(`set.ch.quality${c.quality.rating === 'RED' ? 'Red' : 'Yellow'}`)}</small>}
+            </div>
+            {c.quality && c.quality.rating !== 'UNKNOWN' && <Pill tone={{ GREEN: 'green', YELLOW: 'yellow', RED: 'red' }[c.quality.rating]} title={c.quality.tier ? t('set.ch.qualityTier', { tier: c.quality.tier }) : undefined}>{t(`set.ch.q.${c.quality.rating}`)}</Pill>}
             {c.needsReconnect ? (
               <>
                 <Pill tone="red">{t('set.ch.needsReconnect')}</Pill>

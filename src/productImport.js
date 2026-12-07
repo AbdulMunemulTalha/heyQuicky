@@ -50,6 +50,7 @@ export function productsFromRows(rows, { max = 500 } = {}) {
     return { products: [], skipped: [], error: 'Add a header row with at least "Name" and "Price" columns.' };
   }
   const products = [];
+  const lines = []; // the sheet row of each product, for reporting duplicates
   const skipped = [];
   for (const [i, cells] of rows.slice(1).entries()) {
     const line = i + 2;
@@ -61,6 +62,7 @@ export function productsFromRows(rows, { max = 500 } = {}) {
     if (!Number.isInteger(price) || price < 0) { skipped.push({ line, reason: `"${get('price') || 'blank'}" is not a price` }); continue; }
     if (products.length >= max) { skipped.push({ line, reason: `only the first ${max} products are imported at once` }); continue; }
     const stock = get('stock').toLowerCase();
+    lines.push(line);
     products.push({
       name,
       price,
@@ -69,7 +71,7 @@ export function productsFromRows(rows, { max = 500 } = {}) {
       in_stock: !OUT_OF_STOCK.has(stock),
     });
   }
-  return { products, skipped, error: null };
+  return { products, lines, skipped, error: null, total: rows.length - 1 };
 }
 
 // A Google Sheets link ("Anyone with the link can view") to its CSV export URL.

@@ -131,12 +131,17 @@ export function soft(hex) {
   return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
 }
 
+// ONB-12: import a CSV or Google Sheet. Every import is saved; rows that couldn't be imported are listed with why.
 function ImportDialog({ t, onClose, onDone }) {
   const [mode, setMode] = useState('csv');
   const [sheet, setSheet] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [result, setResult] = useState(null);
+  const [history, setHistory] = useState(null);
   const file = useRef(null);
+  const loadHistory = () => dash('/catalog/imports').then(setHistory, () => setHistory([]));
+  useEffect(() => { loadHistory(); }, []);
   async function run() {
     setBusy(true);
     setErr('');
@@ -146,28 +151,64 @@ function ImportDialog({ t, onClose, onDone }) {
         const f = file.current?.files?.[0];
         if (!f) throw new Error(t('cat.pickFile'));
         if (f.size > 2_000_000) throw new Error(t('cat.fileBig'));
-        body = { csv: await f.text() };
+        body = { csv: await f.text(), fileName: f.name };
       } else body = { sheetUrl: sheet.trim() };
       const r = await dash('/catalog/import', { method: 'POST', body });
-      toast(t('cat.imported', { n: r.added, d: r.duplicates + r.skipped }), r.added ? 'green' : 'dark');
-      onDone();
-    } catch (e) { setErr(e.message); setBusy(false); }
+      toast(t('cat.imported', { n: r.added, d: r.duplicates + r.skipped.length }), r.added ? 'green' : 'dark');
+      if (r.added) onDone();
+      // All good: close. Some rows failed: stay open and show which and why.
+      if (!r.failed.length) { onClose(); return; }
+      setResult(r);
+      setBusy(false);
+      loadHistory();
+    } catch (e) { setErr(e.message); setBusy(false); loadHistory(); }
   }
+  const statusTone = { done: 'green', partly_done: 'yellow', failed: 'red' };
   return (
     <Modal title={t('cat.import')} subtitle={t('cat.importSub')} onClose={onClose}
-      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" busy={busy} onClick={run}>{t('cat.importGo')}</Button></>}>
-      <div className="chips" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === 'csv'} className={`chip${mode === 'csv' ? ' on' : ''}`} onClick={() => setMode('csv')}>{t('cat.csv')}</button>
-        <button type="button" role="tab" aria-selected={mode === 'sheet'} className={`chip${mode === 'sheet' ? ' on' : ''}`} onClick={() => setMode('sheet')}>{t('cat.sheet')}</button>
-      </div>
-      <div style={{ marginTop: 12 }}>
-        {mode === 'csv'
-          ? <input ref={file} type="file" accept=".csv,text/csv" aria-label={t('cat.csv')} />
-          : <input className="input" value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label={t('cat.sheet')} />}
-        <p className="small muted" style={{ marginTop: 8 }}>{t('cat.importCols')}</p>
-        {err && <p className="error-text small" role="alert">{err}</p>}
-      </div>
-      <p className="small faint"><Icon name="info" size={13} /> {t('cat.importSafe')}</p>
+      footer={result
+        ? <><Button onClick={() => setResult(null)}>{t('cat.importAgain')}</Button><Button variant="primary" onClick={onClose}>{t('common.done')}</Button></>
+        : <><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" busy={busy} onClick={run}>{t('cat.importGo')}</Button></>}>
+      {result ? (
+        <div>
+          <p><strong>{t('cat.importResult', { n: result.added, total: result.total })}</strong></p>
+          <p className="small muted">{t('cat.importFailedRows', { n: result.failed.length })}</p>
+          <ul className="import-failed small">
+            {result.failed.slice(0, 50).map((x) => <li key={`${x.row}-${x.reason}`}><span className="mono">{t('cat.row', { n: x.row })}</span> {x.reason}</li>)}
+          </ul>
+          {result.failed.length > 50 && <p className="small faint">{t('cat.importMoreRows', { n: result.failed.length - 50 })}</p>}
+        </div>
+      ) : (
+        <>
+          <div className="chips" role="tablist">
+            <button type="button" role="tab" aria-selected={mode === 'csv'} className={`chip${mode === 'csv' ? ' on' : ''}`} onClick={() => setMode('csv')}>{t('cat.csv')}</button>
+            <button type="button" role="tab" aria-selected={mode === 'sheet'} className={`chip${mode === 'sheet' ? ' on' : ''}`} onClick={() => setMode('sheet')}>{t('cat.sheet')}</button>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            {mode === 'csv'
+              ? <input ref={file} type="file" accept=".csv,text/csv" aria-label={t('cat.csv')} />
+              : <input className="input" value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label={t('cat.sheet')} />}
+            <p className="small muted" style={{ marginTop: 8 }}>{t('cat.importCols')}</p>
+            {err && <p className="error-text small" role="alert">{err}</p>}
+          </div>
+          <p className="small faint"><Icon name="info" size={13} /> {t('cat.importSafe')}</p>
+          {history?.length > 0 && (
+            <div className="import-history">
+              <strong className="small">{t('cat.importHistory')}</strong>
+              <ul className="small">
+                {history.slice(0, 5).map((j) => (
+                  <li key={j.id}>
+                    <Pill tone={statusTone[j.status]}>{t(`cat.importStatus.${j.status}`)}</Pill>
+                    <span className="grow">{j.source === 'csv' ? (j.name || t('cat.csv')) : t('cat.sheet')}</span>
+                    <span className="muted">{j.error && !j.total ? j.error : t('cat.importCounts', { n: j.imported, s: j.skipped })}</span>
+                    <time className="faint">{t.ago(j.at)}</time>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
     </Modal>
   );
 }

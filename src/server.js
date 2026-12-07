@@ -15,6 +15,7 @@ import { remindCallbacks } from './dashboard/callbacks.js';
 import { remindSnoozed } from './dashboard/snooze.js';
 import { remindComments } from './dashboard/comments.js';
 import { autoSyncStores } from './dashboard/storeSync.js';
+import { checkWhatsAppQuality } from './dashboard/waQuality.js';
 
 const config = loadConfig();
 
@@ -50,6 +51,7 @@ setInterval(() => remindCallbacks(db, notify).catch((err) => console.warn('callb
 setInterval(() => remindSnoozed(db, notify).catch((err) => console.warn('snooze reminders:', err.message)), 60_000).unref();
 setInterval(() => remindComments(db, config).catch((err) => console.warn('comment reminders:', err.message)), 10 * 60_000).unref();
 setInterval(() => autoSyncStores(db, config).catch((err) => console.warn('store stock sync:', err.message)), 5 * 60_000).unref();
+setInterval(() => checkWhatsAppQuality(db, config).catch((err) => console.warn('whatsapp quality:', err.message)), 10 * 60_000).unref();
 // A day after delivery the customer is asked for a rating (CRR-06), checked every 30 minutes.
 setInterval(() => deliveryUpdates.sendDueReviews().catch((err) => console.warn('review requests:', err.message)), 30 * 60_000).unref();
 

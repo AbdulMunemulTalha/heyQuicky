@@ -8,6 +8,7 @@ import { ensureShopSlug, onPage, productPageUrl } from '../../dashboard/productP
 import { wooStoreUrl, fetchWooProducts, syncWooProducts, syncStoreProducts } from '../../dashboard/woo.js';
 import { shopifyDomain, validShopifyToken, fetchShopifyProducts } from '../../dashboard/shopify.js';
 import { encryptSecret, decryptSecret } from '../../secrets.js';
+import { teamId } from '../../dashboard/brands.js';
 import { parseCsv, productsFromRows, googleSheetCsvUrl } from '../../productImport.js';
 
 const FILTERS = ['all', 'in', 'low', 'out', 'needs', 'archived'];
@@ -287,40 +288,58 @@ export function catalogRoutes(db, config, { auth, fetchImpl = fetch }) {
   });
 
   // Import CSV / Google Sheet. Products whose name already exists are skipped, so importing twice is safe.
+  // ONB-12: every import is saved (import_jobs), with the rows that failed and why, for the seller and the admin console.
   router.post('/catalog/import', auth, need(db, 'edit_products'), async (req, res) => {
+    const wsId = req.user.workspace_id;
+    const sheet = req.body?.sheetUrl !== undefined;
+    const job = { source: sheet ? 'google_sheet' : 'csv', source_name: String(sheet ? req.body.sheetUrl : req.body?.fileName ?? '').trim().slice(0, 300) };
+    const save = async (fields) => (await db.insert(db.importJobs, { brand_id: wsId, shop_id: await teamId(db, wsId), user_id: req.user.id ?? null, ...job, ...fields })).id;
+    // A whole-import failure is saved too, then shown to the seller as before.
+    const fail = async (status, message) => { await save({ status: 'failed', error: message }); throw new InboxError(status, message); };
     let csv = req.body?.csv;
-    if (req.body?.sheetUrl !== undefined) {
+    if (sheet) {
       const url = googleSheetCsvUrl(req.body.sheetUrl);
-      if (!url) throw new InboxError(400, 'Paste a Google Sheets link (docs.google.com/spreadsheets/…)');
+      if (!url) await fail(400, 'Paste a Google Sheets link (docs.google.com/spreadsheets/…)');
       let response;
       try {
         response = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(15_000) });
       } catch {
-        throw new InboxError(502, "Couldn't reach Google Sheets. Try again in a moment.");
+        await fail(502, "Couldn't reach Google Sheets. Try again in a moment.");
       }
       if (!response.ok || (response.headers.get('content-type') ?? '').includes('text/html')) {
-        throw new InboxError(400, 'Google wouldn\'t share that sheet. In the sheet, click Share and set "Anyone with the link" to Viewer.');
+        await fail(400, 'Google wouldn\'t share that sheet. In the sheet, click Share and set "Anyone with the link" to Viewer.');
       }
       csv = await response.text();
     }
     if (typeof csv !== 'string' || !csv.trim()) throw new InboxError(400, 'Choose a CSV file or paste a Google Sheets link');
-    if (csv.length > 2_000_000) throw new InboxError(400, 'That file is too big (2 MB at most)');
-    const { products, skipped, error } = productsFromRows(parseCsv(csv));
-    if (error) throw new InboxError(400, error);
-    const wsId = req.user.workspace_id;
+    if (csv.length > 2_000_000) await fail(400, 'That file is too big (2 MB at most)');
+    const { products, lines, skipped, error, total } = productsFromRows(parseCsv(csv));
+    if (error) await fail(400, error);
     const have = new Set((await db.products.find({ workspace_id: wsId }, { name: 1 }).lean()).map((p) => p.name.trim().toLowerCase()));
     let added = 0;
     let duplicates = 0;
-    for (const product of products) {
+    const failed = skipped.map((x) => ({ row: x.line, reason: x.reason }));
+    for (const [i, product] of products.entries()) {
       const key = product.name.trim().toLowerCase();
-      if (have.has(key)) { duplicates += 1; continue; }
+      if (have.has(key)) { duplicates += 1; failed.push({ row: lines[i], reason: `"${product.name.slice(0, 60)}" is already in your catalog` }); continue; }
       have.add(key);
       const p = await db.insert(db.products, { workspace_id: wsId, ...product, colour: pickColour(product.name) });
       await db.products.updateOne({ _id: p.id }, { $set: { code: `P-${p.id}` } });
       added += 1;
     }
+    failed.sort((x, y) => x.row - y.row);
+    const status = !failed.length ? 'done' : added ? 'partly_done' : 'failed';
+    const id = await save({ status, rows_total: total, rows_imported: added, rows_skipped: failed.length, failed_rows: failed.slice(0, 200),
+      error: status === 'failed' ? (total ? 'No row could be imported' : 'The file has no product rows') : null });
     await audit(db, req.user, `Imported ${added} products`, { where: 'Catalog' });
-    res.status(201).json({ added, skipped, duplicates });
+    res.status(201).json({ id, status, added, skipped, duplicates, total, failed: failed.slice(0, 200) });
+  });
+
+  // The shop's last imports, newest first (the import dialog shows them).
+  router.get('/catalog/imports', auth, need(db, 'edit_products'), async (req, res) => {
+    const list = await db.importJobs.find({ brand_id: req.user.workspace_id }).sort({ _id: -1 }).limit(10).lean();
+    res.json(list.map((j) => ({ id: j._id, at: j.created_at, source: j.source, name: j.source_name, status: j.status, total: j.rows_total,
+      imported: j.rows_imported, skipped: j.rows_skipped, error: j.error, failed: j.failed_rows })));
   });
 
   return router;

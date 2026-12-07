@@ -163,6 +163,8 @@ function defineModels(conn) {
     waba_id: { type: String, default: null },
     // WhatsApp: the number as Meta shows it (+880 1712-345678), to spot the same number connected again.
     display_number: { type: String, default: null },
+    // AB-02: WhatsApp quality rating { rating: GREEN|YELLOW|RED|UNKNOWN, tier, event, changed_at, checked_at } (dashboard/waQuality.js).
+    wa_quality: { type: Schema.Types.Mixed, default: null },
     // The Facebook Page an Instagram account is reached through (needed to read its history).
     page_id: { type: String, default: null },
     // When the Page was subscribed to button taps (messaging_postbacks), see dashboard/pageSubscriptions.js.

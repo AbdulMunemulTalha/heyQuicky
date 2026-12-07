@@ -60,3 +60,4 @@
 #dash .set-hook { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; }
 #dash .set-hook-url { font-size: 12px; padding: 2px 6px; border-radius: 6px; background: var(--hover); word-break: break-all; }
 #dash .set-hook > small { flex-basis: 100%; }
+#dash .set-quality-warn { display: block; margin-top: 4px; color: var(--red-text, #b42318); }

@@ -134,5 +134,27 @@ test('posts link to products, and CSV import skips names that already exist', as
     assert.equal(r.body.added, 1);
     assert.equal(r.body.duplicates, 1);
     assert.equal(await s.db.products.countDocuments({ workspace_id: s.ws }), 2);
+    // ONB-12: the import is saved, with the duplicate row and why.
+    assert.equal(r.body.status, 'partly_done');
+    assert.deepEqual(r.body.failed, [{ row: 2, reason: '"Jamdani Kurti" is already in your catalog' }]);
+    let job = await s.db.importJobs.findById(r.body.id).lean();
+    assert.deepEqual([job.source, job.status, job.rows_total, job.rows_imported, job.rows_skipped, job.brand_id, job.shop_id], ['csv', 'partly_done', 2, 1, 1, s.ws, s.ws]);
+
+    // Bad rows are listed with the reason; a whole failure (no header) is saved too.
+    const r2 = await s.call('/catalog/import', { method: 'POST', token: s.token, body: { csv: ['name,price', 'Saree,abc', ',500', 'Shawl,900', ''].join('\n'), fileName: 'winter.csv' } });
+    assert.deepEqual([r2.body.status, r2.body.added], ['partly_done', 1]);
+    assert.deepEqual(r2.body.failed.map((x) => x.row), [2, 3]);
+    assert.match(r2.body.failed[0].reason, /not a price/);
+    const r3 = await s.call('/catalog/import', { method: 'POST', token: s.token, body: { csv: ['title,cost', 'A,1', ''].join('\n'), fileName: 'wrong.csv' } });
+    assert.equal(r3.status, 400);
+    job = await s.db.importJobs.findOne({ source_name: 'wrong.csv' }).lean();
+    assert.deepEqual([job.status, job.rows_total], ['failed', 0]);
+    assert.match(job.error, /Name/);
+    const all = (await s.call('/catalog/import', { method: 'POST', token: s.token, body: { csv: ['name,price', 'Shawl,900', ''].join('\n') } })).body;
+    assert.deepEqual([all.status, all.added], ['failed', 0], 'every row already there');
+
+    const history = (await s.call('/catalog/imports', { token: s.token })).body;
+    assert.deepEqual(history.map((j) => j.status), ['failed', 'failed', 'partly_done', 'partly_done']);
+    assert.equal(history[2].name, 'winter.csv');
   } finally { await s.close(); }
 });

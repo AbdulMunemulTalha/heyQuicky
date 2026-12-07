@@ -89,7 +89,8 @@ export function settingsRoutes(db, config, { auth, adapters, emit = () => {}, fe
   router.get('/settings/channels', auth, async (req, res) => {
     const channels = await db.channels.find({ workspace_id: req.user.workspace_id }).sort({ _id: 1 }).lean();
     res.json({
-      channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, externalId: c.external_id, aiOn: c.ai_enabled !== false, hasToken: Boolean(c.access_token), needsReconnect: Boolean(c.needs_reconnect) })),
+      channels: channels.map((c) => ({ id: c._id, platform: c.platform, name: c.name, externalId: c.external_id, aiOn: c.ai_enabled !== false, hasToken: Boolean(c.access_token), needsReconnect: Boolean(c.needs_reconnect),
+        quality: c.platform === 'whatsapp' && c.wa_quality ? { rating: c.wa_quality.rating, tier: c.wa_quality.tier ?? null, at: c.wa_quality.changed_at ?? null } : null })),
       canConnect: Boolean(config.meta?.appId) && req.user.role === 'owner',
       canDisconnect: req.user.role === 'owner',
     });

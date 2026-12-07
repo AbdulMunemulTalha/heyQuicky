@@ -370,6 +370,18 @@ export function definePlatformModels(conn) {
   demoEvent.index({ at: -1 });
   demoEvent.index({ session: 1, at: 1 });
 
+  // ONB-12 / SUP-05: one row per catalog import (CSV or Google Sheet), with the rows that failed and why.
+  // shop_id = the main shop (team), brand_id = the page/brand the products went into.
+  const importJob = ev({
+    shop_id: { type: Number, default: null }, brand_id: { type: Number, default: null }, user_id: { type: Number, default: null },
+    source: { type: String, enum: ['csv', 'google_sheet'], required: true },
+    source_name: { type: String, default: '' }, // file name or sheet link
+    status: { type: String, enum: ['done', 'partly_done', 'failed'], required: true },
+    rows_total: { type: Number, default: 0 }, rows_imported: { type: Number, default: 0 }, rows_skipped: { type: Number, default: 0 },
+    error: { type: String, default: null }, // why the whole import failed, when it did
+    failed_rows: { type: [{ _id: false, row: Number, reason: String }], default: [] }, // first 200
+  }, [{ shop_id: 1, created_at: -1 }, { brand_id: 1, created_at: -1 }, { status: 1, created_at: -1 }]);
+
   // Rollups (admin/server/rollups.js): one row per workspace (brands included) and Dhaka day, rebuilt hourly for
   // today and yesterday and nightly for the last 35 days. _id is "<workspace>:<YYYY-MM-DD>".
   const shopDailyStat = new Schema({
@@ -423,6 +435,7 @@ export function definePlatformModels(conn) {
     aiReviews: conn.model('AiReview', aiReview, 'ai_reviews'),
     helpVideoTasks: conn.model('HelpVideoTask', helpVideoTask, 'help_video_tasks'),
     demoEvents: conn.model('DemoEvent', demoEvent, 'demo_events'),
+    importJobs: conn.model('ImportJob', importJob, 'import_jobs'),
     shopDailyStats: conn.model('ShopDailyStat', shopDailyStat, 'shop_daily_stats'),
     healthScores: conn.model('HealthScore', healthScore, 'health_scores'),
     connectionEvents: conn.model('ConnectionEvent', connectionEvent, 'connection_events'),

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { parseWebhook, verifySignature } from '../platforms/meta.js';
 import { parseCommentChanges, ingestComment } from '../dashboard/comments.js';
 import { parsePolicyEvents, applyPolicyEvent } from '../dashboard/pageRestrictions.js';
+import { parseQualityEvents, applyQualityEvent } from '../dashboard/waQuality.js';
 
 // One callback URL serves Messenger, Instagram and WhatsApp: configure the same
 // URL and verify token for all three products in the Meta app dashboard.
@@ -67,6 +68,15 @@ export function webhookRoutes(config, inbox, { db, emit = () => {}, onComment = 
         }
       } catch (err) {
         console.error('comment webhook failed:', err.message);
+      }
+    }
+    // AB-02: a WhatsApp number's quality rating or messaging limit changed.
+    for (const ev of parseQualityEvents(req.body)) {
+      try {
+        const r = await applyQualityEvent(db, config, ev, { emit });
+        console.log(`whatsapp quality: ${ev.event} on ${ev.number}${r.quality ? ` -> ${r.quality.rating}` : ''}`);
+      } catch (err) {
+        console.error('quality webhook failed:', err.message);
       }
     }
     // CH-05: Meta blocked, warned or unblocked a Page or Instagram account.
