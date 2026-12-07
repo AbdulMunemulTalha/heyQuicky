@@ -17,6 +17,53 @@ async function start() {
   return { ...ctx, app, call, login, close: () => new Promise((r) => { app.io.close(); app.server.close(r); }) };
 }
 
+test('AB-05 / AB-06: the owner asks for a data export or account deletion from Profile; it lands in the admin queues', async () => {
+  const s = await start();
+  try {
+    const token = await s.login('owner@shop.test');
+    const mod = await s.login('nadia@shop.test');
+    const p = (await s.call('/profile', { token })).body;
+    assert.equal(p.owner, true);
+    assert.deepEqual(p.data, { shopName: 'Shop', deletion: null, export: null });
+    const m = (await s.call('/profile', { token: mod })).body;
+    assert.deepEqual([m.owner, m.data], [false, null]);
+    assert.equal((await s.call('/profile/export-request', { method: 'POST', token: mod, body: {} })).status, 403);
+    assert.equal((await s.call('/profile/delete-request', { method: 'POST', token: mod, body: { confirm: 'Shop' } })).status, 403);
+
+    // Export
+    const ex = await s.call('/profile/export-request', { method: 'POST', token, body: {} });
+    assert.equal(ex.status, 201);
+    assert.equal(ex.body.export.status, 'received');
+    assert.equal((await s.call('/profile/export-request', { method: 'POST', token, body: {} })).status, 409, 'once until it is handled');
+    const er = await s.db.dataExports.findOne({ shop_id: s.ws }).lean();
+    assert.deepEqual([er.source, er.status, er.shop_name], ['in_app', 'received', 'Shop']);
+    assert.ok(er.due_at - er.created_at >= 29 * 86_400_000);
+    // Staff sent the link and it expired: the owner can ask again.
+    await s.db.dataExports.updateOne({ _id: er._id }, { $set: { status: 'ready', token: 'x', expires_at: new Date(Date.now() - 1000) } });
+    assert.equal((await s.call('/profile', { token })).body.data.export, null);
+    assert.equal((await s.call('/profile/export-request', { method: 'POST', token, body: {} })).status, 201);
+
+    // Deletion: typed name, one open request, withdraw.
+    assert.equal((await s.call('/profile/delete-request', { method: 'POST', token, body: { confirm: 'Shp' } })).status, 400);
+    const del = await s.call('/profile/delete-request', { method: 'POST', token, body: { confirm: ' shop ', reason: 'Closing the shop' } });
+    assert.equal(del.status, 201);
+    assert.equal(del.body.deletion.status, 'received');
+    assert.equal((await s.call('/profile/delete-request', { method: 'POST', token, body: { confirm: 'Shop' } })).status, 409);
+    const dr = await s.db.deletionRequests.findOne({ shop_id: s.ws }).lean();
+    assert.deepEqual([dr.kind, dr.source, dr.status, dr.requester, dr.logged_by], ['shop', 'in_app', 'received', 'owner@shop.test', 'Seller app']);
+    assert.match(dr.note, /Closing the shop/);
+    assert.equal(await s.db.workspaces.exists({ _id: s.ws }) != null, true, 'nothing deleted yet');
+    const w = await s.call('/profile/delete-request/withdraw', { method: 'POST', token, body: {} });
+    assert.equal(w.status, 200);
+    assert.equal(w.body.deletion, null);
+    const after = await s.db.deletionRequests.findById(dr._id).lean();
+    assert.deepEqual([after.status, after.reject_reason], ['rejected', 'Withdrawn by the owner']);
+    assert.equal((await s.call('/profile/delete-request/withdraw', { method: 'POST', token, body: {} })).status, 404);
+  } finally {
+    await s.close();
+  }
+});
+
 test('profile: edit your own details; changing the login email needs your password; phone must be Bangladeshi', async () => {
   const s = await start();
   try {

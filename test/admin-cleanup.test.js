@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startAdmin } from './admin-helpers.js';
-import { runRollups, rollupsDue, rollupsFrom } from '../admin/server/rollups.js';
+import { runRollups, rollupsDue, rollupsFrom, dayKey, ROLLUP_KEY } from '../admin/server/rollups.js';
 import { shopRows } from '../admin/server/shops.js';
 import { homeData } from '../admin/server/home.js';
-import { clearSettingCache } from '../src/dashboard/platformConfig.js';
+import { clearSettingCache, readSetting, writeSetting } from '../src/dashboard/platformConfig.js';
 
 const DAY = 86_400_000;
 let nextId = 9_500_000;
@@ -45,6 +45,8 @@ test('rollups: daily totals match the live numbers, late changes land in the nig
     // A cancellation 3 days later: the hourly run only rebuilds today and yesterday, the night run catches it.
     await db.orders.updateOne({ workspace_id: ws, created_at: at(3), status: 'confirmed' }, { $set: { status: 'cancelled' } });
     const later = new Date(now.getTime() + 3_600_000);
+    // If `later` falls between 2 and 6 AM Dhaka the job would do its night run; mark tonight's as done so this is the hourly one.
+    await writeSetting(db, ROLLUP_KEY, { ...(await readSetting(db, ROLLUP_KEY, { fresh: true })), night_day: dayKey(later) }, 'test');
     const hourly = await runRollups(db, { now: later });
     assert.ok('hourly' in hourly);
     assert.equal((await shopRows(db, later)).find((r) => r.id === ws).orders30, 7, 'not yet');
