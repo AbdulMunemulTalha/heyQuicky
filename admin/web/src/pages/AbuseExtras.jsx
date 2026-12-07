@@ -106,12 +106,15 @@ export function Flags({ me }) {
   );
 }
 
+// Meta's messaging limit tier: TIER_1K is 1,000 customers a day; UNLIMITED has no cap.
+const tierLabel = (t) => { if (!t) return '-'; const v = String(t).replace(/^TIER_/, ''); return /unlimited/i.test(v) ? 'Unlimited' : `${v} customers a day`; };
 // AB-02
 export function Restricted() {
   const q = useApi('/abuse/restricted');
   return (
     <Loaded q={q} rows={4}>{(d) => (
-      <Card title="Meta-restricted pages" intro="Pages Meta has blocked or restricted, from its policy webhook. WhatsApp quality ratings aren't tracked yet.">
+      <>
+      <Card title="Meta-restricted pages" intro="Pages Meta has blocked or restricted, from its policy webhook.">
         {d.channels.length === 0 ? <Empty title="No restricted pages">Pages show here when Meta restricts one.</Empty> : (
           <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(160px, 1.3fr) minmax(160px, 1.3fr) 100px minmax(200px, 2fr) 110px', '--min': '760px' }}>
             <div className="hq-tr th" role="row"><span>Shop</span><span>Page</span><span>What</span><span>Meta's reason</span><span>Since</span></div>
@@ -127,6 +130,24 @@ export function Restricted() {
           </div></div>
         )}
       </Card>
+      <Card title="WhatsApp numbers with low quality" intro="Numbers Meta rates yellow or red from how customers react to their messages. Red numbers get their messaging limit cut or are blocked, so call the shop before that happens. From Meta's quality updates and a check every 6 hours.">
+        {d.whatsapp.length === 0 ? <Empty title="All WhatsApp numbers are fine">Numbers show here when Meta rates one yellow or red.</Empty> : (
+          <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(160px, 1.3fr) minmax(160px, 1.3fr) 100px 120px 110px 120px', '--min': '780px' }}>
+            <div className="hq-tr th" role="row"><span>Shop</span><span>Number</span><span>Quality</span><span>Message limit</span><span>Since</span><span>Last checked</span></div>
+            {d.whatsapp.map((c) => (
+              <div className="hq-tr" role="row" key={c.id}>
+                <span><Link to={`/shops/${c.shopId}`} className="hq-link">{c.shop || `Shop ${c.shopId}`}</Link></span>
+                <span>{c.name}</span>
+                <span><Pill tone={c.rating === 'RED' ? 'red' : 'yellow'}>{c.rating === 'RED' ? 'Red' : 'Yellow'}</Pill></span>
+                <span className="muted">{tierLabel(c.tier)}</span>
+                <span className="muted">{c.since ? ago(c.since) : '-'}</span>
+                <span className="muted">{c.checkedAt ? ago(c.checkedAt) : '-'}</span>
+              </div>
+            ))}
+          </div></div>
+        )}
+      </Card>
+      </>
     )}</Loaded>
   );
 }

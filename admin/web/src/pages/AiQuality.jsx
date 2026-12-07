@@ -236,7 +236,7 @@ function Body({ d, days, onOpen, canTemplate = false }) {
       {reason && <HandoffExamples bucket={reason} days={days} onOpen={onOpen} onClose={() => setReason(null)} />}
 
       <section className="hq-card" style={{ marginTop: 20 }}>
-        <div className="hq-card-head"><div className="t"><h2>Angry customers today</h2><p>{d.escalations.week} this week. Waiting longer than {d.escalations.slaMin} minutes shows in red.</p></div></div>
+        <div className="hq-card-head"><div className="t"><h2>Angry customers today</h2><p>{d.escalations.week} this week. Waiting longer than the shop's own reply target (Settings, Team, SLA in the seller app; {d.escalations.slaMin} minutes if not set) shows in red.</p></div></div>
         {d.escalations.today.length === 0 ? <Empty title="No angry customers today" /> : (
           <div className="hq-scroll"><div className="hq-table" style={{ '--cols': 'minmax(150px, 1.2fr) minmax(220px, 2.4fr) 130px 100px 90px', '--min': '820px' }}>
             <div className="hq-tr th" role="row"><span>Shop</span><span>Customer said</span><span>Status</span><span>When</span><span /></div>
@@ -247,7 +247,7 @@ function Body({ d, days, onOpen, canTemplate = false }) {
                   <Link to={`/shops/${e.shopId}`}><strong>{e.shop || `Shop ${e.shopId}`}</strong></Link>
                   <span lang="bn" style={{ whiteSpace: 'normal' }}>{e.message || <span className="muted">(no text)</span>}</span>
                   <span><Pill tone={tone}>{label}</Pill></span>
-                  <span className="muted" style={{ color: e.late ? 'var(--red)' : undefined, fontWeight: e.late ? 700 : undefined }}>{ago(e.at)}</span>
+                  <span className="muted" title={`Reply target ${e.targetMin} min`} style={{ color: e.late ? 'var(--red)' : undefined, fontWeight: e.late ? 700 : undefined }}>{ago(e.at)}</span>
                   <span className="cell-actions">{onOpen && <button type="button" className="hq-btn sm" onClick={() => onOpen(e.conversationId, 'Investigating an escalation')}>Open</button>}</span>
                 </div>
               );

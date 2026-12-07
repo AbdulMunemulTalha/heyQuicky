@@ -164,6 +164,39 @@ test('UX-12: errors from the seller browser reach Errors sellers hit, grouped an
   } finally { await s.close(); }
 });
 
+test('ONB-12 / SUP-05: catalog imports show in Support, problems first, and on the shop page', async () => {
+  const s = await startAdmin();
+  try {
+    const { db, ws } = s;
+    await db.workspaces.updateOne({ _id: ws }, { $set: { name: 'Nokshi' } });
+    const brand = (await db.insert(db.workspaces, { name: 'Nokshi Kids', brand_group: ws })).id;
+    const old = new Date(Date.now() - 10 * DAY);
+    await db.importJobs.collection.insertMany([
+      { _id: 1, shop_id: ws, brand_id: ws, source: 'csv', source_name: 'products.csv', status: 'done', rows_total: 20, rows_imported: 20, rows_skipped: 0, error: null, failed_rows: [], created_at: new Date() },
+      { _id: 2, shop_id: ws, brand_id: brand, source: 'google_sheet', source_name: 'https://docs.google.com/spreadsheets/d/x', status: 'partly_done', rows_total: 10, rows_imported: 8, rows_skipped: 2, error: null,
+        failed_rows: [{ row: 4, reason: 'Price missing' }, { row: 9, reason: 'Duplicate SKU' }], created_at: new Date() },
+      { _id: 3, shop_id: ws, brand_id: ws, source: 'csv', source_name: 'bad.csv', status: 'failed', rows_total: 0, rows_imported: 0, rows_skipped: 0, error: 'No name column', failed_rows: [], created_at: new Date() },
+      { _id: 4, shop_id: ws, brand_id: ws, source: 'csv', source_name: 'old.csv', status: 'failed', rows_total: 0, rows_imported: 0, rows_skipped: 0, error: 'Empty file', failed_rows: [], created_at: old },
+    ]);
+    const analyst = await s.as('analyst');
+    const api = (path) => s.api(`/admin-api${path}`, { jar: analyst.jar });
+
+    const problems = (await api('/support/imports?days=7')).body;
+    assert.deepEqual(problems.counts, { done: 1, partly: 1, failed: 1, rowsImported: 28 });
+    assert.deepEqual(problems.imports.map((j) => j.id).sort(), [2, 3], 'problems only, last 7 days');
+    const partly = problems.imports.find((j) => j.id === 2);
+    assert.deepEqual([partly.shop, partly.brand, partly.source, partly.imported, partly.total], ['Nokshi', 'Nokshi Kids', 'google_sheet', 8, 10]);
+    assert.deepEqual(partly.failedRows, [{ row: 4, reason: 'Price missing' }, { row: 9, reason: 'Duplicate SKU' }]);
+    assert.equal(problems.imports.find((j) => j.id === 3).error, 'No name column');
+    assert.equal((await api('/support/imports?days=7&show=all')).body.imports.length, 3);
+    assert.equal((await api('/support/imports?days=30&show=all')).body.imports.length, 4);
+
+    const tab = (await api(`/shops/${ws}/support`)).body;
+    assert.equal(tab.imports.length, 4);
+    assert.equal(tab.imports.find((j) => j.id === 1).brand, '', 'the main shop is not repeated as a brand');
+  } finally { await s.close(); }
+});
+
 test('SHP-17: the seller cancel flow saves the choice, and revenue ignores it', async () => {
   const s = await startAdmin();
   try {

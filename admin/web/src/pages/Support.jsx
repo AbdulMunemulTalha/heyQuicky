@@ -6,8 +6,8 @@ import { Dialog, Empty, Loaded, Pill, toast, useAction, useApi } from '../ui.jsx
 import { PLAN } from './Shops.jsx';
 import { CreditDialog, ViewAsDialog } from './ShopDetail.jsx';
 
-// Support (SUP-01, SUP-02, SUP-04, SUP-05): help requests from shops, assisted setup calls, the errors sellers hit and help bot gaps.
-const VIEWS = [['tickets', 'Help requests'], ['setup', 'Setup calls'], ['errors', 'Errors sellers hit'], ['gaps', 'Help bot gaps']];
+// Support (SUP-01, SUP-02, SUP-04, SUP-05): help requests from shops, assisted setup calls, the errors sellers hit, catalog imports and help bot gaps.
+const VIEWS = [['tickets', 'Help requests'], ['setup', 'Setup calls'], ['errors', 'Errors sellers hit'], ['imports', 'Catalog imports'], ['gaps', 'Help bot gaps']];
 export const CHANNEL = { help_bot: 'Help bot', callback: 'Call me back', cancel_flow: 'Cancel flow', staff: 'Staff' };
 const SETUP_STATUS = { new: ['New', 'red'], call_booked: ['Call booked', 'blue'], done: ['Done', 'green'] };
 const changed = () => window.dispatchEvent(new Event('admin:changed'));
@@ -20,7 +20,7 @@ export default function Support({ me }) {
       <div className="hq-head">
         <div className="t">
           <h1>Support</h1>
-          <p>Help requests from shops, setup calls before they go live, the errors sellers see, and what the help bot couldn't answer.</p>
+          <p>Help requests from shops, setup calls before they go live, the errors sellers see, catalog imports that went wrong, and what the help bot couldn't answer.</p>
         </div>
       </div>
       <div className="hq-seg inline hq-view-tabs hq-wrap" role="tablist" aria-label="Support view">
@@ -29,6 +29,7 @@ export default function Support({ me }) {
       {view === 'tickets' && <Tickets me={me} />}
       {view === 'setup' && <SetupCalls me={me} />}
       {view === 'errors' && <Errors />}
+      {view === 'imports' && <Imports />}
       {view === 'gaps' && <HelpGaps me={me} />}
     </>
   );
@@ -278,6 +279,66 @@ function Errors() {
         )}
       </section>
     )}</Loaded>
+  );
+}
+
+// ONB-12 / SUP-05: catalog imports across shops (CSV and Google Sheet), problems first.
+function Imports() {
+  const [days, setDays] = useState(7);
+  const [show, setShow] = useState('problems');
+  const q = useApi(`/support/imports?days=${days}&show=${show}`);
+  return (
+    <Loaded q={q} rows={6}>{(d) => (
+      <section className="hq-card">
+        <div className="hq-card-head">
+          <div className="t"><h2>Catalog imports</h2><p>{d.counts.failed} failed, {d.counts.partly} partly done, {d.counts.done} done in the last {days === 1 ? 'day' : `${days} days`} · {d.counts.rowsImported} products imported. Open one to see the rows that failed and why.</p></div>
+          <div className="hq-seg inline" role="radiogroup" aria-label="Show">
+            {[['problems', 'Problems'], ['all', 'All']].map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={show === k} onClick={() => setShow(k)}>{label}</button>)}
+          </div>
+          <div className="hq-seg inline" role="radiogroup" aria-label="Period">
+            {[1, 7, 30].map((n) => <button key={n} type="button" role="radio" aria-checked={days === n} onClick={() => setDays(n)}>{n === 1 ? '24 h' : `${n} days`}</button>)}
+          </div>
+        </div>
+        <ImportList imports={d.imports} showShop empty={show === 'problems' ? 'No failed imports' : 'No imports'} />
+      </section>
+    )}</Loaded>
+  );
+}
+
+const IMPORT_STATUS = { done: ['Done', 'green'], partly_done: ['Partly done', 'yellow'], failed: ['Failed', 'red'] };
+const IMPORT_SOURCE = { csv: 'CSV', google_sheet: 'Google Sheet' };
+
+// One list of imports, on Support and on the shop's Support tab.
+export function ImportList({ imports, showShop = false, empty = 'No imports' }) {
+  const [open, setOpen] = useState(null);
+  if (!imports.length) return <Empty title={empty}>Imports show here when a shop uploads products from a CSV file or a Google Sheet.</Empty>;
+  return (
+    <div className="hq-scroll">
+      <div className="hq-table" style={{ '--cols': `${showShop ? 'minmax(150px, 1.2fr) ' : ''}minmax(180px, 1.6fr) 110px 150px 110px`, '--min': showShop ? '760px' : '600px' }}>
+        <div className="hq-tr th" role="row">{showShop && <span>Shop</span>}<span>File or sheet</span><span>Result</span><span>Rows</span><span>When</span></div>
+        {imports.map((j) => {
+          const [label, tone] = IMPORT_STATUS[j.status] ?? [j.status, 'gray'];
+          const detail = j.error || j.failedRows.length > 0;
+          return (
+            <div className="hq-tr" role="row" key={j.id}>
+              {showShop && <span><Link to={`/shops/${j.shopId}`} className="hq-link">{j.shop}</Link>{j.brand && <span className="sub">{j.brand}</span>}</span>}
+              <span><strong title={j.sourceName}>{IMPORT_SOURCE[j.source] ?? j.source}</strong><span className="sub" title={j.sourceName}>{j.sourceName || '-'}</span>
+                {detail && <button type="button" className="hq-linkbtn" onClick={() => setOpen(open === j.id ? null : j.id)}>{open === j.id ? 'Hide what failed' : 'What failed'}</button>}
+                {open === j.id && (
+                  <div className="hq-trace">
+                    {j.error && <div><strong>Whole import:</strong> {j.error}</div>}
+                    {j.failedRows.map((r) => <div key={r.row}>Row {r.row}: {r.reason}</div>)}
+                    {j.skipped > j.failedRows.length && j.failedRows.length > 0 && <div className="muted">and {j.skipped - j.failedRows.length} more rows</div>}
+                  </div>
+                )}</span>
+              <span><Pill tone={tone}>{label}</Pill></span>
+              <span className="muted">{j.imported} of {j.total} in{j.skipped ? ` · ${j.skipped} skipped` : ''}</span>
+              <span className="muted">{ago(j.at)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

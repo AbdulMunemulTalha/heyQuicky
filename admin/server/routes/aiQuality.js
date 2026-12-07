@@ -7,6 +7,7 @@ import { fallbackState, setFallback } from '../../../src/ai/fallback.js';
 import { record } from '../audit.js';
 import { need } from '../permissions.js';
 import { shopNames } from '../util.js';
+import { teamSettings } from '../../../src/dashboard/team.js';
 
 const DAY = 86_400_000;
 const MIN = 60_000;
@@ -170,6 +171,8 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
 
     // Escalations: the customer's message and where it stands now.
     const escConvs = new Map((await db.conversations.find({ _id: { $in: escalations.map((e) => e.conversation_id) } }, { workspace_id: 1 }).lean()).map((c) => [c._id, c]));
+    // Each shop's own reply target (Settings > Team > SLA in the seller app), 15 minutes when not set.
+    const targets = new Map((await db.workspaces.find({ _id: { $in: [...new Set(escalations.map((e) => e.shop_id))] } }, { 'settings.team': 1 }).lean()).map((w) => [w._id, teamSettings(w).replyMin]));
     const escRows = await Promise.all(escalations.map(async (e) => {
       const pick = { text: 1, transcript: 1, attachments: 1 };
       const msg = await db.messages.findOne({ conversation_id: e.conversation_id, direction: 'in', created_at: { $lte: e.created_at } }, pick).sort({ _id: -1 }).lean()
@@ -177,7 +180,7 @@ export function aiQualityRoutes(db, { config = {}, agent = null } = {}) {
       const status = await escalationStatus(db, e);
       return { id: e._id, shopId: e.shop_id, conversationId: e.conversation_id, brandId: escConvs.get(e.conversation_id)?.workspace_id ?? null,
         message: (msg?.text || msg?.transcript || msg?.attachments?.find((a) => a.transcript)?.transcript || '').slice(0, 200), status, at: e.created_at,
-        late: status === 'waiting' && now - new Date(e.created_at) > ESCALATION_SLA_MIN * MIN };
+        targetMin: targets.get(e.shop_id) ?? ESCALATION_SLA_MIN, late: status === 'waiting' && now - new Date(e.created_at) > (targets.get(e.shop_id) ?? ESCALATION_SLA_MIN) * MIN };
     }));
 
     const bucketCount = new Map();
