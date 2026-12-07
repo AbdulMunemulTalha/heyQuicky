@@ -24,7 +24,8 @@ export function createClaudeProvider({ apiKey, model, effort, cache = true }) {
           system: [{ type: 'text', text: system, ...(cache ? { cache_control: { type: 'ephemeral' } } : {}) }, ...(context ? [{ type: 'text', text: context }] : [])],
           messages,
           // Chat replies are short; low effort keeps them fast and cheap.
-          output_config: { effort, format: { type: 'json_schema', schema } },
+          // Haiku (the small model for light tasks) goes without an effort level.
+          output_config: { ...(/haiku/.test(model) ? {} : { effort }), format: { type: 'json_schema', schema } },
           // If a safety classifier declines, retry on Anthropic's recommended fallback model
           // (only for the larger model families; Haiku runs without it).
           ...(FALLBACK_MODELS.test(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),

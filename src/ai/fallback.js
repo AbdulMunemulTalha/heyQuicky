@@ -49,13 +49,13 @@ export function withModelSettings(db, aiConfig, make, { refreshMs = 10_000, log 
     if (!made.has(key)) made.set(key, make({ ...aiConfig, model, cache }));
     return made.get(key);
   };
-  let state = { on: false, main: '', fallback: '', cache: true };
+  let state = { on: false, main: '', small: '', fallback: '', cache: true };
   let checked = 0;
   const refresh = () => {
     checked = Date.now();
     Promise.all([fallbackState(db), db.platformSettings.findById('ai_models').lean()]).then(([f, m]) => {
       const v = m?.value ?? {};
-      state = { on: Boolean(f.on), main: v.main || '', fallback: v.fallback || '', cache: v.cache !== false };
+      state = { on: Boolean(f.on), main: v.main || '', small: v.small || '', fallback: v.fallback || '', cache: v.cache !== false };
     }, (err) => log.warn?.(`model settings: ${err.message}`));
   };
   refresh();
@@ -66,9 +66,16 @@ export function withModelSettings(db, aiConfig, make, { refreshMs = 10_000, log 
     const backup = state.fallback || configuredBackup;
     return providerFor(state.on && backup && backup !== main ? backup : main, state.cache);
   };
+  // ST-02: light tasks (shortening a reply, the help bot, copilot answers) use the small model when one is picked.
+  // While the fallback switch is on they follow the main path, so a failing provider is avoided there too.
+  const small = () => {
+    const p = live();
+    return state.small && !state.on && state.small !== p.model ? providerFor(state.small, state.cache) : p;
+  };
   const base = live();
   return new Proxy(base, {
     get(_t, prop) {
+      if (prop === 'small') return small();
       const p = live();
       const v = p[prop];
       return typeof v === 'function' ? v.bind(p) : v;

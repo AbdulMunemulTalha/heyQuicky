@@ -110,20 +110,24 @@ export function createAgent(db, inbox, provider, { replyDelayMs = null, log = co
       throw err;
     }
     const started = Date.now();
+    // ST-02: light tasks ask for the small model; it is metered at its own price.
+    const { small, ...facts } = meta;
+    const p = small ? smallProvider() : provider;
     let out;
     try {
-      out = await provider.generateJson(request);
+      out = await p.generateJson(request);
     } catch (err) {
-      attempt(workspaceId, meta, { outcome: 'failed', error: String(err.message ?? err).slice(0, 300), took_ms: Date.now() - started });
+      attempt(workspaceId, facts, { outcome: 'failed', error: String(err.message ?? err).slice(0, 300), took_ms: Date.now() - started }, p);
       throw err;
     }
-    const metered = await meter(db, config, { workspaceId, model: provider.model, usage: out.usage, notify, provider: provider.name ?? '', ...meta }).catch((e) => { log.warn(`metering failed: ${e.message}`); return null; });
+    const metered = await meter(db, config, { workspaceId, model: p.model, usage: out.usage, notify, provider: p.name ?? '', ...facts }).catch((e) => { log.warn(`metering failed: ${e.message}`); return null; });
     return { ...out, meterId: metered?.id ?? null, tookMs: Date.now() - started };
   }
   // DATA-01: an AI attempt that cost nothing (blocked by credit or the cap, or the model failed) still gets a row.
-  function attempt(workspaceId, meta, facts) {
+  function smallProvider() { return provider?.small ?? provider; }
+  function attempt(workspaceId, meta, facts, p = provider) {
     fire(async () => db.insert(db.aiReplies, { workspace_id: workspaceId, shop_id: await teamId(db, workspaceId), conversation_id: meta.conversationId ?? null,
-      kind: meta.kind ?? 'reply', model: provider?.model ?? '', provider: provider?.name ?? '', summary: String(meta.summary ?? '').slice(0, 120), ...facts }), 'ai attempt');
+      kind: meta.kind ?? 'reply', model: p?.model ?? '', provider: p?.name ?? '', summary: String(meta.summary ?? '').slice(0, 120), ...facts }), 'ai attempt');
   }
   // DATA-01: what the admin console needs to know about a reply, once the outcome is known.
   function replyFacts(ctx, meterId, outcome, extra = {}) {
@@ -778,7 +782,7 @@ ${extraNotes}` } : trained;
         messages: [{ role: 'user', content: text }],
         schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
         maxTokens: 400,
-      }, { kind: 'suggest', summary: 'Shortened a reply', customerName: 'Business Suite' });
+      }, { kind: 'suggest', summary: 'Shortened a reply', customerName: 'Business Suite', small: true });
       return String(data?.text ?? '').trim() || text;
     },
 
@@ -787,7 +791,7 @@ ${extraNotes}` } : trained;
     async helpAnswer(question, articles, lang = 'en') {
       if (!provider) return null;
       const list = articles.map((x) => `[${x.link}] ${x.title}: ${x.body}`).join('\n');
-      const { data } = await provider.generateJson({
+      const { data } = await smallProvider().generateJson({
         system: `You are Quicky Help, the in-app help for HeyQuicky, an AI sales inbox for online shops in Bangladesh. Answer the shop owner's question in 1-3 short sentences using only the help articles given, naming the menu path (e.g. Settings → Payments). Reply in ${lang === 'bn' ? 'Bangla' : 'English'}. Put the most relevant article's path (the part in [brackets]) in link; if the articles don't cover it, say so and leave link empty.`,
         messages: [{ role: 'user', content: `Help articles:\n${list}\n\nQuestion: ${question}` }],
         schema: { type: 'object', properties: { answer: { type: 'string' }, link: { type: 'string' } }, required: ['answer', 'link'], additionalProperties: false },
@@ -813,7 +817,7 @@ ${extraNotes}` } : trained;
           messages: [{ role: 'user', content: `Chat:\n${transcript || '(none)'}\n\nOrders:\n${orderLines || '(none)'}\n\nQuestion: ${question}` }],
           schema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false },
           maxTokens: 600,
-        }, { kind: 'copilot', conversationId, summary: 'Answered a teammate' });
+        }, { kind: 'copilot', conversationId, summary: 'Answered a teammate', small: true });
         return String(data.answer ?? '').trim();
       } catch (err) {
         if (err.paused) throw err;
