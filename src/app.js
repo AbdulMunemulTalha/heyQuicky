@@ -132,6 +132,9 @@ export function createApp(db, config, { fetchImpl, clientDir = CLIENT_DIR, aiPro
     }
     res.sendFile('index.html', { root: clientDir });
   });
+  // A built file that doesn't exist (an old screen file after a deploy) is a 404, never the page itself: the app then
+  // offers a reload, and the offline cache can't store the page under a script's name (UX-12).
+  app.get('/app/assets/{*rest}', (_req, res) => res.status(404).type('text/plain').send('Not found'));
   // Dashboard deep links (/app/orders/1051 …) load the same single page.
   app.get('/app/{*rest}', (_req, res, next) => {
     if (!existsSync(join(clientDir, 'index.html'))) return next();

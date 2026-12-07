@@ -7,6 +7,8 @@ import { match, navigate, useLocation } from './lib/router.jsx';
 import { Sidebar, Topbar, MobileTabs } from './Shell.jsx';
 import { SystemBanners } from './SystemBanners.jsx';
 import { startPwa } from './lib/pwa.js';
+import { installErrorCapture } from './lib/errors.js';
+import { ErrorBoundary } from './ui/ErrorBoundary.jsx';
 import { Drawer, Empty, ErrorState, Skeleton, Toasts, toast } from './ui/kit.jsx';
 import './dashboard.css';
 import { ModuleOff } from './screens/Modules.jsx';
@@ -156,7 +158,7 @@ export function Dashboard({ onSignOut }) {
     }
   }, []);
 
-  useEffect(() => { startPwa(); }, []);
+  useEffect(() => { startPwa(); installErrorCapture(); }, []);
 
   useEffect(() => {
     setUnauthorizedHandler(onSignOut);
@@ -272,16 +274,18 @@ export function Dashboard({ onSignOut }) {
               <Topbar onMenu={() => setMenuOpen(true)} />
               <main id="main" className={`content${flush ? ' flush' : ''}`} tabIndex={-1}>
                 <SystemBanners />
-                <Suspense fallback={<div><Skeleton w="30%" h={28} /><br /><Skeleton h={160} r={12} /></div>}>
-                  <Screen params={params} query={query} path={path} />
-                </Suspense>
+                <ErrorBoundary resetKey={path}>
+                  <Suspense fallback={<div><Skeleton w="30%" h={28} /><br /><Skeleton h={160} r={12} /></div>}>
+                    <Screen params={params} query={query} path={path} />
+                  </Suspense>
+                </ErrorBoundary>
               </main>
             </div>
           </div>
           <MobileTabs onMore={() => setMenuOpen(true)} />
           {menuOpen && <div className="drawer-backdrop" style={{ zIndex: 65 }} onClick={() => setMenuOpen(false)} />}
           {overlay && (Overlay
-            ? <Suspense fallback={null}><Overlay {...overlay.props} onClose={() => setOverlay(null)} /></Suspense>
+            ? <ErrorBoundary resetKey={overlay.name}><Suspense fallback={null}><Overlay {...overlay.props} onClose={() => setOverlay(null)} /></Suspense></ErrorBoundary>
             : <Drawer title={t(`overlay.${overlay.name}`)} onClose={() => setOverlay(null)}><Empty icon="sparkle" title={t('state.comingSoon')} /></Drawer>)}
           <Toasts />
         </div>

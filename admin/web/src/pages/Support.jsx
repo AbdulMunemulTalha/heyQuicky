@@ -242,12 +242,17 @@ function BookDialog({ r, onClose, onDone }) {
 // SUP-05: errors sellers hit, grouped by code and place.
 function Errors() {
   const [days, setDays] = useState(7);
-  const q = useApi(`/support/errors?days=${days}`);
+  const [source, setSource] = useState('all');
+  const [open, setOpen] = useState(null);
+  const q = useApi(`/support/errors?days=${days}&source=${source}`);
   return (
     <Loaded q={q} rows={6}>{(d) => (
       <section className="hq-card">
         <div className="hq-card-head">
-          <div className="t"><h2>Errors sellers hit</h2><p>{d.total} in the last {days === 1 ? 'day' : `${days} days`}. Server faults and failed calls to Meta or couriers, grouped by code and page.</p></div>
+          <div className="t"><h2>Errors sellers hit</h2><p>{d.total} in the last {days === 1 ? 'day' : `${days} days`}{d.browserCount ? `, ${d.browserCount} of them in the browser` : ''}. Server faults, failed calls to Meta or couriers, and screens that broke in the seller's browser, grouped by code and page.</p></div>
+          <div className="hq-seg inline" role="radiogroup" aria-label="Where">
+            {[['all', 'All'], ['server', 'Server'], ['browser', 'Browser']].map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => setSource(k)}>{label}</button>)}
+          </div>
           <div className="hq-seg inline" role="radiogroup" aria-label="Period">
             {[1, 7, 30].map((n) => <button key={n} type="button" role="radio" aria-checked={days === n} onClick={() => setDays(n)}>{n === 1 ? '24 h' : `${n} days`}</button>)}
           </div>
@@ -258,8 +263,10 @@ function Errors() {
               <div className="hq-tr th" role="row"><span>Code</span><span>Where</span><span>Count</span><span>Shops</span><span>Which shops</span><span>Last seen</span></div>
               {d.groups.map((g) => (
                 <div className="hq-tr" role="row" key={`${g.code}${g.where}`}>
-                  <span><code>{g.code}</code><span className="sub">HTTP {g.status}</span></span>
-                  <span><strong>{g.method} {g.where}</strong><span className="sub" title={g.message}>{g.message || '-'}</span></span>
+                  <span><code>{g.code}</code><span className="sub">{g.browser ? 'In the browser' : `HTTP ${g.status}`}</span></span>
+                  <span><strong>{g.browser ? 'Page' : g.method} {g.where}</strong><span className="sub" title={g.message}>{g.message || '-'}</span>
+                    {g.browser && g.stack && <button type="button" className="hq-linkbtn" onClick={() => setOpen(open === `${g.code}${g.where}` ? null : `${g.code}${g.where}`)}>{open === `${g.code}${g.where}` ? 'Hide details' : 'Details'}</button>}
+                    {open === `${g.code}${g.where}` && <pre className="hq-trace">{[g.stack, g.release && `Build: ${g.release}`, g.ua && `Browser: ${g.ua}`].filter(Boolean).join('\n\n')}</pre>}</span>
                   <span className="num">{g.count}</span>
                   <span className="num">{g.shopsAffected}</span>
                   <span className="sub" style={{ whiteSpace: 'normal' }}>{g.shops.map((s, i) => <span key={s.id}>{i ? ', ' : ''}<button type="button" className="hq-linkbtn" onClick={() => go(`/shops/${s.id}`)}>{s.name}</button></span>)}{g.shopsAffected > g.shops.length ? ` and ${g.shopsAffected - g.shops.length} more` : ''}</span>

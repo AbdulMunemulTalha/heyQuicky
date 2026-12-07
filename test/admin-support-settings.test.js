@@ -127,6 +127,43 @@ test('SUP-01, SUP-03, SUP-04, SUP-05: help requests, setup calls and errors', as
   } finally { await s.close(); }
 });
 
+test('UX-12: errors from the seller browser reach Errors sellers hit, grouped and filtered, without flooding', async () => {
+  const s = await startAdmin();
+  try {
+    const { db, ws } = s;
+    const dash = await seller(s);
+    const crash = { kind: 'crash', message: "Cannot read properties of undefined (reading 'name')", stack: 'TypeError: Cannot read...\n    at OrderDetail (/app/assets/OrderDetail-x.js:1:200)', path: '/app/orders/1052', component: '\n    at OrderDetail', release: '/app/assets/index-abc.js' };
+    assert.equal((await dash('/client-errors', crash)).status, 204);
+    assert.equal((await dash('/client-errors', { ...crash, path: '/app/orders/1060' })).status, 204);
+    assert.equal((await dash('/client-errors', { kind: 'weird', message: 'x' })).status, 400);
+    assert.equal((await dash('/client-errors', { kind: 'error', message: '  ' })).status, 400);
+    assert.equal((await call(s.base, '/api/dash/client-errors', { host: SELLER_HOST, method: 'POST', body: crash })).status, 401, 'signed-in sellers only');
+    const row = await db.errorReports.findOne({ code: 'BROWSER_CRASH' }).lean();
+    assert.deepEqual([row.method, row.status, row.where, row.shop_id], ['BROWSER', 0, '/app/orders/:id', ws]);
+    assert.ok(row.user_id, 'who hit it');
+    assert.match(row.detail.stack, /OrderDetail/);
+    await recordError(db, { err: { message: 'boom', code: 'SERVER_ERROR' }, req: { originalUrl: '/api/dash/orders', method: 'GET', user: { id: 5, workspace_id: ws } } });
+    assert.equal((await db.errorReports.findOne({ code: 'SERVER_ERROR' }).lean()).user_id, 5, 'server errors keep who hit them too');
+
+    // A loop in the browser can't flood the list: 30 per person per 10 minutes.
+    for (let i = 0; i < 40; i += 1) await dash('/client-errors', { kind: 'rejection', message: `loop ${i}`, path: '/app' });
+    assert.equal(await db.errorReports.countDocuments({ code: 'BROWSER_REJECTION' }), 28, '30 in total with the 2 crashes');
+
+    const founder = await s.as('founder');
+    const api = (path) => s.api(`/admin-api${path}`, { jar: founder.jar });
+    const all = (await api('/support/errors?days=7')).body;
+    assert.equal(all.browserCount, 30);
+    const g = all.groups.find((x) => x.code === 'BROWSER_CRASH');
+    assert.deepEqual([g.browser, g.count, g.where, g.release], [true, 2, '/app/orders/:id', '/app/assets/index-abc.js']);
+    assert.match(g.stack, /OrderDetail/);
+    const server = (await api('/support/errors?days=7&source=server')).body;
+    assert.deepEqual(server.groups.map((x) => x.code), ['SERVER_ERROR']);
+    assert.equal(server.groups[0].stack, '', 'no stack for server errors');
+    const browser = (await api('/support/errors?days=7&source=browser')).body;
+    assert.ok(browser.groups.every((x) => x.browser));
+  } finally { await s.close(); }
+});
+
 test('SHP-17: the seller cancel flow saves the choice, and revenue ignores it', async () => {
   const s = await startAdmin();
   try {

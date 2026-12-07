@@ -22,4 +22,5 @@ test('the dashboard installs as an app: manifest, icons and service worker are i
   assert.match(sw, /addEventListener\('push'/);
   assert.match(sw, /addEventListener\('fetch'/);
   assert.match(sw, /!url\.pathname\.startsWith\('\/app'\)\) return;/, 'only dashboard pages and assets are handled; the API (/api) is never cached');
+  assert.match(sw, /text\\\/html/, 'a page that came back in place of a script is never cached as that script');
 });

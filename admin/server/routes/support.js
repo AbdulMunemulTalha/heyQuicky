@@ -172,17 +172,22 @@ export function supportRoutes(db, { notify = null, config = {} } = {}) {
   router.get('/support/errors', need('view', 'see'), async (req, res) => {
     const days = [1, 7, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
     const since = new Date(Date.now() - days * DAY);
-    const groups = await db.errorReports.aggregate([
-      { $match: { created_at: { $gte: since } } },
+    // UX-12: browser errors (method BROWSER) can be shown on their own or left out.
+    const source = ['server', 'browser'].includes(req.query.source) ? req.query.source : 'all';
+    const bySource = source === 'browser' ? { method: 'BROWSER' } : source === 'server' ? { method: { $ne: 'BROWSER' } } : {};
+    const [groups, browserCount] = await Promise.all([db.errorReports.aggregate([
+      { $match: { created_at: { $gte: since }, ...bySource } },
       { $sort: { created_at: -1 } },
-      { $group: { _id: { code: '$code', where: '$where' }, count: { $sum: 1 }, shops: { $addToSet: '$shop_id' }, last: { $first: '$created_at' }, message: { $first: '$message' }, method: { $first: '$method' }, status: { $first: '$status' } } },
+      { $group: { _id: { code: '$code', where: '$where' }, count: { $sum: 1 }, shops: { $addToSet: '$shop_id' }, last: { $first: '$created_at' }, message: { $first: '$message' }, method: { $first: '$method' }, status: { $first: '$status' },
+        stack: { $first: '$detail.stack' }, release: { $first: '$detail.release' }, ua: { $first: '$detail.ua' } } },
       { $sort: { count: -1 } }, { $limit: 100 },
-    ]);
+    ]), db.errorReports.countDocuments({ created_at: { $gte: since }, method: 'BROWSER' })]);
     const shopIds = [...new Set(groups.flatMap((g) => g.shops).filter((x) => x != null))];
     const shops = await shopsById(shopIds);
-    res.json({ days, total: groups.reduce((s, g) => s + g.count, 0), groups: groups.map((g) => {
+    res.json({ days, source, browserCount, total: groups.reduce((s, g) => s + g.count, 0), groups: groups.map((g) => {
       const ids = g.shops.filter((x) => x != null);
       return { code: g._id.code, where: g._id.where, method: g.method, status: g.status, count: g.count, shopsAffected: ids.length, last: g.last, message: g.message,
+        browser: g.method === 'BROWSER', stack: g.method === 'BROWSER' ? g.stack ?? '' : '', release: g.release ?? '', ua: g.ua ?? '',
         shops: ids.slice(0, 5).map((id) => ({ id, name: shops.get(id)?.name ?? `Shop ${id}` })) };
     }) });
   });
