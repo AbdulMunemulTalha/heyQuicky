@@ -141,7 +141,7 @@ function Models({ d, onSaved }) {
           </div>
         </div>
         <label className="hq-check"><input type="checkbox" checked={form.cache} onChange={(e) => setForm({ ...form, cache: e.target.checked })} /> Prompt caching (cheaper repeat prompts; turn off only to debug)</label>
-        <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>The small model is saved for tasks that move to it later; replies use the main model.</span><button className="hq-btn dark" disabled={act.busy}>Save models</button></div>
+        <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>The small model runs light tasks (shortening a reply, copilot answers, the help bot); replies use the main model.</span><button className="hq-btn dark" disabled={act.busy}>Save models</button></div>
       </form>
     </section>
   );
