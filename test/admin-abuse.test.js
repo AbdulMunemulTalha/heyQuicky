@@ -93,6 +93,16 @@ test('AB-02, AB-06 and AB-07: restricted pages, data exports with expiring links
     const r = await api('/abuse/restricted', null, analyst.jar);
     assert.equal(r.body.channels.length, 1);
     assert.equal(r.body.channels[0].action, 'block');
+    assert.deepEqual(r.body.whatsapp, [], 'no low-quality numbers yet');
+    // AB-02: WhatsApp numbers Meta rates yellow or red, red first; green and unknown stay off the list.
+    const day = 86_400_000;
+    await put(db.channels, [
+      { workspace_id: ws, platform: 'whatsapp', external_id: 'WA-Y', name: '+880 1711-000001', access_token: '', wa_quality: { rating: 'YELLOW', tier: 'TIER_1K', event: 'FLAGGED', changed_at: new Date(Date.now() - day), checked_at: new Date() } },
+      { workspace_id: ws, platform: 'whatsapp', external_id: 'WA-R', name: '+880 1711-000002', access_token: '', wa_quality: { rating: 'RED', tier: 'TIER_250', event: 'DOWNGRADE', changed_at: new Date(), checked_at: new Date() } },
+      { workspace_id: ws, platform: 'whatsapp', external_id: 'WA-G', name: '+880 1711-000003', access_token: '', wa_quality: { rating: 'GREEN', changed_at: new Date(), checked_at: new Date() } },
+    ]);
+    const wa = (await api('/abuse/restricted', null, analyst.jar)).body.whatsapp;
+    assert.deepEqual(wa.map((c) => [c.rating, c.tier, c.shop]), [['RED', 'TIER_250', 'Export Shop'], ['YELLOW', 'TIER_1K', 'Export Shop']]);
 
     // AB-06
     assert.equal((await api('/abuse/exports', { shopId: ws }, analyst.jar)).status, 403);

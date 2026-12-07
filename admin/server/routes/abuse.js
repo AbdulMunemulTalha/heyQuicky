@@ -135,12 +135,21 @@ export function abuseRoutes(db, { notify = null, config = {} } = {}) {
     res.json({ status: 'suspended' });
   });
 
-  // AB-02: pages Meta has restricted. WhatsApp quality ratings aren't stored yet.
+  // AB-02: pages Meta has restricted, and WhatsApp numbers Meta rates YELLOW or RED (the seller side keeps
+  // `wa_quality` from the quality webhook and a check every 6 hours).
   router.get('/abuse/restricted', need('view', 'see'), async (_req, res) => {
-    const list = await db.channels.find({ meta_restricted: { $ne: null } }, { workspace_id: 1, platform: 1, name: 1, meta_restricted: 1 }).lean();
-    const shops = await names([...new Set(list.map((c) => c.workspace_id))]);
-    res.json({ channels: list.map((c) => ({ id: c._id, shopId: c.workspace_id, shop: shops.get(c.workspace_id)?.name ?? '', platform: c.platform, name: c.name,
-      action: c.meta_restricted?.action ?? '', reason: c.meta_restricted?.reason ?? '', at: c.meta_restricted?.at ?? null })).sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)) });
+    const [list, wa] = await Promise.all([
+      db.channels.find({ meta_restricted: { $ne: null } }, { workspace_id: 1, platform: 1, name: 1, meta_restricted: 1 }).lean(),
+      db.channels.find({ platform: 'whatsapp', 'wa_quality.rating': { $in: ['YELLOW', 'RED'] } }, { workspace_id: 1, name: 1, external_id: 1, wa_quality: 1 }).lean(),
+    ]);
+    const shops = await names([...new Set([...list, ...wa].map((c) => c.workspace_id))]);
+    res.json({
+      channels: list.map((c) => ({ id: c._id, shopId: c.workspace_id, shop: shops.get(c.workspace_id)?.name ?? '', platform: c.platform, name: c.name,
+        action: c.meta_restricted?.action ?? '', reason: c.meta_restricted?.reason ?? '', at: c.meta_restricted?.at ?? null })).sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)),
+      whatsapp: wa.map((c) => ({ id: c._id, shopId: c.workspace_id, shop: shops.get(c.workspace_id)?.name ?? '', name: c.name, rating: c.wa_quality.rating, tier: c.wa_quality.tier ?? null,
+        event: c.wa_quality.event ?? null, since: c.wa_quality.changed_at ?? null, checkedAt: c.wa_quality.checked_at ?? null }))
+        .sort((a, b) => (a.rating === b.rating ? new Date(b.since ?? 0) - new Date(a.since ?? 0) : a.rating === 'RED' ? -1 : 1)),
+    });
   });
 
   // AB-06

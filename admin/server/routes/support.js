@@ -6,6 +6,15 @@ import { waLink } from './funnel.js';
 // Support (SUP-01, SUP-03, SUP-04, SUP-05): help requests from shops, assisted setup calls and the errors sellers hit.
 const MIN = 60_000;
 const DAY = 86_400_000;
+
+// ONB-12: one catalog import as the admin console shows it. brand is the page the products went into, when it isn't
+// the main shop.
+const importRow = (j, shops) => ({
+  id: j._id, shopId: j.shop_id, shop: shops.get(j.shop_id)?.name ?? (j.shop_id != null ? `Shop ${j.shop_id}` : ''),
+  brand: j.brand_id != null && j.brand_id !== j.shop_id ? shops.get(j.brand_id)?.name ?? `Brand ${j.brand_id}` : '',
+  source: j.source, sourceName: j.source_name, status: j.status, total: j.rows_total, imported: j.rows_imported, skipped: j.rows_skipped,
+  error: j.error, failedRows: (j.failed_rows ?? []).map((r) => ({ row: r.row, reason: r.reason })), at: j.created_at,
+});
 const clean = (s, n = 2000) => String(s ?? '').trim().slice(0, n);
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 export const SETUP_STATUSES = ['new', 'call_booked', 'done'];
@@ -192,22 +201,44 @@ export function supportRoutes(db, { notify = null, config = {} } = {}) {
     }) });
   });
 
+  // ONB-12 / SUP-05: catalog imports (CSV, Google Sheet) across shops, problems first. One row per import, saved by the
+  // seller app with the rows that failed and why.
+  router.get('/support/imports', need('view', 'see'), async (req, res) => {
+    const days = [1, 7, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+    const show = ['problems', 'all'].includes(req.query.show) ? req.query.show : 'problems';
+    const since = new Date(Date.now() - days * DAY);
+    const [list, counts] = await Promise.all([
+      db.importJobs.find({ created_at: { $gte: since }, ...(show === 'problems' ? { status: { $in: ['failed', 'partly_done'] } } : {}) }).sort({ created_at: -1 }).limit(200).lean(),
+      db.importJobs.aggregate([{ $match: { created_at: { $gte: since } } }, { $group: { _id: '$status', n: { $sum: 1 }, rows: { $sum: '$rows_imported' } } }]),
+    ]);
+    const c = Object.fromEntries(counts.map((x) => [x._id, x]));
+    const shops = await shopsById(list.flatMap((j) => [j.shop_id, j.brand_id]).filter((x) => x != null));
+    res.json({
+      days, show,
+      counts: { done: c.done?.n ?? 0, partly: c.partly_done?.n ?? 0, failed: c.failed?.n ?? 0, rowsImported: counts.reduce((n, x) => n + (x.rows ?? 0), 0) },
+      imports: list.map((j) => importRow(j, shops)),
+    });
+  });
+
   // SUP-03: a shop's tickets, setup calls and seller cancel-flow choices, for shop detail.
   router.get('/shops/:id/support', need('view', 'see'), async (req, res) => {
     const id = Number(req.params.id);
     const now = new Date();
-    const [tickets, setup, leave, errors] = await Promise.all([
+    const [tickets, setup, leave, errors, imports] = await Promise.all([
       db.supportTickets.find({ shop_id: id }).sort({ created_at: -1 }).limit(50).lean(),
       db.setupRequests.find({ shop_id: id }).sort({ created_at: -1 }).limit(10).lean(),
       db.subscriptions.find({ shop_id: id, source: 'seller' }).sort({ created_at: -1 }).limit(10).lean(),
       db.errorReports.countDocuments({ shop_id: id, created_at: { $gte: new Date(now - 7 * DAY) } }),
+      db.importJobs.find({ shop_id: id }).sort({ created_at: -1 }).limit(10).lean(),
     ]);
     const shop = await db.workspaces.findById(id, { name: 1, plan: 1 }).lean();
+    const brands = await shopsById([id, ...imports.map((j) => j.brand_id).filter((x) => x != null)]);
     res.json({
       tickets: tickets.map((t) => row(t, shop, now)),
       setup: setup.map((r) => ({ id: r._id, status: r.status, step: r.step, source: r.source, at: r.created_at })),
       leave: leave.map((l) => ({ at: l.created_at, outcome: l.outcome, reason: l.cancel_reason, note: l.note, from: l.old_plan, to: l.new_plan })),
       errors7d: errors,
+      imports: imports.map((j) => importRow(j, brands)),
     });
   });
 

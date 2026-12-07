@@ -1,7 +1,7 @@
 import { ago, when } from '../format.js';
 import { go } from '../router.jsx';
 import { Empty, Loaded, Pill, useApi } from '../ui.jsx';
-import { CHANNEL } from './Support.jsx';
+import { CHANNEL, ImportList } from './Support.jsx';
 import { LEAVE_REASON } from './Billing.jsx';
 import { PLAN } from './Shops.jsx';
 
@@ -24,6 +24,12 @@ export function SupportTab({ id }) {
             </button>
           ))}
         </section>
+        {d.imports.length > 0 && (
+          <section className="hq-card">
+            <div className="hq-card-head"><div className="t"><h2>Catalog imports</h2><p>The last {d.imports.length} CSV or Google Sheet imports</p></div></div>
+            <ImportList imports={d.imports} />
+          </section>
+        )}
         {d.setup.length > 0 && (
           <section className="hq-card">
             <div className="hq-card-head"><div className="t"><h2>Setup calls</h2><p>Before going live</p></div></div>

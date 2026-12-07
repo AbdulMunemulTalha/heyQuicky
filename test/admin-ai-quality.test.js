@@ -53,6 +53,15 @@ test('ai quality: resolution, handoff reasons, escalations, teach feed, unanswer
     assert.equal(d.escalations.today.length, 1);
     assert.equal(d.escalations.today[0].status, 'waiting');
     assert.equal(d.escalations.today[0].message, 'এটা কি ফাজলামি?');
+    assert.deepEqual([d.escalations.today[0].targetMin, d.escalations.today[0].late], [15, false], 'no reply target set: 15 minutes');
+    // AIQ-03: the shop's own reply target from Settings > Team > SLA decides when it turns red.
+    await db.handoffEvents.updateOne({ escalation: true }, { $set: { created_at: new Date(Date.now() - 90_000) } });
+    await db.workspaces.updateOne({ _id: ws }, { $set: { 'settings.team.reply_min': 1 } });
+    let esc = (await s.api('/admin-api/ai-quality?days=7', { jar: analyst.jar })).body.escalations.today[0];
+    assert.deepEqual([esc.targetMin, esc.late], [1, true]);
+    await db.workspaces.updateOne({ _id: ws }, { $set: { 'settings.team.reply_min': 30 } });
+    esc = (await s.api('/admin-api/ai-quality?days=7', { jar: analyst.jar })).body.escalations.today[0];
+    assert.deepEqual([esc.targetMin, esc.late], [30, false]);
     assert.deepEqual(d.teach.map((t) => t.kind), ['rollback'], 'self-tests are not in the feed');
     assert.equal(d.unanswered[0].question, 'Do you have size 44? call [phone]');
     assert.deepEqual(d.unanswered[0].types, ['clothing']);
