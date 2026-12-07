@@ -2,6 +2,7 @@ import { addCredit } from '../../src/dashboard/credit.js';
 import { readSetting, writeSetting } from '../../src/dashboard/platformConfig.js';
 import { advance, activity, findLead } from '../../src/leads.js';
 import { record } from './audit.js';
+import { REAL_SHOP } from './sandbox.js';
 
 // LD-19: win-back. A shop that paid us before and hasn't paid for 45 days (or staff marked churned) is churned:
 // its lead moves to the Churned stage (hourly), it shows in the win-back list with its last payment, and it can
@@ -26,7 +27,7 @@ export async function lapsedShops(db, now = new Date()) {
   const pays = await db.platformPayments.aggregate([{ $match: { status: 'paid' } },
     { $group: { _id: '$shop_id', last: { $max: '$created_at' }, total: { $sum: '$amount_bdt' }, n: { $sum: 1 } } }]);
   if (!pays.length) return [];
-  const shops = await db.workspaces.find({ _id: { $in: pays.map((p) => p._id) }, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] },
+  const shops = await db.workspaces.find({ _id: { $in: pays.map((p) => p._id) }, ...REAL_SHOP, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] },
     { name: 1, plan: 1, admin_state: 1, credit_balance: 1 }).lean();
   const byId = new Map(pays.map((p) => [p._id, p]));
   return shops.map((s) => ({ shop: s, pay: byId.get(s._id) }))

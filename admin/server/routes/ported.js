@@ -9,6 +9,7 @@ import { FEATURE_IDS } from '../../../src/dashboard/featureCatalog.js';
 import { record } from '../audit.js';
 import { need } from '../permissions.js';
 import { csv, dhakaTime, shopNames } from '../util.js';
+import { REAL_SHOP } from '../sandbox.js';
 
 const taka = (n) => `৳${Number(n ?? 0).toLocaleString('en-IN')}`;
 export const PLANS = ['starter', 'growth', 'pro'];
@@ -99,7 +100,7 @@ export function portedRoutes(db, { notify = null } = {}) {
     const [views, roots, couriers] = await Promise.all([
       db.announcementViews.aggregate([{ $match: { announcement_id: { $in: added.map((a) => a._id) } } },
         { $group: { _id: '$announcement_id', seen: { $addToSet: '$shop_id' }, clicked: { $addToSet: { $cond: [{ $ne: ['$clicked_at', null] }, '$shop_id', null] } } } }]),
-      db.workspaces.find({ $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }], 'admin_state.suspended_at': null }, { plan: 1, category: 1 }).lean(),
+      db.workspaces.find({ ...REAL_SHOP, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }], 'admin_state.suspended_at': null }, { plan: 1, category: 1 }).lean(),
       db.courierAccounts.distinct('workspace_id', { connected: true }),
     ]);
     const withCourier = new Set(couriers);

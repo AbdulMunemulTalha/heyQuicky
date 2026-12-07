@@ -4,6 +4,7 @@ import { need } from '../permissions.js';
 import { shopNames } from '../util.js';
 import { LOGIN_SCOPES } from '../../../src/platforms/metaConnect.js';
 import { decryptSecret } from '../../../src/secrets.js';
+import { notDemo } from '../sandbox.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -33,7 +34,7 @@ export function healthRoutes(db, { notify = null, graphVersion = '', meta = null
   router.get('/health', need('view', 'see'), async (_req, res) => {
     const now = new Date();
     const [channels, latest, brokeHour, groups, failedPays, lastPays, inLastHour, in24, lastIn, couriers, capiFailed, hooksFailed, stores] = await Promise.all([
-      db.channels.find({}, { workspace_id: 1, platform: 1, name: 1, external_id: 1, needs_reconnect: 1, meta_restricted: 1 }).lean(),
+      db.channels.find(await notDemo(db), { workspace_id: 1, platform: 1, name: 1, external_id: 1, needs_reconnect: 1, meta_restricted: 1 }).lean(),
       db.connectionEvents.aggregate([{ $sort: { created_at: -1, _id: -1 } },
         { $group: { _id: { kind: '$kind', ext: '$external_id', shop: '$shop_id' }, status: { $first: '$status' }, event: { $first: '$event' }, code: { $first: '$error_code' }, error: { $first: '$error_message' },
           token: { $first: '$token_type' }, at: { $first: '$created_at' }, brand: { $first: '$brand_id' } } }]),
@@ -135,7 +136,7 @@ export function healthRoutes(db, { notify = null, graphVersion = '', meta = null
   });
 
   router.post('/health/notify-all', need('pause'), async (req, res) => {
-    const broken = await db.channels.find({ needs_reconnect: true }, { workspace_id: 1 }).lean();
+    const broken = await db.channels.find({ ...(await notDemo(db)), needs_reconnect: true }, { workspace_id: 1 }).lean();
     const brands = await db.workspaces.find({ _id: { $in: broken.map((c) => c.workspace_id) } }, { brand_group: 1 }).lean();
     const shops = [...new Set(brands.map((w) => w.brand_group ?? w._id))];
     let sent = 0;

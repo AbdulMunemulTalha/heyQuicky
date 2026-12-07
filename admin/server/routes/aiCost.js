@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { dhakaDayStart } from '../../../src/dashboard/util.js';
 import { need } from '../permissions.js';
 import { shopRows } from '../shops.js';
+import { notDemo } from '../sandbox.js';
 
 const DAY = 86_400_000;
 const round = (n, d = 2) => Math.round((n ?? 0) * 10 ** d) / 10 ** d;
@@ -28,25 +29,26 @@ export function aiCostRoutes(db, { config = {} } = {}) {
     const from = new Date(now - days * DAY);
     const prevFrom = new Date(now - 2 * days * DAY);
     const at = { $gte: from, $lt: now };
+    const demo = await notDemo(db);
     const totals = (match) => db.aiReplies.aggregate([{ $match: match }, { $group: { _id: null, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } },
       input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' }, saved: { $sum: '$saved' } } }]);
     const dayKey = { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: 'Asia/Dhaka' } };
     const paid = { kind: { $ne: 'saved' } };
     // AIC-04 / AIC-08: AI cost for chats that ended in an AI order, per shop, for a window.
-    const ordersIn = (window) => db.orders.aggregate([{ $match: { created_at: window, source: 'ai', status: { $ne: 'cancelled' }, conversation_id: { $ne: null } } },
+    const ordersIn = (window) => db.orders.aggregate([{ $match: { ...demo, created_at: window, source: 'ai', status: { $ne: 'cancelled' }, conversation_id: { $ne: null } } },
       { $lookup: { from: 'ai_replies', localField: 'conversation_id', foreignField: 'conversation_id', as: 'r', pipeline: [{ $project: { cost_bdt: 1 } }] } },
       { $group: { _id: '$workspace_id', orders: { $sum: 1 }, cost: { $sum: { $sum: '$r.cost_bdt' } }, gmv: { $sum: { $ifNull: ['$subtotal', 0] } } } }]);
     const [cur, prev, byType, saved, spam, spamComments, cacheDays, byModel, metaAll, metaWa, rows, aiOrders, prevOrders] = await Promise.all([
-      totals({ created_at: at, ...paid }),
-      totals({ created_at: { $gte: prevFrom, $lt: from }, ...paid }),
-      db.aiReplies.aggregate([{ $match: { created_at: at, ...paid } }, { $group: { _id: { $ifNull: ['$message_type', 'text'] }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
-      db.aiReplies.countDocuments({ created_at: at, kind: 'saved' }),
-      db.conversations.countDocuments({ spam: true, created_at: at }),
+      totals({ ...demo, created_at: at, ...paid }),
+      totals({ ...demo, created_at: { $gte: prevFrom, $lt: from }, ...paid }),
+      db.aiReplies.aggregate([{ $match: { ...demo, created_at: at, ...paid } }, { $group: { _id: { $ifNull: ['$message_type', 'text'] }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
+      db.aiReplies.countDocuments({ ...demo, created_at: at, kind: 'saved' }),
+      db.conversations.countDocuments({ ...demo, spam: true, created_at: at }),
       db.comments.countDocuments({ status: 'hidden', hidden_reason: 'Spam', created_at: at }),
-      db.aiReplies.aggregate([{ $match: { created_at: { $gte: dhakaDayStart(now, -13) }, ...paid } }, { $group: { _id: dayKey, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' } } }, { $sort: { _id: 1 } }]),
-      db.aiReplies.aggregate([{ $match: { created_at: at, ...paid } }, { $group: { _id: { provider: { $ifNull: ['$provider', ''] }, model: { $ifNull: ['$model', ''] } }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }, { $sort: { n: -1 } }]),
-      db.messages.aggregate([{ $match: { created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: { $ifNull: ['$workspace_id', 0] }, n: { $sum: 1 }, fee: { $sum: '$meta_fee_bdt' } } }]),
-      db.messages.aggregate([{ $match: { created_at: at, channel: 'whatsapp', direction: 'out' } }, { $group: { _id: { $ifNull: ['$meta_category', 'service'] }, n: { $sum: 1 }, fee: { $sum: { $ifNull: ['$meta_fee_bdt', 0] } } } }]),
+      db.aiReplies.aggregate([{ $match: { ...demo, created_at: { $gte: dhakaDayStart(now, -13) }, ...paid } }, { $group: { _id: dayKey, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' } } }, { $sort: { _id: 1 } }]),
+      db.aiReplies.aggregate([{ $match: { ...demo, created_at: at, ...paid } }, { $group: { _id: { provider: { $ifNull: ['$provider', ''] }, model: { $ifNull: ['$model', ''] } }, n: { $sum: 1 }, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }, { $sort: { n: -1 } }]),
+      db.messages.aggregate([{ $match: { ...demo, created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: { $ifNull: ['$workspace_id', 0] }, n: { $sum: 1 }, fee: { $sum: '$meta_fee_bdt' } } }]),
+      db.messages.aggregate([{ $match: { ...demo, created_at: at, channel: 'whatsapp', direction: 'out' } }, { $group: { _id: { $ifNull: ['$meta_category', 'service'] }, n: { $sum: 1 }, fee: { $sum: { $ifNull: ['$meta_fee_bdt', 0] } } } }]),
       shopRows(db, now),
       ordersIn(at),
       ordersIn({ $gte: prevFrom, $lt: from }),
@@ -62,7 +64,7 @@ export function aiCostRoutes(db, { config = {} } = {}) {
     const rootOf = new Map(brands.map((b) => [b._id, b.brand_group]));
     const metaByShop = new Map();
     for (const m of metaAll) { const r = rootOf.get(m._id) ?? m._id; metaByShop.set(r, (metaByShop.get(r) ?? 0) + m.fee); }
-    const typeByShop = await db.aiReplies.aggregate([{ $match: { created_at: at, ...paid } }, { $group: { _id: { shop: '$shop_id', t: '$message_type' }, n: { $sum: 1 }, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' } } }]);
+    const typeByShop = await db.aiReplies.aggregate([{ $match: { ...demo, created_at: at, ...paid } }, { $group: { _id: { shop: '$shop_id', t: '$message_type' }, n: { $sum: 1 }, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' } } }]);
     const mix = new Map();
     for (const t of typeByShop) {
       const m = mix.get(t._id.shop) ?? { n: 0, voicePhoto: 0, input: 0, cached: 0 };

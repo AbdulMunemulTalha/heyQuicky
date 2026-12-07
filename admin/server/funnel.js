@@ -1,5 +1,6 @@
 import { dhakaDayStart } from '../../src/dashboard/util.js';
 import { sourceOf } from './routes/leads.js';
+import { REAL_SHOP } from './sandbox.js';
 
 // Activation funnel (FN-01 to FN-03). Every step is read from what the shop actually did, so shops that
 // signed up before onboarding events existed still show: products, test chats, orders and payments.
@@ -34,7 +35,7 @@ export function weekOf(d) {
 
 // Each root shop with the time it reached each step (null when it hasn't).
 export async function shopSteps(db, { since }) {
-  const roots = await db.workspaces.find({ brand_group: null, created_at: { $gte: since } }, { name: 1, category: 1, created_at: 1, went_live_at: 1, admin_state: 1, signup_survey: 1 }).lean();
+  const roots = await db.workspaces.find({ ...REAL_SHOP, brand_group: null, created_at: { $gte: since } }, { name: 1, category: 1, created_at: 1, went_live_at: 1, admin_state: 1, signup_survey: 1 }).lean();
   if (!roots.length) return [];
   const rootIds = roots.map((r) => r._id);
   const brands = await db.workspaces.find({ brand_group: { $in: rootIds } }, { brand_group: 1 }).lean();

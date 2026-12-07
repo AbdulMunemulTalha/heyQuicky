@@ -1,6 +1,7 @@
 import { bdPhone } from '../../src/dashboard/util.js';
 import { scanRestricted } from './restricted.js';
 import { STOP_WORDS } from './routes/commerce.js';
+import { REAL_SHOP, notDemo } from './sandbox.js';
 
 // AB-01 and AB-03: the abuse scan. Runs every hour and when staff open the Flags tab; each signal raises one flag.
 const HOUR = 3_600_000;
@@ -27,7 +28,7 @@ async function raise(db, { kind, key, shopIds, signal, detail, since, now }) {
 // AB-01: a broadcast much bigger than the shop's normal, or one where many sends failed (blocked or unreachable) or many replied "stop".
 export async function scanSpam(db, now = new Date()) {
   let raised = 0;
-  const recent = await db.broadcasts.find({ status: 'sent', sent_at: { $gte: new Date(now - 7 * DAY), $lte: now } }, { workspace_id: 1, sent_at: 1, recipients: 1, stats: 1 }).lean();
+  const recent = await db.broadcasts.find({ ...(await notDemo(db)), status: 'sent', sent_at: { $gte: new Date(now - 7 * DAY), $lte: now } }, { workspace_id: 1, sent_at: 1, recipients: 1, stats: 1 }).lean();
   if (!recent.length) return 0;
   const shops = await db.workspaces.find({ _id: { $in: [...new Set(recent.map((b) => b.workspace_id))] } }, { brand_group: 1 }).lean();
   const root = new Map(shops.map((w) => [w._id, rootOf(w)]));
@@ -76,7 +77,7 @@ export function emailKey(email) {
 // AB-03: shops linked by the same owner phone, owner email or payment TrxID. Starter credit farming when two or more
 // of them only ever used free credit.
 export async function scanDuplicates(db, now = new Date()) {
-  const shops = await db.workspaces.find({ $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] }, { name: 1, admin_state: 1, created_at: 1 }).lean();
+  const shops = await db.workspaces.find({ ...REAL_SHOP, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] }, { name: 1, admin_state: 1, created_at: 1 }).lean();
   const ids = new Set(shops.map((s) => s._id));
   const [owners, pays, trial] = await Promise.all([
     db.users.find({ workspace_id: { $in: [...ids] }, role: 'owner' }, { workspace_id: 1, phone: 1, email: 1 }).lean(),

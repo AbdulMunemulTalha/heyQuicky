@@ -3,6 +3,7 @@ import { record } from './audit.js';
 import { shopRows } from './shops.js';
 import { outageGroups, META_STATUS_URL } from './routes/health.js';
 import { loadAlertRules, REPORTS } from './alertRules.js';
+import { REAL_SHOP, notDemo } from './sandbox.js';
 
 // Alerts (AL-01 to AL-12 and the inbox, AL-13). runAlerts() is called every minute: each rule
 // either fires (once per target while open) or clears its open alert. New alerts go to the team channel.
@@ -196,9 +197,9 @@ async function digest(db, team, now, day, host, R) {
   const span = { $gte: from, $lt: to };
   const [cash, newShops, open, broken, failed, held] = await Promise.all([
     db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: span } }, { $group: { _id: null, n: { $sum: '$amount_bdt' } } }]),
-    db.workspaces.countDocuments({ brand_group: null, created_at: span }),
+    db.workspaces.countDocuments({ ...REAL_SHOP, brand_group: null, created_at: span }),
     db.alerts.countDocuments({ status: { $ne: 'resolved' } }),
-    db.channels.countDocuments({ needs_reconnect: true }),
+    db.channels.countDocuments({ ...(await notDemo(db)), needs_reconnect: true }),
     db.platformPayments.countDocuments({ status: 'failed', created_at: span }),
     db.alerts.find({ kind: 'digest', rule: { $nin: [...REPORTS] }, created_at: span }, { rule: 1, title: 1 }).sort({ created_at: 1 }).limit(20).lean(),
   ]);
@@ -232,7 +233,7 @@ const LABEL = { messenger: 'Facebook', instagram: 'Instagram', whatsapp: 'WhatsA
 async function brokenPages(db, team, { now, host, rules }, add) {
   const after = rules.rules['AL-04'].v.broken_min * MIN;
   const rootOf = await rootIds(db);
-  const broken = await db.channels.find({ needs_reconnect: true }, { workspace_id: 1, platform: 1, name: 1 }).lean();
+  const broken = await db.channels.find({ ...(await notDemo(db)), needs_reconnect: true }, { workspace_id: 1, platform: 1, name: 1 }).lean();
   const live = new Set();
   for (const c of broken) {
     const ev = await db.connectionEvents.findOne({ channel_id: c._id, status: 'broken' }, { created_at: 1, error_code: 1, error_message: 1 }).sort({ created_at: -1, _id: -1 }).lean();
@@ -282,7 +283,8 @@ export const CACHE_FLOOR = 0.5;
 async function cacheDrop(db, team, { now, host, rules }, add) {
   const { floor_pct: floorPct, min_replies: minReplies } = rules.rules['AL-06'].v;
   const floor = floorPct / 100;
-  const sums = (from) => db.aiReplies.aggregate([{ $match: { created_at: { $gte: from }, kind: { $ne: 'saved' }, outcome: { $ne: 'failed' } } },
+  const demo = await notDemo(db);
+  const sums = (from) => db.aiReplies.aggregate([{ $match: { ...demo, created_at: { $gte: from }, kind: { $ne: 'saved' }, outcome: { $ne: 'failed' } } },
     { $group: { _id: null, n: { $sum: 1 }, input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' }, saved: { $sum: '$saved' } } }]);
   const [[h], [w]] = await Promise.all([sums(new Date(now - HOUR)), sums(new Date(now - 7 * 24 * HOUR))]);
   const hit = h && h.input + h.cached > 0 ? h.cached / (h.input + h.cached) : null;
@@ -302,7 +304,7 @@ async function cacheDrop(db, team, { now, host, rules }, add) {
 async function outOfCredit(db, team, { now, host, rules }, add, notify) {
   const windowMs = rules.rules['AL-11'].v.window_min * MIN;
   const rootOf = await rootIds(db);
-  const empty = await db.workspaces.find({ brand_group: null, credit_balance: { $lte: 0 }, 'admin_state.suspended_at': null, 'admin_state.churned_at': null }, { name: 1, credit_balance: 1 }).lean();
+  const empty = await db.workspaces.find({ ...REAL_SHOP, brand_group: null, credit_balance: { $lte: 0 }, 'admin_state.suspended_at': null, 'admin_state.churned_at': null }, { name: 1, credit_balance: 1 }).lean();
   const live = new Set();
   if (empty.length) {
     const paid = new Set(await db.platformPayments.distinct('shop_id', { status: 'paid', shop_id: { $in: empty.map((w) => w._id) } }));
@@ -335,8 +337,8 @@ async function losingMoney(db, team, now, day, host, R) {
   const from = new Date(now - 7 * 24 * HOUR);
   const rootOf = await rootIds(db);
   const [ai, meta] = await Promise.all([
-    db.aiReplies.aggregate([{ $match: { created_at: { $gte: from } } }, { $group: { _id: '$workspace_id', cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
-    db.messages.aggregate([{ $match: { created_at: { $gte: from }, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: '$workspace_id', n: { $sum: '$meta_fee_bdt' } } }]),
+    db.aiReplies.aggregate([{ $match: { ...(await notDemo(db)), created_at: { $gte: from } } }, { $group: { _id: '$workspace_id', cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } } } }]),
+    db.messages.aggregate([{ $match: { ...(await notDemo(db)), created_at: { $gte: from }, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: '$workspace_id', n: { $sum: '$meta_fee_bdt' } } }]),
   ]);
   const by = new Map();
   const get = (id) => { const k = rootOf(id); if (!by.has(k)) by.set(k, { cost: 0, charged: 0 }); return by.get(k); };

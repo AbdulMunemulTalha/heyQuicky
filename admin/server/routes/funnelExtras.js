@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { need } from '../permissions.js';
 import { shopSteps, FUNNEL_STEPS } from '../funnel.js';
 import { sandboxOn } from '../../../src/dashboard/aiMode.js';
+import { REAL_SHOP } from '../sandbox.js';
 
 // Activation funnel in Phase 3: signup sources and signup answers (FN-04), Sandbox demo shop use (FN-05).
 const DAY = 86_400_000;
@@ -50,8 +51,8 @@ export async function demoUsage(db, { days = 30, now = new Date() } = {}) {
   const demoShops = [...new Set(leads.map((l) => l.shop_id))];
   const [demoLive, others, othersLive] = await Promise.all([
     db.workspaces.countDocuments({ _id: { $in: demoShops }, went_live_at: { $ne: null } }),
-    db.workspaces.countDocuments({ brand_group: null, created_at: { $gte: since }, _id: { $nin: demoShops } }),
-    db.workspaces.countDocuments({ brand_group: null, created_at: { $gte: since }, _id: { $nin: demoShops }, went_live_at: { $ne: null } }),
+    db.workspaces.countDocuments({ ...REAL_SHOP, brand_group: null, created_at: { $gte: since }, _id: { $nin: demoShops } }),
+    db.workspaces.countDocuments({ ...REAL_SHOP, brand_group: null, created_at: { $gte: since }, _id: { $nin: demoShops }, went_live_at: { $ne: null } }),
   ]);
   // Where people who didn't finish stopped: the last tour step they reached.
   const stops = new Map();
