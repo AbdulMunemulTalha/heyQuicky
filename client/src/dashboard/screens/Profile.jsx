@@ -159,11 +159,79 @@ export default function Profile() {
             </ul>
             <div><Button size="sm" onClick={() => navigate('/settings/notifications')}>{t('pf.editNotifications')}</Button></div>
           </section>
+
+          <YourData t={t} d={d} onChange={(data) => setD((x) => ({ ...x, data }))} />
         </div>
       </div>
       {pw && <PasswordDialog t={t} onClose={() => setPw(false)} onDone={() => { setPw(false); load(); }} />}
       {askPw && <ConfirmPassword t={t} busy={busy} onClose={() => setAskPw(false)} onConfirm={(p) => save(p)} />}
     </div>
+  );
+}
+
+// AB-05 / AB-06: the owner asks for a copy of the shop's data or for the account to be deleted. Both go to the
+// HeyQuicky team, who handle them within 30 days; a deletion is checked and approved before it runs.
+function YourData({ t, d, onChange }) {
+  const [busy, setBusy] = useState('');
+  const [del, setDel] = useState(false);
+  if (!d.owner) {
+    return (
+      <section className="card pf-card">
+        <h3>{t('pf.data.title')}</h3>
+        <small className="muted">{t('pf.data.ownerOnly')}</small>
+      </section>
+    );
+  }
+  const x = d.data ?? {};
+  async function run(key, path, okText) {
+    setBusy(key);
+    try { onChange(await dash(path, { method: 'POST', body: {} })); toast(okText, 'green'); } catch (err) { toast(err.message, 'red'); }
+    setBusy('');
+  }
+  const exp = x.export;
+  const gone = x.deletion;
+  return (
+    <section className="card pf-card">
+      <h3>{t('pf.data.title')}</h3>
+      <ul className="pf-rows">
+        <li>
+          <span className="grow"><strong>{t('pf.data.export')}</strong>
+            <small className="muted">{!exp ? t('pf.data.exportHow') : exp.status === 'received' ? t('pf.data.exportAsked', { d: t.date(exp.at), due: t.date(exp.dueAt) }) : t('pf.data.exportSent', { d: t.date(exp.expiresAt) })}</small></span>
+          {exp ? <Pill tone={exp.status === 'received' ? 'yellow' : 'green'}>{exp.status === 'received' ? t('pf.data.asked') : t('pf.data.linkSent')}</Pill>
+            : <Button size="sm" busy={busy === 'export'} onClick={() => run('export', '/profile/export-request', t('pf.data.exportOk'))}>{t('pf.data.exportBtn')}</Button>}
+        </li>
+        <li>
+          <span className="grow"><strong>{t('pf.data.delete')}</strong>
+            <small className="muted">{!gone ? t('pf.data.deleteHow') : gone.status === 'scheduled' ? t('pf.data.deleteScheduled', { d: t.date(gone.runAfter) }) : t('pf.data.deleteAsked', { d: t.date(gone.at), due: t.date(gone.dueAt) })}</small></span>
+          {gone ? <><Pill tone="red">{t('pf.data.asked')}</Pill><button type="button" className="pf-link" disabled={busy === 'withdraw'} onClick={() => run('withdraw', '/profile/delete-request/withdraw', t('pf.data.withdrawn'))}>{t('pf.data.withdraw')}</button></>
+            : <Button size="sm" className="pf-danger" onClick={() => setDel(true)}>{t('pf.data.deleteBtn')}</Button>}
+        </li>
+      </ul>
+      {del && <DeleteDialog t={t} shopName={x.shopName} onClose={() => setDel(false)} onDone={(data) => { setDel(false); onChange(data); toast(t('pf.data.deleteOk'), 'green'); }} />}
+    </section>
+  );
+}
+
+function DeleteDialog({ t, shopName, onClose, onDone }) {
+  const [confirm, setConfirm] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ok = confirm.trim().toLowerCase() === String(shopName ?? '').trim().toLowerCase();
+  async function send() {
+    setBusy(true);
+    try { onDone(await dash('/profile/delete-request', { method: 'POST', body: { confirm, reason } })); } catch (err) { toast(err.message, 'red'); setBusy(false); }
+  }
+  return (
+    <Modal title={t('pf.data.deleteTitle')} onClose={onClose} width={440} footer={(
+      <><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="danger-solid" busy={busy} disabled={!ok} onClick={send}>{t('pf.data.deleteSend')}</Button></>
+    )}>
+      <div className="pf-form">
+        <p className="small">{t('pf.data.deleteWhat')}</p>
+        <p className="small muted">{t('pf.data.deleteKeep')}</p>
+        <label className="field"><span className="field-label">{t('pf.data.reason')}</span><textarea className="input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <label className="field"><span className="field-label">{t('pf.data.typeName', { n: shopName })}</span><input className="input" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></label>
+      </div>
+    </Modal>
   );
 }
 
