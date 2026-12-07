@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { courierRecord } from '../../dashboard/courierCheck.js';
 import { InboxError } from '../../inbox.js';
 import { can, need } from '../../dashboard/permissions.js';
 import { audit, clampInt, csv, escapeRegex, bdPhone } from '../../dashboard/util.js';
@@ -9,7 +10,7 @@ import { stage, orderTotal } from '../../dashboard/orderOps.js';
 const FILTERS = ['all', 'repeat', 'vip', 'high_risk'];
 
 // Screen 04: everyone who messaged, commented or ordered, with their record across channels (CRM-01/02).
-export function customerRoutes(db, _config, { auth, adapters }) {
+export function customerRoutes(db, config, { auth, adapters, fetchImpl }) {
   const router = Router();
 
   const mask = (p) => `${p.slice(0, 3)}••••${p.slice(-3)}`;
@@ -81,7 +82,7 @@ export function customerRoutes(db, _config, { auth, adapters }) {
     // Courier record across shops, refreshed once a day (CRM-02).
     if (c.phones[0] && (!c.courier_check?.checked_at || Date.now() - new Date(c.courier_check.checked_at) > 86_400_000)) {
       try {
-        const check = { ...(await adapters.fraud.check(c.phones[0])), checked_at: new Date() };
+        const check = { ...(await courierRecord(db, config, adapters, c.workspace_id, c.phones[0], fetchImpl)), checked_at: new Date() };
         await db.customers.updateOne({ _id: c._id }, { $set: { courier_check: check } });
         c = { ...c, courier_check: check };
       } catch { /* keep the old record */ }
@@ -112,7 +113,7 @@ export function customerRoutes(db, _config, { auth, adapters }) {
       area: c.area || '', address: c.address || '', tags: c.tags ?? [], vip: Boolean(c.vip), aiOff: Boolean(c.ai_off), blocked: Boolean(c.blocked),
       stats: { orders: c.stats?.orders ?? 0, delivered: c.stats?.delivered ?? 0, returned: c.stats?.returned ?? 0, cancelled: c.stats?.cancelled ?? 0, spent: c.stats?.spent ?? 0 },
       deliveredRate: deliveredRate(c.stats),
-      check: c.courier_check && { delivered: c.courier_check.delivered, total: c.courier_check.total, rate: c.courier_check.rate, sample: c.courier_check.source === 'sample' },
+      check: c.courier_check && { delivered: c.courier_check.delivered, total: c.courier_check.total, rate: c.courier_check.rate, by: c.courier_check.by ?? [], sample: c.courier_check.source === 'sample' },
       risk, sharedRisk: shared?.level ?? null, channels: [...new Set(conversations.map((cv) => channels.get(cv.channel_id)).filter(Boolean))],
       conversationId: conversations.sort((a, b) => new Date(b.last_message_at ?? 0) - new Date(a.last_message_at ?? 0))[0]?._id ?? null,
       timeline, notes: notes.map((n) => ({ id: n._id, text: n.text, by: authors.get(n.author_user_id) ?? '', at: n.created_at })),

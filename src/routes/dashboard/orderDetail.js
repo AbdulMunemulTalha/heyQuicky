@@ -6,6 +6,7 @@ import { can, need } from '../../dashboard/permissions.js';
 import { audit, bdPhone, escapeRegex } from '../../dashboard/util.js';
 import { riskFor } from '../../dashboard/risk.js';
 import { decryptSecret } from '../../secrets.js';
+import { courierRecord } from '../../dashboard/courierCheck.js';
 import { COURIERS, courierClient, toPipeline } from '../../adapters/couriers.js';
 import { NEXT, stage, orderTotal, changeStatus, bookCourier, adjustStock, courierStatusChanged, autoBook } from '../../dashboard/orderOps.js';
 import { zonesFor, priceOrder, cleanCustomer, daysFor } from '../../dashboard/orderBuild.js';
@@ -28,10 +29,10 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
   }
 
   // Cross-merchant delivery record for a phone, cached on the customer for a day (CRM-02).
-  async function courierCheck(customer, phone) {
+  async function courierCheck(customer, phone, workspaceId = customer?.workspace_id) {
     if (customer?.courier_check?.checked_at && Date.now() - new Date(customer.courier_check.checked_at) < 86_400_000) return customer.courier_check;
     try {
-      const r = await adapters.fraud.check(phone);
+      const r = await courierRecord(db, config, adapters, customer?.workspace_id ?? workspaceId, phone, fetchImpl);
       const check = { ...r, checked_at: new Date() };
       if (customer) await db.customers.updateOne({ _id: customer._id }, { $set: { courier_check: check } });
       return check;
@@ -87,13 +88,13 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
     if (!phone) throw new InboxError(400, 'Enter an 11-digit Bangladeshi mobile number');
     const customer = await db.customers.findOne({ workspace_id: req.user.workspace_id, phones: phone }).lean();
     const last = customer ? await db.orders.findOne({ customer_id: customer._id }).sort({ created_at: -1 }).lean() : null;
-    const check = await courierCheck(customer, phone);
+    const check = await courierCheck(customer, phone, req.user.workspace_id);
     const risk = riskFor({ delivered: customer?.stats?.delivered, returned: customer?.stats?.returned, cancelled: customer?.stats?.cancelled,
       courierRate: check?.rate ?? null, courierTotal: check?.total ?? 0 });
     res.json({
       phone, known: Boolean(customer), name: customer?.name ?? '', orders: customer?.stats?.orders ?? 0, lastOrderAt: last?.created_at ?? null,
       lastAddress: last ? { address: last.address, district: last.district, thana: last.thana, zone: last.area } : null,
-      check: check && { delivered: check.delivered, total: check.total, rate: check.rate, couriers: check.couriers, sample: check.source === 'sample' }, risk,
+      check: check && { delivered: check.delivered, total: check.total, rate: check.rate, couriers: check.couriers, by: check.by ?? [], sample: check.source === 'sample' }, risk,
     });
   });
 
@@ -242,7 +243,7 @@ export function orderDetailRoutes(db, config, { auth, emit, inbox, adapters, fet
         id: customer?._id ?? null, name: order.customer_name, phone: showPhones ? order.phone : `${order.phone.slice(0, 3)}••••${order.phone.slice(-3)}`, rawPhone: showPhones ? order.phone : null,
         orders: customer?.stats?.orders ?? 1, spent: customer?.stats?.spent ?? 0, conversationId,
       },
-      check: check && { delivered: check.delivered, returned: check.returned, total: check.total, rate: check.rate, sample: check.source === 'sample' }, risk,
+      check: check && { delivered: check.delivered, returned: check.returned, total: check.total, rate: check.rate, by: check.by ?? [], sample: check.source === 'sample' }, risk,
       changeRequest: order.change_request?.status === 'open' ? order.change_request : null,
       courier: order.courier, consignmentId: order.consignment_id,
       storePush: order.store_push && { kind: order.store_push.kind, status: order.store_push.status, name: order.store_push.name ?? '', error: order.store_push.error ?? '' },

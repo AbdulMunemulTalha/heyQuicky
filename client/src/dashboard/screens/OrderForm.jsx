@@ -6,6 +6,7 @@ import { Link, navigate } from '../lib/router.jsx';
 import { DISTRICTS, DHAKA_THANAS, splitAddress } from '../lib/bd.js';
 import { Icon } from '../ui/icons.jsx';
 import { Button, Card, Checkbox, ErrorState, Pill, Skeleton, toast } from '../ui/kit.jsx';
+import { CourierBreakdown, hasRate } from '../ui/CourierBreakdown.jsx';
 import './orders.css';
 
 // Bangladeshi mobile check, same rules as the server (ORD-10): 11 digits, 013–019, Bangla digits allowed.
@@ -161,8 +162,9 @@ export default function OrderForm({ params, query }) {
               <div className={`of-lookup risk-${lookup.risk.level}`}>
                 <div className="row">
                   <Pill tone={lookup.risk.level === 'low' ? 'green' : lookup.risk.level === 'medium' ? 'yellow' : 'red'}>{t(`of.risk.${lookup.risk.level}`)}</Pill>
-                  {lookup.check && <span>{t('of.lookupLine', { pct: Math.round((lookup.check.rate ?? 0) * 100), d: lookup.check.delivered, couriers: lookup.check.couriers.join(', ') })}</span>}
+                  {hasRate(lookup.check) && lookup.check.total > 0 && <span>{t('of.lookupLine', { pct: Math.round(lookup.check.rate * 100), d: lookup.check.delivered, couriers: lookup.check.couriers.join(', ') })}</span>}
                 </div>
+                <CourierBreakdown t={t} check={lookup.check} />
                 <small>{lookup.known ? t('of.returning', { n: lookup.orders, ago: lookup.lastOrderAt ? t.agoLong(lookup.lastOrderAt) : '-' }) : t('of.newCustomer')}{lookup.risk.level !== 'low' && ` · ${lookup.risk.action}`}</small>
                 {lookup.check?.sample && <small className="faint">{t('od.sampleData')}</small>}
               </div>

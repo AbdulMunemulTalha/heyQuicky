@@ -5,6 +5,7 @@ import { useDash } from '../lib/context.js';
 import { navigate, setQuery } from '../lib/router.jsx';
 import { Icon } from '../ui/icons.jsx';
 import { Avatar, Button, Card, Empty, ErrorState, Pill, Skeleton, toast } from '../ui/kit.jsx';
+import { CourierBreakdown, hasRate } from '../ui/CourierBreakdown.jsx';
 import { STATUS_TONE } from './Orders.jsx';
 import './customers.css';
 
@@ -121,8 +122,9 @@ function Profile({ id, t, onChanged }) {
         <div className="row"><strong className="small">{t('cu.beforeShip')}</strong><span className="grow" /><Pill tone={safe ? 'green' : c.risk.level === 'medium' ? 'yellow' : 'red'}>{t(`cu.risk.${c.risk.level}`)}</Pill></div>
         <div className="cu-ship-nums">
           <div><strong>{t.digits(c.stats.delivered)} / {t.digits(c.stats.delivered + c.stats.returned)}</strong><small>{t('cu.deliveredWithYou')}</small></div>
-          {c.check && <div><strong>{t.pct((c.check.rate ?? 0) * 100)}</strong><small>{t('cu.allCouriers', { d: c.check.delivered, n: c.check.total })}</small></div>}
+          {hasRate(c.check) && <div><strong>{t.pct(c.check.rate * 100)}</strong><small>{c.check.total ? t('cu.allCouriers', { d: c.check.delivered, n: c.check.total }) : t('od.allCouriers')}</small></div>}
         </div>
+        <CourierBreakdown t={t} check={c.check} />
         <small>{safe ? t('cu.safeCod') : c.risk.action}</small>
         {c.sharedRisk && c.sharedRisk !== 'low' && <small>{t('cu.sharedRisk', { level: t(`cu.risk.${c.sharedRisk}`) })}</small>}
         {c.check?.sample && <small className="faint">{t('od.sampleData')}</small>}

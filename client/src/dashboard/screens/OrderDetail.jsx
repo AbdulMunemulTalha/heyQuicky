@@ -5,6 +5,7 @@ import { useDash } from '../lib/context.js';
 import { Link, navigate } from '../lib/router.jsx';
 import { Icon } from '../ui/icons.jsx';
 import { Avatar, Button, Card, ErrorState, Modal, Pill, Skeleton, toast } from '../ui/kit.jsx';
+import { CourierBreakdown, hasRate } from '../ui/CourierBreakdown.jsx';
 import { STATUS_TONE, CancelDialog } from './Orders.jsx';
 import './orders.css';
 
@@ -173,8 +174,9 @@ export default function OrderDetail({ params }) {
             {o.check && (
               <div className={`od-check risk-${o.risk.level}`}>
                 <div className="row"><strong>{t('od.courierCheck', { level: t(`risk.${o.risk.level}`) })}</strong><span className="grow" /><small>{t('od.allCouriers')}</small></div>
-                <div className="meter"><span style={{ width: `${Math.round((o.check.rate ?? 0) * 100)}%` }} /></div>
-                <small>{t('od.checkLine', { d: o.check.delivered, r: o.check.returned ?? o.check.total - o.check.delivered })}{o.risk.level !== 'low' && ` ${t(`od.riskAction.${o.risk.level}`)}`}</small>
+                {hasRate(o.check) && <div className="meter"><span style={{ width: `${Math.round(o.check.rate * 100)}%` }} /></div>}
+                <small>{o.check.total > 0 && t('od.checkLine', { d: o.check.delivered, r: o.check.returned ?? o.check.total - o.check.delivered })}{o.risk.level !== 'low' && ` ${t(`od.riskAction.${o.risk.level}`)}`}</small>
+                <CourierBreakdown t={t} check={o.check} />
                 {o.check.sample && <small className="faint">{t('od.sampleData')}</small>}
               </div>
             )}
