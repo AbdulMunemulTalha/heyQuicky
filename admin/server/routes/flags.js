@@ -5,6 +5,7 @@ import { FEATURES, FEATURE_IDS } from '../../../src/dashboard/featureCatalog.js'
 import { MODES, flagOn, clearFlagCache, shopType } from '../../../src/dashboard/featureFlags.js';
 import { BUSINESS_TYPES } from '../../../src/dashboard/settings.js';
 import { dhakaDay } from '../../../src/dashboard/featureUse.js';
+import { REAL_SHOP } from '../sandbox.js';
 
 // AC-03 · Per-shop feature flags (Founder). A flag limits one seller feature to its rollout; removing it turns the
 // feature back on for everyone. The table shows how many shops have it, uses and server errors over 7 days.
@@ -33,7 +34,7 @@ export function flagRoutes(db) {
   router.get('/flags', need('view', 'see'), async (_req, res) => {
     const [flags, roots] = await Promise.all([
       db.featureFlags.find({}).sort({ updated_at: -1 }).lean(),
-      db.workspaces.find({ $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }], 'admin_state.suspended_at': null }, { name: 1, category: 1 }).lean(),
+      db.workspaces.find({ ...REAL_SHOP, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }], 'admin_state.suspended_at': null }, { name: 1, category: 1 }).lean(),
     ]);
     const since = dhakaDay(new Date(Date.now() - 6 * DAY));
     const usage = flags.length ? await db.featureEvents.aggregate([

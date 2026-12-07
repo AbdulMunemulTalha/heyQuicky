@@ -6,6 +6,7 @@ import { aiModeOf, practiceOn } from '../../src/dashboard/aiMode.js';
 import { modulesFor } from '../../src/dashboard/settings.js';
 import { dhakaDayStart } from '../../src/dashboard/util.js';
 import { dayKey, rollupsFrom, sumDays } from './rollups.js';
+import { REAL_SHOP } from './sandbox.js';
 
 const DAY = 86_400_000;
 export const TABS = ['all', 'active', 'trial', 'at-risk', 'losing-money', 'ai-off', 'churned'];
@@ -42,7 +43,7 @@ const cityOf = (location) => String(location ?? '').split(',')[0].trim();
 // Every main shop with its brands. `ids` limits it to some shops.
 async function groups(db, ids = null) {
   const filter = ids ? { $or: [{ _id: { $in: ids } }, { brand_group: { $in: ids } }] } : {};
-  const all = await db.workspaces.find(filter).lean();
+  const all = await db.workspaces.find({ ...filter, ...REAL_SHOP }).lean();
   const roots = all.filter((w) => !w.brand_group);
   const rootOf = new Map(all.map((w) => [w._id, w.brand_group ?? w._id]));
   const brands = new Map(roots.map((r) => [r._id, []]));

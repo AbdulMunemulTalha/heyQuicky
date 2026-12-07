@@ -1,6 +1,7 @@
 import { dhakaDayStart } from '../../src/dashboard/util.js';
 import { readSetting, writeSetting } from '../../src/dashboard/platformConfig.js';
 import { shopRows } from './shops.js';
+import { notDemo } from './sandbox.js';
 
 // Rollups: per workspace and Dhaka day totals in `shop_daily_stats`, and a daily health score snapshot per main
 // shop in `health_scores`. Screens read finished days from here and today live, so today's numbers are never stale.
@@ -21,12 +22,13 @@ const r2 = (n) => Math.round((n ?? 0) * 100) / 100;
 // Totals per (workspace, day) from `from` (a Dhaka day start) up to `to`.
 async function totals(db, from, to) {
   const at = { $gte: from, $lt: to };
+  const demo = await notDemo(db);
   const by = (field) => ({ _id: { w: field, d: keyExpr } });
   const [orders, ai, charged, meta, cash] = await Promise.all([
-    db.orders.aggregate([{ $match: { created_at: at } }, { $group: { ...by('$workspace_id'), orders: { $sum: 1 }, orders_kept: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 0, 1] } } } }]),
-    db.aiReplies.aggregate([{ $match: { created_at: at } }, { $group: { ...by('$workspace_id'), ai_replies: { $sum: 1 }, ai_cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
-    db.credit.aggregate([{ $match: { type: 'ai_reply', created_at: at } }, { $group: { ...by('$workspace_id'), ai_charged: { $sum: { $abs: '$amount' } } } }]),
-    db.messages.aggregate([{ $match: { created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { ...by('$workspace_id'), meta_fees: { $sum: '$meta_fee_bdt' } } }]),
+    db.orders.aggregate([{ $match: { ...demo, created_at: at } }, { $group: { ...by('$workspace_id'), orders: { $sum: 1 }, orders_kept: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 0, 1] } } } }]),
+    db.aiReplies.aggregate([{ $match: { ...demo, created_at: at } }, { $group: { ...by('$workspace_id'), ai_replies: { $sum: 1 }, ai_cost: { $sum: { $ifNull: ['$cost_bdt', 0] } } } }]),
+    db.credit.aggregate([{ $match: { ...demo, type: 'ai_reply', created_at: at } }, { $group: { ...by('$workspace_id'), ai_charged: { $sum: { $abs: '$amount' } } } }]),
+    db.messages.aggregate([{ $match: { ...demo, created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { ...by('$workspace_id'), meta_fees: { $sum: '$meta_fee_bdt' } } }]),
     db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: at } }, { $group: { ...by('$shop_id'), cash: { $sum: '$amount_bdt' } } }]),
   ]);
   const rows = new Map();

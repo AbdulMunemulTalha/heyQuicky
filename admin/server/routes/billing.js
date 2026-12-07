@@ -3,6 +3,7 @@ import { addCredit } from '../../../src/dashboard/credit.js';
 import { record } from '../audit.js';
 import { need } from '../permissions.js';
 import { csv, dhakaTime, shopNames } from '../util.js';
+import { REAL_SHOP } from '../sandbox.js';
 
 const DAY = 86_400_000;
 const taka = (n) => `৳${Number(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -38,7 +39,7 @@ export function billingRoutes(db) {
     const at = { $gte: from, $lt: to };
     const [paid, liability, pendingTopups, failed, starter, refunds, grants] = await Promise.all([
       db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: at } }, { $group: { _id: '$purpose', n: { $sum: '$amount_bdt' } } }]),
-      db.workspaces.aggregate([{ $match: { brand_group: null, credit_balance: { $gt: 0 } } }, { $group: { _id: null, n: { $sum: '$credit_balance' } } }]),
+      db.workspaces.aggregate([{ $match: { ...REAL_SHOP, brand_group: null, credit_balance: { $gt: 0 } } }, { $group: { _id: null, n: { $sum: '$credit_balance' } } }]),
       db.credit.find({ type: 'top_up', status: 'pending' }, { amount: 1, created_at: 1 }).lean(),
       db.platformPayments.find({ status: { $in: ['failed', 'pending'] }, created_at: { $gte: new Date(Date.now() - 7 * DAY) } }, { amount_bdt: 1, created_at: 1 }).lean(),
       db.credit.aggregate([{ $match: { type: 'trial', created_at: at } }, { $group: { _id: '$workspace_id', n: { $sum: '$amount' } } }]),
@@ -117,7 +118,7 @@ export function billingRoutes(db) {
 
   // BC-04: unused credit by how long since the shop last spent any.
   router.get('/billing/liability', need('view', 'see'), async (_req, res) => {
-    const shops = await db.workspaces.find({ brand_group: null, credit_balance: { $gt: 0 } }, { name: 1, credit_balance: 1, created_at: 1 }).lean();
+    const shops = await db.workspaces.find({ ...REAL_SHOP, brand_group: null, credit_balance: { $gt: 0 } }, { name: 1, credit_balance: 1, created_at: 1 }).lean();
     const ids = shops.map((s) => s._id);
     const brands = await db.workspaces.find({ brand_group: { $in: ids } }, { brand_group: 1 }).lean();
     const rootOf = new Map([...ids.map((i) => [i, i]), ...brands.map((b) => [b._id, b.brand_group])]);

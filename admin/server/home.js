@@ -3,6 +3,7 @@ import { plansFrom } from '../../src/dashboard/plans.js';
 import { STAGES } from '../../src/leads.js';
 import { AT_RISK_BELOW, shopRows } from './shops.js';
 import { dayKey, perDay, rollupsFrom } from './rollups.js';
+import { REAL_SHOP, notDemo } from './sandbox.js';
 
 // Home (HOME-01 to HOME-09): today's money, cost, shops, activation and what needs a person.
 // Period numbers are read live; the 14-day chart and the shop list read the daily rollups for finished days.
@@ -26,12 +27,13 @@ export function periods(range, now = new Date()) {
 
 async function money(db, from, to) {
   const at = { $gte: from, $lt: to };
+  const demo = await notDemo(db);
   const [paid, ai, meta, gmv] = await Promise.all([
     db.platformPayments.aggregate([{ $match: { status: 'paid', created_at: at } }, { $group: { _id: '$gateway', n: { $sum: '$amount_bdt' } } }]),
-    db.aiReplies.aggregate([{ $match: { created_at: at } }, { $group: { _id: null, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } },
+    db.aiReplies.aggregate([{ $match: { ...demo, created_at: at } }, { $group: { _id: null, cost: { $sum: { $ifNull: ['$cost_bdt', 0] } }, charged: { $sum: { $ifNull: ['$credit_charged', 0] } },
       input: { $sum: '$input_tokens' }, cached: { $sum: '$cache_read_tokens' }, saved: { $sum: '$saved' }, n: { $sum: 1 } } }]),
-    db.messages.aggregate([{ $match: { created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: null, n: { $sum: '$meta_fee_bdt' } } }]),
-    db.orders.aggregate([{ $match: { created_at: at, status: { $ne: 'cancelled' } } },
+    db.messages.aggregate([{ $match: { ...demo, created_at: at, meta_fee_bdt: { $gt: 0 } } }, { $group: { _id: null, n: { $sum: '$meta_fee_bdt' } } }]),
+    db.orders.aggregate([{ $match: { ...demo, created_at: at, status: { $ne: 'cancelled' } } },
       { $group: { _id: { $eq: ['$source', 'ai'] }, n: { $sum: { $subtract: [{ $add: [{ $ifNull: ['$subtotal', 0] }, { $ifNull: ['$delivery_charge', 0] }] }, { $ifNull: ['$discount', 0] }] } }, c: { $sum: 1 } } }]),
   ]);
   const a = ai[0] ?? {};
@@ -59,23 +61,24 @@ export async function homeData(db, { range = 'today', now = new Date(), env = pr
   const [cur, prev, rows] = await Promise.all([money(db, p.from, p.to), money(db, p.prevFrom, p.prevTo), shopRows(db, now)]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const at = { $gte: p.from, $lt: p.to };
+  const demo = await notDemo(db);
 
   const [newShops, stageEvents, captured, pendingTopups, failedPays, brokenChannels, stuck, spamConvs, savedAnswers, connEvents, daily] = await Promise.all([
-    db.workspaces.countDocuments({ brand_group: null, created_at: at }),
+    db.workspaces.countDocuments({ ...REAL_SHOP, brand_group: null, created_at: at }),
     db.leadStageEvents.aggregate([{ $match: { at } }, { $group: { _id: '$to_stage', n: { $sum: 1 } } }]),
     db.leads.countDocuments({ created_at: at }),
     db.credit.find({ type: 'top_up', status: 'pending' }, { workspace_id: 1, amount: 1, method: 1, created_at: 1 }).sort({ created_at: 1 }).lean(),
     db.platformPayments.find({ status: 'failed', created_at: { $gte: new Date(now - DAY) } }, { shop_id: 1, amount_bdt: 1, gateway: 1, failure_reason: 1, created_at: 1 }).sort({ created_at: 1 }).lean(),
-    db.channels.find({ needs_reconnect: true }, { workspace_id: 1, platform: 1, name: 1 }).lean(),
+    db.channels.find({ ...demo, needs_reconnect: true }, { workspace_id: 1, platform: 1, name: 1 }).lean(),
     db.leads.countDocuments({ stage: 'page_connected', stage_changed_at: { $lt: new Date(now - 2 * DAY) } }),
-    db.conversations.countDocuments({ spam: true, created_at: at }),
-    db.aiReplies.countDocuments({ kind: 'saved', created_at: at }),
+    db.conversations.countDocuments({ ...demo, spam: true, created_at: at }),
+    db.aiReplies.countDocuments({ ...demo, kind: 'saved', created_at: at }),
     db.connectionEvents.aggregate([{ $sort: { created_at: -1, _id: -1 } }, { $group: { _id: { kind: '$kind', ext: '$external_id' }, status: { $first: '$status' }, shop: { $first: '$shop_id' }, at: { $first: '$created_at' }, error: { $first: '$error_message' } } }]),
     cashAndCost(db, now),
   ]);
 
   // HOME-06: connection summary by kind.
-  const channelCounts = await db.channels.aggregate([{ $group: { _id: '$platform', n: { $sum: 1 }, broken: { $sum: { $cond: ['$needs_reconnect', 1, 0] } } } }]);
+  const channelCounts = await db.channels.aggregate([{ $match: demo }, { $group: { _id: '$platform', n: { $sum: 1 }, broken: { $sum: { $cond: ['$needs_reconnect', 1, 0] } } } }]);
   const kindOf = (k) => connEvents.filter((e) => e._id.kind === k);
   const connections = [
     ...channelCounts.filter((c) => c._id !== 'web').map((c) => ({ key: c._id, label: PLATFORM[c._id] ?? c._id, total: c.n, broken: c.broken })),

@@ -4,6 +4,7 @@ import { record } from '../audit.js';
 import { csv, dhakaTime } from '../util.js';
 import { shopRows } from '../shops.js';
 import { plansFrom } from '../../../src/dashboard/plans.js';
+import { REAL_SHOP } from '../sandbox.js';
 
 // Revenue analytics (RV-01 to RV-06).
 // A shop's MRR at a moment: the monthly price of the plan it was on then (PLAN_PRICES, or its last plan payment when
@@ -24,7 +25,7 @@ const lastMonths = (now, n) => Array.from({ length: n }, (_, i) => addMonths(mon
 
 async function load(db) {
   const [shops, subs, pays] = await Promise.all([
-    db.workspaces.find({ $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] }, { name: 1, plan: 1, 'settings.plan_period': 1, admin_state: 1, category: 1, created_at: 1 }).lean(),
+    db.workspaces.find({ ...REAL_SHOP, $or: [{ brand_group: null }, { $expr: { $eq: ['$brand_group', '$_id'] } }] }, { name: 1, plan: 1, 'settings.plan_period': 1, admin_state: 1, category: 1, created_at: 1 }).lean(),
     db.subscriptions.find({ source: { $ne: 'seller' } }, { shop_id: 1, old_plan: 1, new_plan: 1, old_period: 1, new_period: 1, created_at: 1 }).sort({ created_at: 1 }).lean(),
     db.platformPayments.find({ status: { $in: ['paid', 'refunded'] } }, { shop_id: 1, purpose: 1, amount_bdt: 1, status: 1, gateway: 1, trx_id: 1, created_at: 1, updated_at: 1 }).sort({ created_at: 1 }).lean(),
   ]);

@@ -12,8 +12,9 @@ const ROUTED = new Set(ROUTE_FEATURES.map((r) => r[2]));
 
 async function shopsAndRoots(db) {
   const all = await db.workspaces.find({}, { brand_group: 1, name: 1, category: 1, settings: 1, went_live_at: 1, created_at: 1, admin_state: 1 }).lean();
-  const rootOf = new Map(all.map((w) => [w._id, w.brand_group ?? w._id]));
-  const roots = all.filter((w) => !w.brand_group || w.brand_group === w._id);
+  // Demo shops (ONB-09) map to null so their use is never counted.
+  const rootOf = new Map(all.map((w) => [w._id, w.settings?.sandbox ? null : w.brand_group ?? w._id]));
+  const roots = all.filter((w) => !w.settings?.sandbox && (!w.brand_group || w.brand_group === w._id));
   return { roots, rootOf };
 }
 
@@ -21,7 +22,7 @@ async function shopsAndRoots(db) {
 async function usage(db, rootOf, from, to, upToToday = false) {
   const out = new Map();
   const add = (feature, brand, n) => {
-    const shop = rootOf.get(brand) ?? brand;
+    const shop = rootOf.has(brand) ? rootOf.get(brand) : brand;
     if (shop == null || !n) return;
     if (!out.has(feature)) out.set(feature, new Map());
     const m = out.get(feature);
@@ -60,14 +61,14 @@ async function standing(db, rootOf) {
     db.users.aggregate([{ $match: { language: 'bn', is_active: { $ne: false } } }, { $group: { _id: '$workspace_id', n: { $sum: 1 } } }]),
     db.pushSubscriptions.aggregate([{ $lookup: { from: 'users', localField: 'user_id', foreignField: '_id', as: 'u' } }, { $unwind: '$u' }, { $group: { _id: '$u.workspace_id', n: { $sum: 1 } } }]),
   ]);
-  const toMap = (rows) => { const m = new Map(); for (const r of rows) { const s = rootOf.get(r._id) ?? r._id; m.set(s, (m.get(s) ?? 0) + r.n); } return m; };
+  const toMap = (rows) => { const m = new Map(); for (const r of rows) { if (rootOf.get(r._id) === null) continue; const s = rootOf.get(r._id) ?? r._id; m.set(s, (m.get(s) ?? 0) + r.n); } return m; };
   return { 'UX-01': toMap(bn), 'INB-12': toMap(push) };
 }
 
 // Shops with a customer message in the window.
 async function activeIn(db, rootOf, from, to) {
   const ids = await db.messages.distinct('workspace_id', { direction: 'in', created_at: { $gte: from, $lt: to } });
-  return new Set(ids.map((w) => rootOf.get(w) ?? w));
+  return new Set(ids.filter((w) => w != null && rootOf.get(w) !== null).map((w) => rootOf.get(w) ?? w));
 }
 
 const merge = (a, b) => { const m = new Map(a ?? []); for (const [k, v] of b ?? []) m.set(k, (m.get(k) ?? 0) + v); return m; };
