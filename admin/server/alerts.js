@@ -2,7 +2,7 @@ import { dhakaDayStart, dhakaHour } from '../../src/dashboard/util.js';
 import { record } from './audit.js';
 import { shopRows } from './shops.js';
 import { outageGroups, META_STATUS_URL } from './routes/health.js';
-import { loadAlertRules, REPORTS } from './alertRules.js';
+import { loadAlertRules, REPORTS, WA_MAX_TO } from './alertRules.js';
 import { REAL_SHOP, notDemo } from './sandbox.js';
 
 // Alerts (AL-01 to AL-12 and the inbox, AL-13). runAlerts() is called every minute: each rule
@@ -28,22 +28,72 @@ export const RULES = {
 export const AUTO_PAUSE_MIN = 10;
 const SYSTEM = { id: null, name: 'Alerts' };
 
-// The team channel: a Slack incoming webhook when ADMIN_ALERT_SLACK_WEBHOOK is set. The WhatsApp group
-// waits for a provider; until then alerts show in the console only. `delivery` is the ST-04 choice.
+// The team channel (ST-04 `delivery`: slack, whatsapp or both).
+// Slack: an incoming webhook in ADMIN_ALERT_SLACK_WEBHOOK.
+// WhatsApp: HeyQuicky's own WhatsApp Business number through the Cloud API. Meta has no group sending, so each
+// alert goes to every team number saved in Platform settings > Alerts. Messages outside a 24-hour chat need an
+// approved template: ADMIN_ALERT_WA_TEMPLATE, a utility template whose body has one {{1}} that holds the alert
+// (Meta doesn't allow line breaks in it, so lines are joined with " · "). Also ADMIN_ALERT_WA_PHONE_ID (the
+// number's phone number ID), ADMIN_ALERT_WA_TOKEN (a system user token with whatsapp_business_messaging) and
+// ADMIN_ALERT_WA_LANG (the template's language code, en if not set).
+export const waParam = (text) => String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' · ').replace(/\s{4,}/g, '   ').slice(0, 1000);
+
 export function teamChannel(env = process.env, fetchImpl = globalThis.fetch) {
   const slack = env.ADMIN_ALERT_SLACK_WEBHOOK || '';
+  const wa = { phoneId: env.ADMIN_ALERT_WA_PHONE_ID || '', token: env.ADMIN_ALERT_WA_TOKEN || '', template: env.ADMIN_ALERT_WA_TEMPLATE || '', lang: env.ADMIN_ALERT_WA_LANG || 'en' };
+  const graph = env.META_GRAPH_VERSION || 'v23.0';
+  const waReady = Boolean(wa.phoneId && wa.token && wa.template);
+
+  async function toSlack(text) {
+    if (!slack) return false;
+    try {
+      const r = await fetchImpl(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+      return r.ok;
+    } catch (err) {
+      console.warn('team alert not sent to Slack:', err.message);
+      return false;
+    }
+  }
+
+  // Returns how many numbers Meta accepted, and the first error.
+  async function toWhatsApp(text, to) {
+    let ok = 0;
+    let error = null;
+    for (const number of to.slice(0, WA_MAX_TO)) {
+      try {
+        const r = await fetchImpl(`https://graph.facebook.com/${graph}/${encodeURIComponent(wa.phoneId)}/messages`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${wa.token}` },
+          body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: number, type: 'template',
+            template: { name: wa.template, language: { code: wa.lang }, components: [{ type: 'body', parameters: [{ type: 'text', text: waParam(text) }] }] } }),
+        });
+        if (r.ok) ok += 1;
+        else {
+          const body = await r.json().catch(() => ({}));
+          error ??= body?.error?.message || `Meta said ${r.status}`;
+        }
+      } catch (err) {
+        error ??= err.message;
+      }
+    }
+    if (error) console.warn('team alert not sent to WhatsApp:', error);
+    return { ok, error };
+  }
+
   return {
     configured: Boolean(slack),
-    whatsapp: false,
-    async send(text, delivery = 'slack') {
-      if (!slack || delivery === 'whatsapp') return [];
-      try {
-        const r = await fetchImpl(slack, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
-        return r.ok ? ['slack'] : [];
-      } catch (err) {
-        console.warn('team alert not sent:', err.message);
-        return [];
-      }
+    whatsapp: waReady,
+    // `to`: the team's WhatsApp numbers (Platform settings > Alerts). Returns where it went: ['slack', 'whatsapp'].
+    async send(text, delivery = 'slack', { to = [] } = {}) {
+      const sent = [];
+      if (delivery !== 'whatsapp' && await toSlack(text)) sent.push('slack');
+      if (delivery !== 'slack' && waReady && to.length && (await toWhatsApp(text, to)).ok) sent.push('whatsapp');
+      return sent;
+    },
+    // Settings > Alerts > Send a test: each channel's own result, with Meta's error if any.
+    async test(text, to = []) {
+      const slackOk = slack ? await toSlack(text) : null;
+      const w = waReady && to.length ? await toWhatsApp(text, to) : null;
+      return { slack: slackOk, whatsapp: w ? { sent: w.ok, of: Math.min(to.length, WA_MAX_TO), error: w.error } : null };
     },
   };
 }
@@ -71,7 +121,7 @@ export async function fireAlert(db, team, { rule, target, title, summary = '', d
     if (err.code === 11000) return null; // another server fired it first
     throw err;
   }
-  const sentTo = hold ? [] : await team.send(message, rules?.delivery);
+  const sentTo = hold ? [] : await team.send(message, rules?.delivery, { to: rules?.waTo ?? [] });
   await db.alerts.updateOne({ _id: row.id }, { $set: { sent_to: sentTo }, $push: { timeline: at(now, hold ? 'Held for the daily summary' : sentTo.length ? `Sent to the team on ${sentTo.join(', ')}` : 'Team channel not set up: shown in the console only') } });
   return { ...row, sent_to: sentTo };
 }

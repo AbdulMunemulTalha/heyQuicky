@@ -1,8 +1,8 @@
 import { readSetting, writeSetting } from '../../src/dashboard/platformConfig.js';
 import { sourceOf } from './routes/leads.js';
 
-// LD-20: posts new leads to the sales team channel (the alerts channel: Slack now, the WhatsApp group once it
-// has a provider) for the chosen triggers: a new lead, a page connected, a first payment. Runs every minute
+// LD-20: posts new leads to the sales team channel (the alerts channel: Slack, the team WhatsApp numbers or both)
+// for the chosen triggers: a new lead, a page connected, a first payment. Runs every minute
 // from the admin jobs and picks up stage changes since the last run. Off until switched on.
 export const LEAD_ALERTS_KEY = 'lead_alerts';
 const CURSOR_KEY = 'lead_alerts_cursor';
@@ -24,7 +24,7 @@ export function leadAlertText(trigger, lead, amount = null) {
     amount ? taka(amount) : null].filter(Boolean).join(' · ');
 }
 
-export async function runLeadAlerts(db, { team, delivery = 'slack', now = new Date() } = {}) {
+export async function runLeadAlerts(db, { team, delivery = 'slack', waTo = [], now = new Date() } = {}) {
   const conf = await loadLeadAlerts(db);
   const cursor = (await readSetting(db, CURSOR_KEY, { fresh: true }))?.at;
   // Only what happens after it's switched on (or after the first run): never a flood of old leads.
@@ -44,7 +44,7 @@ export async function runLeadAlerts(db, { team, delivery = 'slack', now = new Da
       const shop = lead.shop_id ?? lead.workspace_id;
       amount = shop ? (await db.platformPayments.findOne({ shop_id: shop, status: 'paid' }, { amount_bdt: 1 }).sort({ created_at: 1 }).lean())?.amount_bdt ?? null : null;
     }
-    const to = await team.send(leadAlertText(trigger, lead, amount), delivery);
+    const to = await team.send(leadAlertText(trigger, lead, amount), delivery, { to: waTo });
     if (to.length) sent += 1;
   }
   await writeSetting(db, CURSOR_KEY, { at: events.length === 100 ? events.at(-1).at : now, sent }, 'lead alerts');

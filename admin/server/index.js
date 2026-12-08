@@ -166,7 +166,8 @@ export function mountAdmin(app, { db, notify = null, adapters = null, env = proc
         // Lead nudges (LD-17) and daily Meta audience syncs (LD-16).
         await runNudges(db, { email: adapters?.email ?? null, publicUrl: config?.publicUrl ?? '', offer: automationOffer(db, notify) });
         // New lead alerts (LD-20), churned leads (LD-19, hourly) and the nightly retention run (AB-08, from 3 AM Dhaka).
-        await runLeadAlerts(db, { team, delivery: (await loadAlertRules(db)).delivery });
+        const r = await loadAlertRules(db);
+        await runLeadAlerts(db, { team, delivery: r.delivery, waTo: r.waTo });
         if (new Date().getUTCMinutes() === 13) await markChurnedLeads(db);
         await runRetention(db);
         // Abuse flags (AB-01, AB-03) once an hour.
