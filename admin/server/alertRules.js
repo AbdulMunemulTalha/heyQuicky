@@ -44,7 +44,18 @@ export async function loadAlertRules(db, { fresh = true } = {}) {
     const s = saved.rules?.[id] ?? {};
     rules[id] = { on: s.on !== false, urgency: REPORTS.has(id) ? 'digest' : URGENCIES.includes(s.urgency) ? s.urgency : ALERT_RULES[id].urgency, v: { ...defaults(id), ...(s.v ?? {}) } };
   }
-  return { delivery: DELIVERIES.includes(saved.delivery) ? saved.delivery : 'slack', rules, updatedBy: saved.updated_by ?? null };
+  return { delivery: DELIVERIES.includes(saved.delivery) ? saved.delivery : 'slack', waTo: Array.isArray(saved.wa_to) ? saved.wa_to : [], rules, updatedBy: saved.updated_by ?? null };
+}
+
+// ST-04 team WhatsApp: up to WA_MAX_TO numbers. A number as WhatsApp wants it: digits with the country code;
+// 01XXXXXXXXX means Bangladesh.
+export const WA_MAX_TO = 10;
+export function waNumber(input) {
+  let d = String(input ?? '').replace(/[\s\-().]/g, '');
+  if (d.startsWith('+')) d = d.slice(1);
+  if (!/^\d+$/.test(d)) return null;
+  if (/^01[3-9]\d{8}$/.test(d)) d = `88${d}`;
+  return d.length >= 10 && d.length <= 15 ? d : null;
 }
 
 // Checks a save from the settings page. Throws { status: 400, message } on a bad number.
@@ -52,6 +63,17 @@ export function cleanAlertRules(body) {
   const bad = (message) => Object.assign(new Error(message), { status: 400 });
   const delivery = String(body?.delivery ?? 'slack');
   if (!DELIVERIES.includes(delivery)) throw bad('Pick where alerts go');
+  // The team's WhatsApp numbers: one per line or comma, 01XXXXXXXXX or with the country code.
+  const raw = Array.isArray(body?.waTo) ? body.waTo : String(body?.waTo ?? '').split(/[\n,;]+/);
+  const typed = raw.map((x) => String(x).trim()).filter(Boolean);
+  const waTo = [];
+  for (const t of typed) {
+    const n = waNumber(t);
+    if (!n) throw bad(`${t} isn't a WhatsApp number. Use 01XXXXXXXXX or the full number with the country code`);
+    if (!waTo.includes(n)) waTo.push(n);
+  }
+  if (waTo.length > WA_MAX_TO) throw bad(`Up to ${WA_MAX_TO} WhatsApp numbers`);
+  if (delivery !== 'slack' && !waTo.length) throw bad('Add at least one WhatsApp number for alerts to go to');
   const rules = {};
   for (const [id, def] of Object.entries(ALERT_RULES)) {
     const r = body?.rules?.[id] ?? {};
@@ -66,7 +88,7 @@ export function cleanAlertRules(body) {
     }
     rules[id] = { on: r.on !== false, urgency, v };
   }
-  return { delivery, rules };
+  return { delivery, wa_to: waTo, rules };
 }
 
 export const saveAlertRules = (db, value, by) => writeSetting(db, ALERT_RULES_KEY, value, by);

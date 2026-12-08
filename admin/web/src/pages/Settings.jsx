@@ -200,11 +200,15 @@ function AlertRules() {
 }
 function AlertRulesBody({ d, onSaved }) {
   const [delivery, setDelivery] = useState(d.delivery);
+  const [waTo, setWaTo] = useState(() => d.waTo.map((n) => `+${n}`).join('\n'));
+  const [tested, setTested] = useState(null);
+  const tester = useAction();
+  const sendTest = () => tester.run(async () => setTested(await api('/settings/alerts/test', { method: 'POST' })));
   const [rules, setRules] = useState(() => Object.fromEntries(d.rules.map((r) => [r.id, { on: r.on, urgency: r.urgency, v: Object.fromEntries(r.fields.map((f) => [f.key, String(f.value)])) }])));
   const act = useAction();
   const set = (id, patch) => setRules((x) => ({ ...x, [id]: { ...x[id], ...patch } }));
   const setV = (id, k, val) => setRules((x) => ({ ...x, [id]: { ...x[id], v: { ...x[id].v, [k]: val } } }));
-  const save = (e) => { e.preventDefault(); act.run(async () => { const r = await api('/settings/alerts', { method: 'PUT', body: { delivery, rules } }); toast(r.changed.length ? `Saved: ${r.changed.join(', ')}` : 'Saved'); onSaved(); }); };
+  const save = (e) => { e.preventDefault(); act.run(async () => { const r = await api('/settings/alerts', { method: 'PUT', body: { delivery, waTo, rules } }); toast(r.changed.length ? `Saved: ${r.changed.join(', ')}` : 'Saved'); onSaved(); }); };
   // The rule's sentence with an input where each number goes.
   const sentence = (r) => r.text.split(/(\{\w+\})/).map((part, i) => {
     const m = part.match(/^\{(\w+)\}$/);
@@ -221,12 +225,22 @@ function AlertRulesBody({ d, onSaved }) {
         <div className="hq-two">
           <label className="hq-field"><span>Send alerts to</span>
             <select className="hq-select" value={delivery} onChange={(e) => setDelivery(e.target.value)}>
-              <option value="slack">Slack</option><option value="whatsapp">Team WhatsApp group</option><option value="both">Both</option>
+              <option value="slack">Slack</option><option value="whatsapp">Team WhatsApp numbers</option><option value="both">Both</option>
             </select></label>
           <div className="hq-lock" style={{ alignSelf: 'end' }}>
-            Slack: {d.slackReady ? 'set up' : 'not set up (ADMIN_ALERT_SLACK_WEBHOOK on the server)'}. WhatsApp group: {d.whatsappReady ? 'set up' : 'no provider yet, so nothing is sent there'}. Alerts always show in the console.
+            Slack: {d.slackReady ? 'set up' : 'not set up (ADMIN_ALERT_SLACK_WEBHOOK on the server)'}. WhatsApp: {d.whatsappReady ? 'set up' : 'not set up (ADMIN_ALERT_WA_PHONE_ID, ADMIN_ALERT_WA_TOKEN and ADMIN_ALERT_WA_TEMPLATE on the server)'}. Alerts always show in the console.
           </div>
         </div>
+        {delivery !== 'slack' && (
+          <div className="hq-two">
+            <label className="hq-field"><span>Team WhatsApp numbers</span>
+              <textarea className="hq-textarea num" rows={3} value={waTo} onChange={(e) => setWaTo(e.target.value)} placeholder={'01XXXXXXXXX\n+8801XXXXXXXXX'} aria-describedby="wa-to-help" />
+            </label>
+            <p id="wa-to-help" className="muted" style={{ fontSize: 12.5, alignSelf: 'end', margin: 0 }}>
+              One per line, up to 10. WhatsApp can't post into a group from a business number, so each alert goes to every number here from HeyQuicky's WhatsApp number, using the approved alert template.
+            </p>
+          </div>
+        )}
         <div className="hq-scroll"><div className="hq-table hq-table-flat" style={{ '--cols': '64px minmax(170px, 1fr) minmax(320px, 2.4fr) 130px', '--min': '820px' }}>
           <div className="hq-tr th" role="row"><span>On</span><span>Alert</span><span>Fires when</span><span>Urgency</span></div>
           {d.rules.map((r) => (
@@ -241,7 +255,14 @@ function AlertRulesBody({ d, onSaved }) {
             </div>
           ))}
         </div></div>
-        <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>Numbers are checked when you save. Changes apply within a minute.</span><button className="hq-btn dark" disabled={act.busy}>Save alerts</button></div>
+        {tester.error && <div className="hq-error" role="alert">{tester.error}</div>}
+        {tested && (
+          <p className="muted" role="status" style={{ fontSize: 12.5, margin: 0 }}>
+            Test: Slack {tested.slack == null ? 'not set up' : tested.slack ? 'sent' : 'failed'}. WhatsApp {tested.whatsapp == null ? 'not set up or no saved numbers' : `sent to ${tested.whatsapp.sent} of ${tested.whatsapp.of}${tested.whatsapp.error ? ` (Meta: ${tested.whatsapp.error})` : ''}`}.
+          </p>
+        )}
+        <div className="row"><span className="muted" style={{ fontSize: 12.5 }}>Numbers are checked when you save. Changes apply within a minute.</span>
+          <span className="row" style={{ gap: 8 }}><button type="button" className="hq-btn" disabled={tester.busy} onClick={sendTest} title="Sends to the saved settings">Send a test</button><button className="hq-btn dark" disabled={act.busy}>Save alerts</button></span></div>
       </form>
     </section>
   );

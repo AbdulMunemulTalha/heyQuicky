@@ -13,6 +13,8 @@ import { readSetting, writeSetting } from '../../../src/dashboard/platformConfig
 export const TYPE_LABEL = { clothing: 'Clothing & fashion', cosmetics: 'Beauty & cosmetics', electronics: 'Gadgets & electronics', mobile_accessories: 'Mobile accessories',
   jewellery: 'Jewellery', shoes: 'Shoes', grocery: 'Grocery', food: 'Food & cakes', salon: 'Salon & spa', clinic: 'Clinic', coaching: 'Coaching', other: 'Other' };
 
+const maskNumber = (n) => `${String(n).slice(0, 5)}••••${String(n).slice(-3)}`;
+
 export function settingsExtraRoutes(db, { team = null } = {}) {
   const router = Router();
   const founder = need('settings');
@@ -20,7 +22,7 @@ export function settingsExtraRoutes(db, { team = null } = {}) {
   // ST-04
   router.get('/settings/alerts', founder, async (_req, res) => {
     const r = await loadAlertRules(db);
-    res.json({ delivery: r.delivery, slackReady: Boolean(team?.configured), whatsappReady: Boolean(team?.whatsapp),
+    res.json({ delivery: r.delivery, slackReady: Boolean(team?.configured), whatsappReady: Boolean(team?.whatsapp), waTo: r.waTo,
       rules: Object.entries(ALERT_RULES).map(([id, def]) => ({ id, name: RULES_LABEL[id], report: REPORTS.has(id), on: r.rules[id].on, urgency: r.rules[id].urgency, text: def.text,
         fields: Object.entries(def.fields).map(([k, [d, min, max, unit]]) => ({ key: k, label: FIELD_LABEL[k] ?? k, value: r.rules[id].v[k], dflt: d, min, max, unit })), now: ruleText(id, r.rules[id].v) })) });
   });
@@ -30,10 +32,21 @@ export function settingsExtraRoutes(db, { team = null } = {}) {
     const before = await loadAlertRules(db);
     await saveAlertRules(db, value, req.staff.name);
     const changed = Object.keys(ALERT_RULES).filter((id) => JSON.stringify({ ...before.rules[id] }) !== JSON.stringify(value.rules[id]));
+    const waChanged = before.waTo.join() !== value.wa_to.join();
     await record(db, req, { action: 'alert_rules_changed', targetType: 'platform_setting', targetId: 'alert_rules',
-      summary: `Alerts to ${value.delivery}${changed.length ? `; changed ${changed.join(', ')}` : ''}`, before: { delivery: before.delivery, rules: Object.fromEntries(changed.map((id) => [id, before.rules[id]])) },
-      after: { delivery: value.delivery, rules: Object.fromEntries(changed.map((id) => [id, value.rules[id]])) } });
+      summary: `Alerts to ${value.delivery}${changed.length ? `; changed ${changed.join(', ')}` : ''}${waChanged ? '; WhatsApp numbers changed' : ''}`,
+      before: { delivery: before.delivery, waTo: before.waTo.map(maskNumber), rules: Object.fromEntries(changed.map((id) => [id, before.rules[id]])) },
+      after: { delivery: value.delivery, waTo: value.wa_to.map(maskNumber), rules: Object.fromEntries(changed.map((id) => [id, value.rules[id]])) } });
     res.json({ ok: true, changed });
+  });
+
+  // ST-04: a test message to the saved channels, with each one's result.
+  router.post('/settings/alerts/test', founder, async (req, res) => {
+    if (!team?.test) return res.status(400).json({ error: 'No team channel on this server' });
+    const r = await loadAlertRules(db);
+    const result = await team.test(`HeyQuicky alert · Test\nSent from Platform settings by ${req.staff.name}. Alerts will look like this.`, r.delivery === 'slack' ? [] : r.waTo);
+    await record(db, req, { action: 'alert_test_sent', targetType: 'platform_setting', targetId: 'alert_rules', summary: 'Sent a test alert' });
+    res.json(result);
   });
 
   // AB-08

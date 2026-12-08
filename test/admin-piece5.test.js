@@ -34,7 +34,8 @@ test('ST-04: alert rules are checked, saved and used', async () => {
     rules['AL-07'].urgency = 'digest';
     rules['AL-04'].on = false;
     assert.equal((await api('/settings/alerts', { method: 'PUT', body: { delivery: 'both', rules: { ...rules, 'AL-02': { ...rules['AL-02'], v: { fail_pct: 101 } } } } })).status, 400);
-    const put = await api('/settings/alerts', { method: 'PUT', body: { delivery: 'both', rules } });
+    assert.equal((await api('/settings/alerts', { method: 'PUT', body: { delivery: 'both', rules } })).status, 400, 'WhatsApp needs a number');
+    const put = await api('/settings/alerts', { method: 'PUT', body: { delivery: 'both', waTo: '01711000111', rules } });
     assert.equal(put.status, 200);
     assert.deepEqual(put.body.changed, ['AL-02', 'AL-04', 'AL-07']);
 

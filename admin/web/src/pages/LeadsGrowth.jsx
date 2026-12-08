@@ -88,7 +88,7 @@ function LeadAlertsBody({ d, canEdit, onSaved }) {
   const [form, setForm] = useState({ on: d.on, triggers: d.triggers });
   const act = useAction();
   const save = (e) => { e.preventDefault(); act.run(async () => { await api('/lead-alerts', { method: 'PUT', body: form }); toast(form.on ? 'New lead alerts on' : 'New lead alerts off'); onSaved(); }); };
-  const channel = d.delivery === 'whatsapp' ? 'the team WhatsApp group' : d.delivery === 'both' ? 'Slack and the team WhatsApp group' : 'Slack';
+  const channel = d.delivery === 'whatsapp' ? 'the team WhatsApp numbers' : d.delivery === 'both' ? 'Slack and the team WhatsApp numbers' : 'Slack';
   const ready = d.delivery === 'whatsapp' ? d.whatsappReady : d.slackReady || (d.delivery === 'both' && d.whatsappReady);
   return (
     <section className="hq-card" style={{ marginBottom: 20 }}>
@@ -96,7 +96,7 @@ function LeadAlertsBody({ d, canEdit, onSaved }) {
         <Pill tone={d.on ? 'green' : undefined}>{d.on ? 'On' : 'Off'}</Pill></div>
       <form className="hq-card-body" onSubmit={save}>
         {act.error && <div className="hq-error" role="alert">{act.error}</div>}
-        {!ready && <div className="hq-lock">{d.delivery === 'whatsapp' ? 'The WhatsApp group has no provider yet, so nothing is posted.' : 'Slack is not set up (ADMIN_ALERT_SLACK_WEBHOOK on the server), so nothing is posted yet.'}</div>}
+        {!ready && <div className="hq-lock">{d.delivery === 'whatsapp' ? 'WhatsApp is not set up (ADMIN_ALERT_WA_PHONE_ID, ADMIN_ALERT_WA_TOKEN and ADMIN_ALERT_WA_TEMPLATE on the server), so nothing is posted yet.' : 'Slack is not set up (ADMIN_ALERT_SLACK_WEBHOOK on the server), so nothing is posted yet.'}</div>}
         <label className="hq-check"><input type="checkbox" disabled={!canEdit} checked={form.on} onChange={(e) => setForm({ ...form, on: e.target.checked })} /> <strong>Post new leads</strong></label>
         <div className="hq-checks-row">
           {Object.entries(d.labels).map(([k, label]) => (
